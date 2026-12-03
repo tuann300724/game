@@ -29,7 +29,7 @@ export function playFishingMinigame(params) {
       h('div', { class: 'fm-title' }, 'Cá cắn câu rồi!'),
       h('div', { class: 'fm-game' }, track, progressBar),
       slackNote,
-      h('p', { class: 'fm-hint' }, 'Giữ chuột / chạm / phím Space để kéo vùng xanh lên. Giữ cá trong vùng xanh, đừng để dây chùng!'),
+      h('p', { class: 'fm-hint' }, 'Giữ chuột / chạm / Space hoặc ↑ để kéo vùng xanh lên. Giữ cá trong vùng xanh là thắng!'),
       h('div', { class: 'fm-foot' }, timer, giveUp),
     );
     const overlay = h('div', { class: 'fm-overlay' }, card);
@@ -54,7 +54,7 @@ export function playFishingMinigame(params) {
       holding = false;
     };
     const onKey = (e) => {
-      if (e.code === 'Space') {
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
         e.preventDefault();
         holding = e.type === 'keydown';
       }
@@ -99,12 +99,20 @@ export function playFishingMinigame(params) {
         audio.reelTick();
         tickSound = 0;
       }
-      zone.style.bottom = `${sim.zonePos * 100}%`;
-      zone.classList.toggle('fm-zone-on', sim.inside && !sim.slack);
-      fish.style.bottom = `calc(${sim.fishPos * 100}% - 14px)`;
+      const trackH = track.clientHeight || 280;
+      const zonePx = sim.zonePos * trackH;
+      const fishPx = sim.fishPos * trackH - 14;
+      const fishTilt = Math.max(-18, Math.min(18, -sim.fishVel * 28));
+      zone.style.transform = `translate3d(0, ${-zonePx}px, 0)`;
+      zone.classList.toggle('fm-zone-on', sim.inside && sim.hasActed && !sim.slack);
+      fish.style.transform = `translate3d(0, ${-fishPx}px, 0) rotate(${fishTilt.toFixed(1)}deg)`;
       fill.style.height = `${Math.max(0, Math.min(1, sim.progress)) * 100}%`;
       timer.textContent = `⏱ ${Math.max(0, Math.ceil((params.limit_ticks - sim.tick) / TICK_HZ))} giây`;
-      slackNote.textContent = sim.slack ? (sim.tick < TICK_HZ ? 'Bấm để giật cần!' : 'Dây chùng rồi — giật cần đi!') : '';
+      slackNote.textContent = !sim.hasActed
+        ? 'Bấm / giữ Space hoặc chuột để bắt đầu kéo!'
+        : sim.slack
+          ? 'Dây sắp chùng — giữ cần đi!'
+          : '';
 
       if (sim.result) return finish(sim.result);
       raf = requestAnimationFrame(frame);

@@ -124,7 +124,8 @@ def view_island(db: Session, user: User, target_id: int) -> dict[str, Any]:
         db.commit()
     return {
         "owner": {"id": target.id, "name": target.name, "level": target.level,
-                  "hair_color": target.hair_color, "shirt_color": target.shirt_color},
+                  "hair_color": target.hair_color, "shirt_color": target.shirt_color,
+                  "gender": target.gender, "body_type": target.body_type},
         "plots": plots,
         "house": house_out,
         "notifications": notices,

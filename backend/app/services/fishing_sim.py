@@ -51,20 +51,23 @@ class Sim:
     def __init__(self, seed: int, p: MinigameParams) -> None:
         self.p = p
         self.rng = Mulberry32(seed)
-        self.zone_pos, self.zone_vel = 0.1, 0.0
-        self.fish_pos, self.fish_target, self.retarget = 0.5, 0.5, 0.0
+        self.zone_pos = max(0.0, min(1.0 - p.zone_size, 0.5 - p.zone_size / 2))
+        self.zone_vel = 0.0
+        self.fish_pos, self.fish_vel, self.fish_target, self.retarget = 0.5, 0.0, 0.5, 0.0
         self.progress = p.start_progress
         self.tick = 0
-        self.inside = False
-        # Dây chùng ngay từ đầu: phải giật cần (bấm lần đầu) thì mới bắt đầu tính tiến độ
-        self.idle_ticks = int(p.slack_seconds * TICK_HZ) + 1
-        self.slack = True
+        self.inside = True
+        self.has_acted = False
+        self.idle_ticks = 0
+        self.slack = False
         self.result: str | None = None
 
     def step(self, holding: bool) -> str | None:
         if self.result:
             return self.result
         p = self.p
+        if holding:
+            self.has_acted = True
         self.zone_vel += (p.rise_accel if holding else -p.fall_accel) * DT
         self.zone_vel = max(-p.max_speed, min(p.max_speed, self.zone_vel))
         self.zone_pos += self.zone_vel * DT
@@ -75,14 +78,22 @@ class Sim:
             self.zone_pos, self.zone_vel = max_pos, 0.0
         self.retarget -= DT
         if self.retarget <= 0:
-            self.fish_target = 0.05 + self.rng.next() * 0.9
-            self.retarget = (0.5 + self.rng.next() * 1.1) / p.fish_speed
-        step = p.fish_speed * 0.6 * DT
-        self.fish_pos += max(-step, min(step, self.fish_target - self.fish_pos))
+            self.fish_target = 0.06 + self.rng.next() * 0.88
+            self.retarget = (0.7 + self.rng.next() * 1.1) / p.fish_speed
+        diff = self.fish_target - self.fish_pos
+        self.fish_vel += max(-1.0, min(1.0, diff * 4.0)) * p.fish_speed * 1.4 * DT
+        self.fish_vel *= 0.92
+        max_fvel = p.fish_speed * 0.55
+        self.fish_vel = max(-max_fvel, min(max_fvel, self.fish_vel))
+        self.fish_pos = max(0.04, min(0.96, self.fish_pos + self.fish_vel * DT))
         self.inside = self.zone_pos <= self.fish_pos <= self.zone_pos + p.zone_size
         self.idle_ticks = 0 if holding else self.idle_ticks + 1
         self.slack = self.idle_ticks > p.slack_seconds * TICK_HZ
-        self.progress += (p.progress_gain if self.inside and not self.slack else -p.progress_loss) * DT
+        if not self.has_acted:
+            # Chờ người chơi bấm lần đầu (chỉ giảm rất nhẹ để không thể ngồi im thắng)
+            self.progress -= 0.03 * DT
+        else:
+            self.progress += (p.progress_gain if self.inside and not self.slack else -p.progress_loss) * DT
         self.tick += 1
         if self.progress >= 1:
             self.result = "win"

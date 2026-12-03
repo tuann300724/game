@@ -1,15 +1,15 @@
 {
   "websocket": {
     "auth_timeout_seconds": 5,
-    "tick_hz": 10,
+    "tick_hz": 20,
     "interest_radius_px": 640,
-    "max_move_hz": 12,
+    "max_move_hz": 25,
     "max_message_bytes": 2048,
-    "max_messages_per_second": 30,
+    "max_messages_per_second": 40,
     "db_flush_seconds": 3,
     "idle_timeout_seconds": 60,
-    "client_send_hz": 8,
-    "interpolation_delay_ms": 120,
+    "client_send_hz": 20,
+    "interpolation_delay_ms": 60,
     "violation_window_seconds": 10,
     "violation_kick_threshold": 25,
     "max_connections_per_ip": 8

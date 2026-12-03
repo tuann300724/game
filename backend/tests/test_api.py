@@ -99,3 +99,41 @@ def test_save_position(client: TestClient, clock: FakeClock) -> None:
     clock.advance(30)
     sea = client.put("/api/v1/characters/me/position", json={"x": 5, "y": 5}, headers=_auth(token))
     assert sea.json()["accepted"] is False
+
+
+def test_character_gender_and_body_type(client: TestClient) -> None:
+    data = get_game_data()
+    hair = data.character.hair_colors[0].hex
+    shirt = data.character.shirt_colors[0].hex
+
+    t1 = _register(client, "be_meo_1")
+    bad_gender = client.post(
+        "/api/v1/characters",
+        json={"name": "Meo 1", "hair_color": hair, "shirt_color": shirt, "gender": "alien", "body_type": "normal"},
+        headers=_auth(t1),
+    )
+    assert bad_gender.status_code == 422
+    assert bad_gender.json()["error_code"] == "INVALID_GENDER"
+
+    bad_body = client.post(
+        "/api/v1/characters",
+        json={"name": "Meo 1", "hair_color": hair, "shirt_color": shirt, "gender": "female", "body_type": "giant"},
+        headers=_auth(t1),
+    )
+    assert bad_body.status_code == 422
+    assert bad_body.json()["error_code"] == "INVALID_BODY_TYPE"
+
+    ok = client.post(
+        "/api/v1/characters",
+        json={"name": "Meo Xinh", "hair_color": hair, "shirt_color": shirt, "gender": "female", "body_type": "chubby"},
+        headers=_auth(t1),
+    )
+    assert ok.status_code == 201, ok.text
+    ch = ok.json()["character"]
+    assert ch["gender"] == "female"
+    assert ch["body_type"] == "chubby"
+
+    me = client.get("/api/v1/characters/me", headers=_auth(t1))
+    assert me.status_code == 200
+    assert me.json()["character"]["gender"] == "female"
+    assert me.json()["character"]["body_type"] == "chubby"

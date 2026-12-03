@@ -1,6 +1,6 @@
 // Các cửa sổ lối sống: túi đồ, sổ sưu tầm cá, cửa hàng, chọn hạt giống.
 import { audio } from '../systems/audio.js';
-import { fishIcon, itemIcon } from '../systems/icons.js';
+import { fishIcon, itemIcon, rodIcon } from '../systems/icons.js';
 import { h } from './dom.js';
 import { closePanel, openPanel } from './panel.js';
 
@@ -41,7 +41,20 @@ function itemCard(gameData, entry, extra) {
 }
 
 /** Túi đồ + kỹ năng. */
-export function openInventoryPanel(gameData, character, items) {
+export function openInventoryPanel(gameData, character, items, onEat) {
+  const cards = items.map((e) => {
+    let extra = null;
+    if (onEat && e.category === 'crop') {
+      const gain = Math.min(45, 15 + Math.floor((e.sell_price || 0) / 2));
+      const eatBtn = h('button', { type: 'button', class: 'btn btn-small item-eat-btn' }, `🍽️ Ăn (+${gain}⚡)`);
+      eatBtn.addEventListener('click', async () => {
+        eatBtn.disabled = true;
+        await onEat(e.item_code);
+      });
+      extra = eatBtn;
+    }
+    return itemCard(gameData, e, extra);
+  });
   const content = h(
     'div',
     {},
@@ -49,7 +62,7 @@ export function openInventoryPanel(gameData, character, items) {
     skillBars(character),
     h('div', { class: 'section-title' }, `Túi đồ (${items.length} loại)`),
     items.length
-      ? h('div', { class: 'item-grid' }, items.map((e) => itemCard(gameData, e)))
+      ? h('div', { class: 'item-grid' }, cards)
       : h('p', { class: 'empty' }, 'Túi trống trơn. Đi câu cá hoặc trồng cây thôi!'),
   );
   openPanel({ title: '🎒 Túi đồ', content });
@@ -182,25 +195,116 @@ export function openShopPanel(gameData, shop, ctx) {
       return h('p', { class: 'empty' },
         shop.buys_categories.includes('fish') ? 'Bạn chưa có con cá nào để bán.' : 'Bạn chưa có nông sản nào để bán.');
     }
-    return h(
-      'div',
-      { class: 'shop-list' },
-      sellable.map((e) => {
-        const one = h('button', { type: 'button', class: 'btn btn-small' }, `Bán 1 · ${e.sell_price} xu`);
-        const all = h('button', { type: 'button', class: 'btn btn-primary btn-small' },
-          `Bán hết · ${fmt.format(e.sell_price * Math.min(99, e.quantity))} xu`);
-        one.addEventListener('click', () => run(one, () => ctx.sell(e.item_code, 1)));
-        all.addEventListener('click', () => run(all, () => ctx.sell(e.item_code, Math.min(99, e.quantity))));
-        return h(
+
+    const rowStates = sellable.map((e) => ({
+      item: e,
+      checked: false,
+      qty: Math.min(99, e.quantity),
+      maxQty: Math.min(99, e.quantity),
+    }));
+
+    const selectAllInput = h('input', { type: 'checkbox', class: 'sell-checkbox' });
+    const summaryText = h('span', { class: 'sell-summary' }, 'Chọn mục muốn bán');
+    const sellSelectedBtn = h('button', { type: 'button', class: 'btn btn-primary btn-small', disabled: true }, 'Bán đã chọn');
+
+    const syncToolbar = () => {
+      const picked = rowStates.filter((r) => r.checked);
+      const totalCoins = picked.reduce((sum, r) => sum + r.item.sell_price * r.qty, 0);
+      const totalCount = picked.reduce((sum, r) => sum + r.qty, 0);
+      selectAllInput.checked = picked.length === rowStates.length && rowStates.length > 0;
+      selectAllInput.indeterminate = picked.length > 0 && picked.length < rowStates.length;
+      if (picked.length) {
+        summaryText.textContent = `Đã chọn ${picked.length}/${rowStates.length} loại (${totalCount} món)`;
+        sellSelectedBtn.textContent = `Bán đã chọn · ${fmt.format(totalCoins)} xu`;
+        sellSelectedBtn.disabled = false;
+      } else {
+        summaryText.textContent = 'Chọn từng món hoặc Chọn tất cả';
+        sellSelectedBtn.textContent = 'Bán đã chọn';
+        sellSelectedBtn.disabled = true;
+      }
+    };
+
+    const rowEls = rowStates.map((st) => {
+      const e = st.item;
+      const check = h('input', { type: 'checkbox', class: 'sell-checkbox', 'aria-label': `Chọn ${e.name}` });
+      const minus = h('button', { type: 'button', class: 'btn-qty', 'aria-label': 'Giảm' }, '−');
+      const plus = h('button', { type: 'button', class: 'btn-qty', 'aria-label': 'Tăng' }, '+');
+      const qtyEl = h('span', { class: 'qty-num' }, String(st.qty));
+      const sellBtn = h('button', { type: 'button', class: 'btn btn-primary btn-small' });
+
+      const syncRow = () => {
+        qtyEl.textContent = String(st.qty);
+        minus.disabled = st.qty <= 1;
+        plus.disabled = st.qty >= st.maxQty;
+        sellBtn.textContent = `Bán · ${fmt.format(e.sell_price * st.qty)} xu`;
+        check.checked = st.checked;
+        syncToolbar();
+      };
+
+      check.addEventListener('change', () => {
+        audio.pop();
+        st.checked = check.checked;
+        syncToolbar();
+      });
+      minus.addEventListener('click', () => {
+        audio.pop();
+        st.qty = Math.max(1, st.qty - 1);
+        syncRow();
+      });
+      plus.addEventListener('click', () => {
+        audio.pop();
+        st.qty = Math.min(st.maxQty, st.qty + 1);
+        syncRow();
+      });
+      sellBtn.addEventListener('click', () => run(sellBtn, () => ctx.sell(e.item_code, st.qty)));
+      syncRow();
+
+      return {
+        syncRow,
+        el: h(
           'div',
-          { class: 'shop-row' },
+          { class: 'shop-row sell-row' },
+          check,
           h('img', { src: itemIcon(e.item_code, gameData, 40), alt: '' }),
-          h('div', { class: 'shop-info' }, h('div', { class: 'shop-name' }, `${e.name} ×${e.quantity}`)),
-          one,
-          all,
-        );
+          h(
+            'div',
+            { class: 'shop-info' },
+            h('div', { class: 'shop-name' }, `${e.name} ×${e.quantity}`),
+            h('div', { class: 'shop-desc' }, `${fmt.format(e.sell_price)} xu / 1`),
+          ),
+          h('div', { class: 'qty-box' }, minus, qtyEl, plus),
+          sellBtn,
+        ),
+      };
+    });
+
+    selectAllInput.addEventListener('change', () => {
+      audio.pop();
+      const next = selectAllInput.checked;
+      for (const st of rowStates) st.checked = next;
+      for (const r of rowEls) r.syncRow();
+    });
+
+    sellSelectedBtn.addEventListener('click', () =>
+      run(sellSelectedBtn, async () => {
+        const picked = rowStates.filter((r) => r.checked);
+        for (const r of picked) {
+          await ctx.sell(r.item.item_code, r.qty);
+        }
       }),
     );
+
+    syncToolbar();
+
+    const toolbar = h(
+      'div',
+      { class: 'sell-toolbar' },
+      h('label', { class: 'sell-select-all' }, selectAllInput, h('span', {}, 'Chọn tất cả')),
+      summaryText,
+      sellSelectedBtn,
+    );
+
+    return h('div', { class: 'sell-wrap' }, toolbar, h('div', { class: 'shop-list' }, rowEls.map((r) => r.el)));
   };
 
   const rodView = () => {
@@ -208,28 +312,75 @@ export function openShopPanel(gameData, shop, ctx) {
     const rods = gameData.fish.rods;
     const next = rods[ch.rod_level];
     const fishing = ch.skills.fishing.level;
-    const btn = h('button', { type: 'button', class: 'btn btn-primary' }, next ? `Nâng cấp · ${fmt.format(next.price)} xu` : 'Đã tối đa');
-    btn.disabled = !next || fishing < next.required_fishing_level || ch.coins < next.price;
-    btn.addEventListener('click', () => run(btn, () => ctx.upgradeRod()));
-    return h(
+
+    const statusBar = h(
       'div',
-      { class: 'rod-view' },
-      h('div', { class: 'rod-list' },
-        rods.map((r) =>
-          h('div', { class: `rod-card${r.level === ch.rod_level ? ' current' : ''}${r.level < ch.rod_level ? ' owned' : ''}` },
-            h('div', { class: 'shop-name' }, `${r.level === ch.rod_level ? '🎣 ' : ''}${r.name}`),
-            h('div', { class: 'shop-desc' },
-              `Cá cắn sau ${r.bite_seconds[0]}–${r.bite_seconds[1]} giây · vùng xanh ${Math.round(r.zone_size * 100)}% · ` +
-              `cá hiếm ×${r.rarity_bonus.rare}, huyền thoại ×${r.rarity_bonus.legendary}`),
-            r.level > 1 ? h('div', { class: 'shop-desc' }, `Cần Câu cá cấp ${r.required_fishing_level} · ${fmt.format(r.price)} xu`) : null,
-          ),
-        ),
-      ),
-      next && fishing < next.required_fishing_level
-        ? h('p', { class: 'form-error' }, `Kỹ năng Câu cá của bạn mới cấp ${fishing}.`)
-        : null,
-      btn,
+      { class: 'rod-status-bar' },
+      h('span', {}, `🎣 Kỹ năng Câu cá: `, h('strong', {}, `Cấp ${fishing}`)),
+      h('span', {}, `Đang dùng: `, h('strong', {}, ch.rod_name)),
     );
+
+    const cards = rods.map((r) => {
+      const isCurrent = r.level === ch.rod_level;
+      const isOwned = r.level < ch.rod_level;
+      const isNext = next && r.level === next.level;
+
+      let badgeText = `Cấp ${r.level}`;
+      let badgeClass = 'rod-badge';
+      if (isCurrent) {
+        badgeText = '✓ Đang dùng';
+        badgeClass += ' is-current';
+      } else if (isOwned) {
+        badgeText = 'Đã sở hữu';
+        badgeClass += ' is-owned';
+      } else if (isNext && fishing >= r.required_fishing_level && ch.coins >= r.price) {
+        badgeText = 'Sẵn sàng nâng!';
+        badgeClass += ' is-ready';
+      } else {
+        badgeText = `🔒 Cần Câu cá cấp ${r.required_fishing_level}`;
+        badgeClass += ' is-locked';
+      }
+
+      let footer;
+      if (isCurrent) {
+        footer = h('div', { class: 'rod-foot-tag current' }, '✓ Đang trang bị');
+      } else if (isOwned) {
+        footer = h('div', { class: 'rod-foot-tag owned' }, 'Đã mở khóa');
+      } else if (isNext) {
+        const needSkill = fishing < r.required_fishing_level;
+        const needCoins = ch.coins < r.price;
+        const label = needSkill
+          ? `🔒 Cần Câu cá cấp ${r.required_fishing_level}`
+          : needCoins
+            ? `Thiếu xu (${fmt.format(r.price)} xu)`
+            : `Nâng cấp · ${fmt.format(r.price)} xu`;
+        const btn = h('button', { type: 'button', class: 'btn btn-primary btn-small rod-upgrade-btn' }, label);
+        btn.disabled = needSkill || needCoins;
+        btn.addEventListener('click', () => run(btn, () => ctx.upgradeRod()));
+        footer = btn;
+      } else {
+        footer = h('div', { class: 'rod-foot-tag locked' }, `${fmt.format(r.price)} xu · Mở sau cần cấp ${r.level - 1}`);
+      }
+
+      return h(
+        'div',
+        { class: `rod-card${isCurrent ? ' current' : ''}${isOwned ? ' owned' : ''}${isNext ? ' next' : ''}` },
+        h('div', { class: 'rod-card-top' }, h('span', { class: 'rod-tier' }, `Cấp ${r.level}`), h('span', { class: badgeClass }, badgeText)),
+        h('div', { class: 'rod-art-wrap' }, h('img', { class: 'rod-art', src: rodIcon(r.level, 76), alt: r.name })),
+        h('div', { class: 'rod-name' }, r.name),
+        h(
+          'div',
+          { class: 'rod-stats' },
+          h('span', { class: 'rod-stat' }, `⏱ ${r.bite_seconds[0]}–${r.bite_seconds[1]}s`),
+          h('span', { class: 'rod-stat' }, `🟩 ${Math.round(r.zone_size * 100)}%`),
+          h('span', { class: 'rod-stat' }, `✨ Hiếm ×${r.rarity_bonus.rare}`),
+          h('span', { class: 'rod-stat' }, `🌟 H.Thoại ×${r.rarity_bonus.legendary}`),
+        ),
+        h('div', { class: 'rod-card-foot' }, footer),
+      );
+    });
+
+    return h('div', { class: 'rod-view' }, statusBar, h('div', { class: 'rod-list' }, cards));
   };
 
   function render() {

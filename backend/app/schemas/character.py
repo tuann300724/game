@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import math
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -10,6 +12,8 @@ class CharacterCreate(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     hair_color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
     shirt_color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+    gender: str = Field(default="neutral", min_length=1, max_length=16)
+    body_type: str = Field(default="normal", min_length=1, max_length=16)
 
 
 class SkillOut(BaseModel):
@@ -24,6 +28,8 @@ class CharacterOut(BaseModel):
     name: str
     hair_color: str
     shirt_color: str
+    gender: str
+    body_type: str
     map_id: str
     x: float
     y: float
@@ -31,6 +37,8 @@ class CharacterOut(BaseModel):
     level: int
     exp: int
     exp_to_next: int
+    energy: int
+    max_energy: int = 100
     # Giai đoạn 3
     rod_level: int
     rod_name: str
@@ -61,3 +69,18 @@ class PositionResult(BaseModel):
     x: float
     y: float
     reason: str | None = None
+
+
+class RestRequest(BaseModel):
+    mode: Literal["sit", "sleep"] = "sit"
+
+
+class EatRequest(BaseModel):
+    item_code: str = Field(min_length=1, max_length=64)
+
+
+class BuildingActionRequest(BaseModel):
+    building_name: str = Field(min_length=1, max_length=64)
+    action_id: str = Field(min_length=1, max_length=64)
+    x: float
+    y: float

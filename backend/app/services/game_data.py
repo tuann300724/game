@@ -27,6 +27,12 @@ class ColorOption(BaseModel):
     name: str
 
 
+class ChoiceOption(BaseModel):
+    id: str = Field(min_length=1, max_length=16)
+    name: str
+    icon: str = ""
+
+
 class NameRules(BaseModel):
     min_length: int = Field(ge=1)
     max_length: int = Field(le=32)
@@ -41,10 +47,20 @@ class StartingStats(BaseModel):
 class CharacterConfig(BaseModel):
     name_rules: NameRules
     starting_stats: StartingStats
+    genders: list[ChoiceOption] = Field(min_length=1)
+    body_types: list[ChoiceOption] = Field(min_length=1)
     hair_colors: list[ColorOption] = Field(min_length=1)
     shirt_colors: list[ColorOption] = Field(min_length=1)
     starting_items: dict[str, int] = Field(default_factory=dict)
     starting_rod_level: int = Field(default=1, ge=1)
+
+    @property
+    def gender_id_set(self) -> set[str]:
+        return {g.id.lower() for g in self.genders}
+
+    @property
+    def body_type_id_set(self) -> set[str]:
+        return {b.id.lower() for b in self.body_types}
 
     @property
     def hair_hex_set(self) -> set[str]:

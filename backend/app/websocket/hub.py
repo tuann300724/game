@@ -483,5 +483,6 @@ def load_peer_state(db: Session, user_id: int, token_version: int = 0) -> dict[s
         # Vị trí hỏng (bản đồ vừa đổi): về trước cửa nhà trên đảo riêng, giống character_service.get_character
         c.map_id, c.pos_x, c.pos_y, c.pos_updated_at = "home", data.home.spawn.x, data.home.spawn.y, clock.utcnow()
         db.commit()
-    return {"character_id": c.id, "name": c.name, "hair": c.hair_color, "shirt": c.shirt_color, "level": c.level,
+    return {"character_id": c.id, "name": c.name, "hair": c.hair_color, "shirt": c.shirt_color,
+            "gender": c.gender, "body_type": c.body_type, "level": c.level,
             "map_id": c.map_id, "x": c.pos_x, "y": c.pos_y, "age": age, "last_move_wall": c.pos_updated_at or clock.utcnow() - timedelta(seconds=age)}

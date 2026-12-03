@@ -29,7 +29,7 @@ export class RemotePlayers {
   upsert(p, t) {
     let rp = this.players.get(p.id);
     if (!rp) {
-      const key = ensureChibiTexture(this.scene, p.hair, p.shirt);
+      const key = ensureChibiTexture(this.scene, p.hair, p.shirt, p.gender, p.body_type);
       const sprite = this.scene.add.sprite(p.x, p.y, key, idleFrame(p.f)).setOrigin(0.5, 47 / CHIBI_H).setScale(CHIBI_SCALE);
       const tag = this.scene.add
         .text(p.x, p.y - 44, p.name, {
@@ -65,31 +65,87 @@ export class RemotePlayers {
     for (const id of [...this.players.keys()]) this.remove(id);
   }
 
-  /** Bong bóng chat trên đầu người nói (kể cả chính mình nếu truyền sprite). */
+  /** Bong bóng chat bo tròn phong cách pastel trên đầu người nói (kể cả chính mình nếu truyền sprite). */
   bubble(id, text, ownSprite) {
     if (!this.opts.showBubbles()) return;
+    if (ownSprite) {
+      this.ownBubble?.bubble?.destroy();
+      this.ownBubble = null;
+    }
     const target = ownSprite ? { sprite: ownSprite } : this.players.get(id);
     if (!target) return;
     target.bubble?.destroy();
-    const b = this.scene.add
-      .text(target.sprite.x, target.sprite.y - 58, text, {
+
+    const txt = this.scene.add
+      .text(0, 0, text, {
         fontFamily: 'Quicksand, "Segoe UI", sans-serif',
         fontSize: '11px',
+        fontStyle: 'bold',
         color: '#5b4a68',
-        backgroundColor: '#ffffff',
-        padding: { x: 6, y: 4 },
-        wordWrap: { width: 150, useAdvancedWrap: true },
+        wordWrap: { width: 156, useAdvancedWrap: true },
         align: 'center',
       })
-      .setOrigin(0.5, 1)
-      .setDepth(1e6 + 1)
+      .setOrigin(0.5, 0.5)
       .setResolution(2);
-    target.bubble = b;
-    if (ownSprite) this.ownBubble = { bubble: b, sprite: ownSprite };
-    this.scene.time.delayedCall(this.opts.bubbleSeconds * 1000, () => {
-      if (target.bubble === b) target.bubble = null;
-      if (this.ownBubble?.bubble === b) this.ownBubble = null;
-      b.destroy();
+
+    const padX = 10;
+    const padY = 6;
+    const bw = Math.max(32, Math.ceil(txt.width + padX * 2));
+    const bh = Math.max(22, Math.ceil(txt.height + padY * 2));
+    const r = Math.min(11, bh / 2);
+
+    const bg = this.scene.add.graphics();
+    // Bóng đổ pastel nhẹ
+    bg.fillStyle(0xc06c8c, 0.18);
+    bg.fillRoundedRect(-bw / 2, -bh - 5 + 2, bw, bh, r);
+    // Thân bong bóng kem ấm + viền hồng pastel
+    bg.fillStyle(0xfffaf2, 0.97);
+    bg.lineStyle(1.6, 0xf4a6b7, 1);
+    bg.fillRoundedRect(-bw / 2, -bh - 5, bw, bh, r);
+    bg.strokeRoundedRect(-bw / 2, -bh - 5, bw, bh, r);
+    // Đuôi nhọn chỉ xuống đầu nhân vật
+    bg.fillStyle(0xfffaf2, 0.97);
+    bg.fillTriangle(-5, -6, 5, -6, 0, 0);
+    bg.lineStyle(1.6, 0xf4a6b7, 1);
+    bg.beginPath();
+    bg.moveTo(-5, -5.5);
+    bg.lineTo(0, 0);
+    bg.lineTo(5, -5.5);
+    bg.strokePath();
+
+    txt.setPosition(0, -bh / 2 - 5);
+
+    const container = this.scene.add
+      .container(target.sprite.x, target.sprite.y - 62, [bg, txt])
+      .setDepth(1e6 + 2)
+      .setScale(0.75)
+      .setAlpha(0);
+
+    this.scene.tweens.add({
+      targets: container,
+      scale: 1,
+      alpha: 1,
+      duration: 160,
+      ease: 'Back.easeOut',
+    });
+
+    target.bubble = container;
+    if (ownSprite) this.ownBubble = { bubble: container, sprite: ownSprite };
+
+    const fadeAt = Math.max(200, (this.opts.bubbleSeconds - 0.25) * 1000);
+    this.scene.time.delayedCall(fadeAt, () => {
+      if (!container.scene) return;
+      this.scene.tweens.add({
+        targets: container,
+        alpha: 0,
+        y: container.y - 4,
+        duration: 220,
+        onComplete: () => {
+          if (target.bubble === container) target.bubble = null;
+          if (this.ownBubble?.bubble === container) this.ownBubble = null;
+          container.destroy();
+        },
+      });
     });
   }
 
@@ -98,7 +154,7 @@ export class RemotePlayers {
     for (const rp of this.players.values()) {
       const buf = rp.buffer;
       if (!buf.length) continue;
-      // Tìm hai mốc bao quanh thời điểm vẽ rồi nội suy; nếu chưa tới thì đứng ở mốc đầu, quá thì giữ mốc cuối
+      // Tìm hai mốc bao quanh thời điểm vẽ rồi nội suy; nếu trễ nhẹ thì tiến mượt tới mốc mới nhất
       let a = buf[0];
       let b = buf[buf.length - 1];
       for (let i = 0; i < buf.length - 1; i++) {
@@ -111,7 +167,16 @@ export class RemotePlayers {
       let x;
       let y;
       if (renderT >= b.t || a === b) {
-        ({ x, y } = b);
+        // Tiến mượt từ vị trí hiện tại tới gói mới nhất để giảm cảm giác khựng/trễ
+        const curX = rp.sprite.x;
+        const curY = rp.sprite.y;
+        const dist = Math.hypot(b.x - curX, b.y - curY);
+        if (dist > 64) {
+          ({ x, y } = b);
+        } else {
+          x = curX + (b.x - curX) * 0.45;
+          y = curY + (b.y - curY) * 0.45;
+        }
       } else if (renderT <= a.t) {
         ({ x, y } = a);
       } else {
@@ -123,7 +188,7 @@ export class RemotePlayers {
       const state = renderT >= b.t ? b : a;
       this.applyPose(rp, state, x, y);
     }
-    if (this.ownBubble) this.ownBubble.bubble.setPosition(this.ownBubble.sprite.x, this.ownBubble.sprite.y - 58);
+    if (this.ownBubble) this.ownBubble.bubble.setPosition(this.ownBubble.sprite.x, this.ownBubble.sprite.y - 62);
   }
 
   applyPose(rp, st, x, y) {
@@ -143,6 +208,6 @@ export class RemotePlayers {
       s.setFrame(idleFrame(st.a === 'sit' || st.a === 'sleep' ? 'down' : st.f));
     }
     rp.tag.setPosition(x, y - 44).setVisible(this.opts.showNames());
-    rp.bubble?.setPosition(x, y - 58);
+    rp.bubble?.setPosition(x, y - 62);
   }
 }

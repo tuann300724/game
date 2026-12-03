@@ -119,6 +119,7 @@ def cast(db: Session, user: User, x: float, y: float) -> dict[str, Any]:
         status="active",
     )
     db.add(session)
+    character_service.consume_energy(character, 3, ctx.now)
     db.commit()
 
     loc = data.fish.locations[location]

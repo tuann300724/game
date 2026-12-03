@@ -16,15 +16,172 @@ function rewardText(r) {
 
 const STATUS = { offered: 'Chưa nhận', accepted: 'Đang làm', completed: 'Xong — về gặp NPC', claimed: 'Đã nhận thưởng' };
 
-function questRow(q, actions) {
+const QUEST_HINTS = {
+  cau_3_ca: 'Đứng sát mép Hồ Ánh Trăng hoặc Bờ Biển, nhấn E / Space để quăng cần câu.',
+  cau_ca_ho: 'Đến Hồ Ánh Trăng (phía Bắc Sảnh Chính) hoặc Ao cá ở Đảo Nhà để câu cá hồ.',
+  cau_ca_bien: 'Ra Bờ Biển (phía Đông / Nam đảo) và quăng cần để câu cá biển.',
+  cau_ca_hiem: 'Dùng cần câu cấp cao, câu vào khung giờ đặc biệt hoặc trời mưa để dễ gặp cá hiếm.',
+  gieo_4_hat: 'Về Đảo Nhà, ra khu Vườn rau, cuốc đất (E) rồi chọn hạt giống để gieo.',
+  thu_hoach_5: 'Về Đảo Nhà, tưới nước cho ruộng và thu hoạch nông sản khi cây chín.',
+  thu_hoach_ca_rot: 'Về Đảo Nhà, gieo hạt Cà rốt ở Vườn rau, tưới nước và thu hoạch 3 củ.',
+  ban_nong_san: 'Mang nông sản tới Tiệm Tạp Hóa ở Làng Bông Gòn để bán.',
+  kiem_300_xu: 'Bán cá tại Tiệm Cá hoặc bán nông sản tại Tiệm Tạp Hóa để kiếm xu.',
+  mua_noi_that: 'Ghé Xưởng Mộc ở Làng Bông Gòn để mua 1 món nội thất cho nhà.',
+  tham_nha: 'Đứng gần cư dân khác tại Quảng trường Sảnh Chính và bấm "Ngắm đảo".',
+  tro_chuyen: 'Mở khung chat góc dưới trái và gửi 3 lời chào tới mọi người trong khu.',
+};
+
+function resolveQuestTarget(q, ctx) {
+  if (!ctx) return null;
+  const world = ctx.world;
+  const s = world.tile_size;
+  const isHub = world.map_id === 'hub';
+
+  const dockTarget = () => {
+    const d = world.docks?.[0];
+    if (!d) return null;
+    return {
+      x: (d.x + d.w / 2) * s,
+      y: (d.y + 0.5) * s,
+      name: d.label || 'Bến thuyền',
+    };
+  };
+
+  const findBuilding = (keyword) => {
+    const b = (world.buildings ?? []).find((x) => x.name.includes(keyword));
+    if (!b) return null;
+    return { x: (b.x + b.w / 2) * s, y: (b.y + b.h + 0.6) * s, name: b.name };
+  };
+
+  const findZone = (idPart) => {
+    const z = (world.zones ?? []).find((x) => x.id.includes(idPart));
+    if (!z) return null;
+    return { x: (z.x + z.w / 2) * s, y: (z.y + z.h / 2) * s, name: z.name };
+  };
+
+  // Chưa nhận hoặc đã xong -> dẫn tới NPC giao nhiệm vụ
+  if (q.status === 'offered' || q.status === 'completed') {
+    if (!isHub) {
+      const dock = dockTarget();
+      return dock ? { ...dock, label: `Ra Sảnh gặp ${q.npc_name}` } : null;
+    }
+    const npcPos = ctx.getNpcPos?.(q.npc_id);
+    if (npcPos) return { x: npcPos.x, y: npcPos.y, name: q.npc_name, label: `Chỉ đường tới ${q.npc_name}` };
+    return findZone('village');
+  }
+
+  if (q.status === 'claimed') return null;
+
+  // Đang làm -> dẫn tới khu vực thực hiện nhiệm vụ
+  switch (q.quest_id) {
+    case 'cau_ca_ho':
+      return isHub
+        ? { x: 47 * s + 16, y: 18 * s + 16, name: 'Hồ Ánh Trăng', label: 'Chỉ đường tới Hồ Ánh Trăng' }
+        : findZone('pond') || findZone('lake');
+    case 'cau_ca_bien':
+    case 'cau_3_ca':
+    case 'cau_ca_hiem':
+      return isHub
+        ? { x: 58 * s + 16, y: 24 * s + 16, name: 'Bờ Biển', label: 'Chỉ đường tới Bờ Biển' }
+        : findZone('pond') || { x: 35 * s, y: 12 * s, name: 'Ao cá / Bờ biển' };
+    case 'gieo_4_hat':
+    case 'thu_hoach_5':
+    case 'thu_hoach_ca_rot':
+      if (!isHub) return findZone('farm') || { x: 25 * s + 16, y: 17 * s + 16, name: 'Vườn rau', label: 'Chỉ đường tới Vườn rau' };
+      {
+        const dock = dockTarget();
+        return dock ? { ...dock, label: 'Về Đảo Nhà làm nông' } : null;
+      }
+    case 'ban_nong_san':
+    case 'kiem_300_xu':
+      if (!isHub) {
+        const dock = dockTarget();
+        return dock ? { ...dock, label: 'Ra Sảnh bán hàng' } : null;
+      }
+      return findBuilding('Tạp Hóa') || findBuilding('Cá');
+    case 'mua_noi_that':
+      if (!isHub) {
+        const dock = dockTarget();
+        return dock ? { ...dock, label: 'Ra Sảnh tới Xưởng Mộc' } : null;
+      }
+      return findBuilding('Mộc');
+    case 'tham_nha':
+    case 'tro_chuyen':
+      if (!isHub) {
+        const dock = dockTarget();
+        return dock ? { ...dock, label: 'Ra Sảnh gặp cư dân' } : null;
+      }
+      return findZone('village');
+    default:
+      return null;
+  }
+}
+
+function questRow(q, actions, ctx) {
   const pct = Math.min(100, (q.progress / q.target) * 100);
-  return h('div', { class: `quest-row quest-${q.status}` },
-    h('div', { class: 'quest-main' },
-      h('b', {}, q.title),
+  const hint =
+    q.status === 'offered'
+      ? `Gặp ${q.npc_name} ở Làng Bông Gòn (Sảnh Chính) để nhận nhiệm vụ này.`
+      : q.status === 'completed'
+        ? `Hoàn thành rồi! Hãy quay lại gặp ${q.npc_name} để nhận thưởng.`
+        : q.status === 'claimed'
+          ? 'Bạn đã hoàn thành và nhận thưởng nhiệm vụ này hôm nay.'
+          : QUEST_HINTS[q.quest_id] || 'Thực hiện hoạt động tương ứng trên đảo để tăng tiến độ.';
+
+  const target = ctx ? resolveQuestTarget(q, ctx) : null;
+  const navBtn = target
+    ? h('button', { type: 'button', class: 'btn btn-small btn-primary quest-nav-btn' }, `🧭 ${target.label || `Chỉ đường tới ${target.name}`}`)
+    : null;
+  if (navBtn) {
+    navBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      audio.click();
+      ctx.onNavigate(target);
+      closePanel();
+    });
+  }
+
+  const detailBox = h(
+    'div',
+    { class: 'quest-detail', hidden: true },
+    h('p', { class: 'quest-hint-text' }, `💡 Gợi ý: ${hint}`),
+    navBtn,
+  );
+
+  const toggleBtn = ctx
+    ? h('button', { type: 'button', class: 'quest-toggle-btn', 'aria-expanded': 'false' }, 'Chi tiết ▾')
+    : null;
+
+  const row = h(
+    'div',
+    { class: `quest-row quest-${q.status}${ctx ? ' is-expandable' : ''}` },
+    h(
+      'div',
+      { class: 'quest-main' },
+      h('div', { class: 'quest-head-line' }, h('b', {}, q.title), toggleBtn),
       h('span', { class: 'shop-desc' }, `${q.npc_name} · Thưởng: ${rewardText(q.reward)}`),
       h('div', { class: 'skill-bar' }, h('div', { class: 'skill-fill', style: { width: `${pct}%` } })),
-      h('span', { class: 'quest-status' }, `${STATUS[q.status]} · ${q.progress}/${q.target}`)),
-    actions ?? null);
+      h('span', { class: 'quest-status' }, `${STATUS[q.status]} · ${q.progress}/${q.target}`),
+      detailBox,
+    ),
+    actions ?? null,
+  );
+
+  if (ctx && toggleBtn) {
+    const toggle = () => {
+      audio.pop();
+      const open = detailBox.hidden;
+      detailBox.hidden = !open;
+      toggleBtn.setAttribute('aria-expanded', String(open));
+      toggleBtn.textContent = open ? 'Thu gọn ▴' : 'Chi tiết ▾';
+    };
+    row.addEventListener('click', (e) => {
+      if (e.target.closest('button') && e.target !== toggleBtn) return;
+      toggle();
+    });
+  }
+
+  return row;
 }
 
 export async function openOnlinePanel() {
@@ -42,7 +199,7 @@ export async function openOnlinePanel() {
 }
 
 /** Nhiệm vụ hôm nay + thành tựu. */
-export async function openQuestPanel() {
+export async function openQuestPanel(ctx = null) {
   const panel = openPanel({ title: '📜 Nhiệm vụ & thành tựu', wide: true, content: h('p', { class: 'empty' }, 'Đang tải…') });
   let tab = 'quests';
   const render = async () => {
@@ -61,9 +218,20 @@ export async function openQuestPanel() {
       if (tab === 'quests') {
         const res = await api.quests();
         const resets = new Date(res.resets_at);
+        const activeCount = res.quests.filter((q) => q.status === 'accepted').length;
+        const readyCount = res.quests.filter((q) => q.status === 'completed').length;
+        const claimedCount = res.quests.filter((q) => q.status === 'claimed').length;
+        const summary = h(
+          'div',
+          { class: 'quest-summary-bar' },
+          h('span', {}, `Đang làm: `, h('strong', {}, activeCount)),
+          h('span', {}, `Chờ trả: `, h('strong', {}, readyCount)),
+          h('span', {}, `Đã xong: `, h('strong', {}, `${claimedCount}/${res.quests.length}`)),
+        );
         body = h('div', {},
-          h('p', { class: 'shop-desc' }, `Gặp NPC để nhận và trả nhiệm vụ. Làm mới lúc ${resets.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} mỗi ngày.`),
-          ...res.quests.map((q) => questRow(q)));
+          summary,
+          h('p', { class: 'shop-desc' }, `Bấm vào từng nhiệm vụ để xem gợi ý & chỉ đường. Làm mới lúc ${resets.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} mỗi ngày.`),
+          ...res.quests.map((q) => questRow(q, null, ctx)));
       } else {
         const res = await api.achievements();
         const done = res.achievements.filter((a) => a.unlocked).length;
@@ -123,7 +291,7 @@ export function openLeaderboard(gameData) {
  * Hội thoại NPC: lời chào + nhiệm vụ của NPC hôm nay (nhận / trả).
  * @param {{accept: (id: number) => Promise<void>, claim: (id: number) => Promise<void>}} actions
  */
-export async function openNpcDialog(npc, actions) {
+export async function openNpcDialog(npc, actions, ctx = null) {
   const greeting = npc.greetings[Math.floor(Math.random() * npc.greetings.length)];
   const panel = openPanel({ title: `💬 ${npc.name}`, content: h('p', { class: 'empty' }, '…') });
   const render = async () => {
@@ -138,13 +306,14 @@ export async function openNpcDialog(npc, actions) {
       let btn = null;
       if (q.status === 'offered' || q.status === 'completed') {
         btn = h('button', { type: 'button', class: 'btn btn-primary btn-small' }, q.status === 'offered' ? 'Nhận việc' : 'Nhận thưởng');
-        btn.addEventListener('click', async () => {
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
           btn.disabled = true;
           await (q.status === 'offered' ? actions.accept(q.id) : actions.claim(q.id));
           render();
         });
       }
-      return questRow(q, btn);
+      return questRow(q, btn, ctx);
     });
     const bye = h('button', { type: 'button', class: 'btn btn-small' }, 'Tạm biệt!');
     bye.addEventListener('click', closePanel);

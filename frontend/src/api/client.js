@@ -105,9 +105,19 @@ export const api = {
   // Đảo riêng & Sảnh chính
   travel: (pos, to) => request('POST', '/travel', { ...pos, to }),
   viewIsland: (characterId) => request('GET', `/islands/${characterId}`),
-  createCharacter: (name, hairColor, shirtColor) =>
-    request('POST', '/characters', { name, hair_color: hairColor, shirt_color: shirtColor }),
+  createCharacter: (name, hairColor, shirtColor, gender = 'neutral', bodyType = 'normal') =>
+    request('POST', '/characters', {
+      name,
+      hair_color: hairColor,
+      shirt_color: shirtColor,
+      gender,
+      body_type: bodyType,
+    }),
   savePosition: (x, y, opts) => request('PUT', '/characters/me/position', { x, y }, opts),
+  rest: (mode) => request('POST', '/characters/me/rest', { mode }),
+  eat: (itemCode) => request('POST', '/characters/me/eat', { item_code: itemCode }),
+  visitBuilding: (pos, buildingName, actionId) =>
+    request('POST', '/characters/me/visit-building', { ...pos, building_name: buildingName, action_id: actionId }),
 
   // Giai đoạn 3 — mọi hành động gửi kèm vị trí hiện tại để server kiểm tra
   environment: () => request('GET', '/world/environment', undefined, { timeoutMs: 5000 }),

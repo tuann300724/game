@@ -25,13 +25,13 @@ export class CreateCharacterScene extends Phaser.Scene {
     const palette = this.registry.get('gameData').character;
     const ui = createCreatorPanel({
       palette,
-      onChange: (state) => this.applyColors(state.hair, state.shirt),
+      onChange: (state) => this.applyAppearance(state.hair, state.shirt, state.gender, state.bodyType),
       onRotate: (delta) => {
         this.lastManualRotate = this.time.now;
         this.rotate(delta);
       },
       onSubmit: async (state) => {
-        const res = await api.createCharacter(state.name, state.hair, state.shirt);
+        const res = await api.createCharacter(state.name, state.hair, state.shirt, state.gender, state.bodyType);
         audio.success();
         this.registry.set('character', res.character);
         this.scene.start('World', { welcome: `Chào mừng ${res.character.name} đến Đảo Kẹo Bông!` });
@@ -54,8 +54,8 @@ export class CreateCharacterScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.scale.off('resize', this.layout, this));
   }
 
-  applyColors(hair, shirt) {
-    this.textureKey = ensureChibiTexture(this, hair, shirt);
+  applyAppearance(hair, shirt, gender, bodyType) {
+    this.textureKey = ensureChibiTexture(this, hair, shirt, gender, bodyType);
     this.playCurrent();
   }
 

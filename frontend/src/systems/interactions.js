@@ -18,10 +18,14 @@ export class InteractionFinder {
     this.s = this.world.tile_size;
     this.waterTiles = new Set(Object.values(gameData.fish.locations).flatMap((l) => l.tiles));
     // Tiệm chỉ có ở Sảnh chính (đảo riêng không có tòa nhà nào)
+    const shopNames = new Set(gameData.shops.shops.map((s) => s.building));
     this.shops = gameData.shops.shops
       .map((shop) => ({ shop, b: (this.world.buildings ?? []).find((x) => x.name === shop.building) }))
       .filter(({ b }) => b)
       .map(({ shop, b }) => ({ shop, door: { x: (b.x + b.w / 2) * this.s, y: (b.y + b.h) * this.s } }));
+    this.buildings = (this.world.buildings ?? [])
+      .filter((b) => !shopNames.has(b.name))
+      .map((b) => ({ building: b, door: { x: (b.x + b.w / 2) * this.s, y: (b.y + b.h) * this.s } }));
     this.dockReach = (gameData.home.rules?.dock_reach_px ?? 56) - MARGIN;
   }
 
@@ -78,6 +82,11 @@ export class InteractionFinder {
     return this.shops.find(({ door }) => Math.hypot(pos.x - door.x, pos.y - door.y) <= reach)?.shop ?? null;
   }
 
+  nearBuilding(pos) {
+    const reach = this.data.shops.interact_reach_px - MARGIN;
+    return this.buildings.find(({ door }) => Math.hypot(pos.x - door.x, pos.y - door.y) <= reach)?.building ?? null;
+  }
+
   /** Gắn HousesView để nhận diện cửa nhà và lô đất. */
   setHouses(houses) {
     this.houses = houses;
@@ -125,6 +134,8 @@ export class InteractionFinder {
     if (house) return house;
     const shop = this.nearShop(pos);
     if (shop) return { kind: 'shop', icon: '🛍️', label: `Vào ${shop.name}`, shop };
+    const bld = this.nearBuilding(pos);
+    if (bld) return { kind: 'building', icon: '🏠', label: `Vào ${bld.name}`, building: bld };
     const water = this.waterPoint(pos);
     if (water) return { kind: 'fish', icon: '🎣', label: 'Câu cá', water };
     return null;

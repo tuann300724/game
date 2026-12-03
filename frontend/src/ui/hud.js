@@ -4,6 +4,14 @@ import { audio } from '../systems/audio.js';
 
 const fmt = new Intl.NumberFormat('vi-VN');
 
+function conditionFor(energy, maxEnergy) {
+  const ratio = maxEnergy > 0 ? energy / maxEnergy : 1;
+  if (ratio >= 0.8) return { cls: 'cond-great', label: '✨ Sung sức' };
+  if (ratio >= 0.4) return { cls: 'cond-good', label: '😊 Khỏe khoắn' };
+  if (ratio >= 0.15) return { cls: 'cond-tired', label: '😪 Hơi mệt' };
+  return { cls: 'cond-low', label: '🥱 Kiệt sức' };
+}
+
 /**
  * @param {{character: object, onBag?: Function, onBook?: Function, onFriends?: Function, onQuests?: Function,
  *   onLeaderboard?: Function, onSettings?: Function, onOnline?: Function}} opts
@@ -14,6 +22,10 @@ export function createHud({ character, onBag, onBook, onFriends, onQuests, onLea
   const level = h('span', { class: 'hud-level' });
   const expFill = h('div', { class: 'hud-exp-fill' });
   const expText = h('span', { class: 'hud-exp-text' });
+  const energyFill = h('div', { class: 'hud-energy-fill' });
+  const energyText = h('span', { class: 'hud-energy-text' });
+  const energyBar = h('div', { class: 'hud-energy', title: 'Thể lực — nghỉ ngơi ở nhà hoặc ăn nông sản để hồi' }, energyFill, energyText);
+  const conditionBadge = h('span', { class: 'hud-cond' });
   const coins = h('span', { class: 'hud-coins-value' });
 
   // Nút góc phải: mỗi nút một cửa sổ (Đăng xuất + âm thanh nằm trong Cài đặt)
@@ -51,17 +63,24 @@ export function createHud({ character, onBag, onBook, onFriends, onQuests, onLea
     { class: 'hud' },
     h(
       'div',
-      { class: 'hud-card' },
-      avatar,
+      { class: 'hud-top-left' },
       h(
         'div',
-        { class: 'hud-info' },
-        h('div', { class: 'hud-row' }, name, level),
-        h('div', { class: 'hud-exp', title: 'Kinh nghiệm' }, expFill, expText),
-        h('div', { class: 'hud-coins' }, h('span', { class: 'coin-icon', 'aria-hidden': 'true' }), coins, ' xu'),
+        { class: 'hud-card' },
+        avatar,
+        h(
+          'div',
+          { class: 'hud-info' },
+          h('div', { class: 'hud-row' }, name, level),
+          h('div', { class: 'hud-exp', title: 'Kinh nghiệm' }, expFill, expText),
+          energyBar,
+          h('div', { class: 'hud-coins-row' },
+            h('div', { class: 'hud-coins' }, h('span', { class: 'coin-icon', 'aria-hidden': 'true' }), coins, ' xu'),
+            conditionBadge),
+        ),
       ),
+      h('div', { class: 'hud-pills' }, envPill, onlinePill),
     ),
-    h('div', { class: 'hud-pills' }, envPill, onlinePill),
     actions,
     zonePill,
   );
@@ -74,6 +93,15 @@ export function createHud({ character, onBag, onBook, onFriends, onQuests, onLea
     const pct = c.exp_to_next > 0 ? Math.min(100, (c.exp / c.exp_to_next) * 100) : 100;
     expFill.style.width = `${pct}%`;
     expText.textContent = c.exp_to_next > 0 ? `${fmt.format(c.exp)}/${fmt.format(c.exp_to_next)} EXP` : 'Cấp tối đa';
+    const maxE = c.max_energy ?? 100;
+    const curE = Math.max(0, Math.min(maxE, c.energy ?? maxE));
+    const ePct = (curE / maxE) * 100;
+    energyFill.style.width = `${ePct}%`;
+    energyFill.dataset.low = ePct < 20 ? '1' : '0';
+    energyText.textContent = `⚡ ${curE}/${maxE}`;
+    const cond = conditionFor(curE, maxE);
+    conditionBadge.className = `hud-cond ${cond.cls}`;
+    conditionBadge.textContent = cond.label;
     coins.textContent = fmt.format(c.coins);
   };
   update(character);

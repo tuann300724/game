@@ -161,7 +161,7 @@ export class HouseScene extends Phaser.Scene {
 
   buildPlayer() {
     const ch = this.registry.get('character');
-    this.textureKey = ensureChibiTexture(this, ch.hair_color, ch.shirt_color);
+    this.textureKey = ensureChibiTexture(this, ch.hair_color, ch.shirt_color, ch.gender, ch.body_type);
     const [dx, dy] = doorCell(this.template);
     this.pos = { x: dx * T + T / 2, y: this.WALL_PX + dy * T + T / 2 };
     this.facing = 'up';
@@ -562,6 +562,10 @@ export class HouseScene extends Phaser.Scene {
       this.tweens.add({ targets: this.zzz, y: by - 38, alpha: { from: 1, to: 0.2 }, duration: 1400, repeat: -1 });
       audio.tone(392, 0.4, { type: 'sine', volume: 0.15, slideTo: 262 });
     }
+    api.rest(kind).then((res) => {
+      if (res.character) this.registry.set('character', res.character);
+      if (res.gained > 0) toast(res.message, 'success', 2400);
+    }).catch(() => {});
   }
 
   standUp() {

@@ -20,6 +20,7 @@ class Character(Base):
         CheckConstraint("coins >= 0", name="ck_characters_coins_non_negative"),
         CheckConstraint("level >= 1", name="ck_characters_level_positive"),
         CheckConstraint("exp >= 0", name="ck_characters_exp_non_negative"),
+        CheckConstraint("energy >= 0 AND energy <= 100", name="ck_characters_energy_range"),
         # Giai đoạn 5: phục vụ bảng xếp hạng
         Index("ix_characters_coins", "coins"),
         Index("ix_characters_level_exp", "level", "exp"),
@@ -34,6 +35,8 @@ class Character(Base):
     name_key: Mapped[str] = mapped_column(String(32), unique=True, index=True, nullable=False)
     hair_color: Mapped[str] = mapped_column(String(7), nullable=False)
     shirt_color: Mapped[str] = mapped_column(String(7), nullable=False)
+    gender: Mapped[str] = mapped_column(String(16), nullable=False, default="neutral", server_default="neutral")
+    body_type: Mapped[str] = mapped_column(String(16), nullable=False, default="normal", server_default="normal")
 
     map_id: Mapped[str] = mapped_column(String(32), nullable=False, default="island")
     pos_x: Mapped[float] = mapped_column(Float, nullable=False)
@@ -45,6 +48,9 @@ class Character(Base):
     exp: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     # Giai đoạn 3: cấp cần câu hiện tại
     rod_level: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    # Thể lực / thể trạng nhân vật (0..100)
+    energy: Mapped[int] = mapped_column(Integer, nullable=False, default=100, server_default="100")
+    energy_updated_at: Mapped[datetime | None] = mapped_column(DateTime, default=utcnow, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(

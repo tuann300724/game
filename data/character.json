@@ -8,6 +8,41 @@
     "level": 1,
     "exp": 0
   },
+  "genders": [
+    {
+      "id": "female",
+      "name": "Nữ",
+      "icon": "♀"
+    },
+    {
+      "id": "male",
+      "name": "Nam",
+      "icon": "♂"
+    },
+    {
+      "id": "neutral",
+      "name": "Trung tính",
+      "icon": "✦"
+    }
+  ],
+  "body_types": [
+    {
+      "id": "slim",
+      "name": "Nhỏ nhắn"
+    },
+    {
+      "id": "normal",
+      "name": "Cân đối"
+    },
+    {
+      "id": "athletic",
+      "name": "Khỏe khoắn"
+    },
+    {
+      "id": "chubby",
+      "name": "Mũm mĩm"
+    }
+  ],
   "hair_colors": [
     {
       "hex": "#5b4636",

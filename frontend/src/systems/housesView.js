@@ -151,13 +151,15 @@ export class HousesView {
     if (house.sign_text) {
       objs.push(
         scene.add
-          .text(door.x, r.y + 2, house.sign_text, {
+          .text(door.x, r.y + 4, `✿ ${house.sign_text} ✿`, {
             fontFamily: 'Quicksand, "Segoe UI", sans-serif',
             fontSize: '9px',
             fontStyle: 'bold',
             color: '#6b4a2b',
-            backgroundColor: '#f6e3c4',
-            padding: { x: 4, y: 1 },
+            backgroundColor: '#fff6e6',
+            stroke: '#e3c7a1',
+            strokeThickness: 2,
+            padding: { x: 6, y: 2 },
           })
           .setOrigin(0.5, 1)
           .setDepth(bodyBottom + 1)
@@ -165,29 +167,38 @@ export class HousesView {
       );
     }
 
+    const toColorInt = (c) => {
+      if (c.startsWith('#')) return Phaser.Display.Color.HexStringToColor(c).color;
+      const m = c.match(/\d+/g);
+      return m ? Phaser.Display.Color.GetColor(+m[0], +m[1], +m[2]) : 0x9b8698;
+    };
+
     // Hàng rào quanh vườn (chừa lối vào giữa)
     const fence = this.data.housing.fence_styles.find((f) => f.id === house.fence_style);
     if (fence && fence.id !== 'none') {
       const g = scene.add.graphics().setDepth(r.y + r.h);
-      const col = Phaser.Display.Color.HexStringToColor(fence.color).color;
-      const dark = Phaser.Display.Color.HexStringToColor(shade(fence.color, -0.3)).color;
+      const col = toColorInt(fence.color);
+      const dark = toColorInt(shade(fence.color, -0.25));
       const top = bodyBottom + 4;
       const bottom = r.y + r.h - 2;
       const post = (x, y) => {
         g.fillStyle(col, 1);
-        g.lineStyle(1, dark, 1);
-        g.fillRoundedRect(x - 2, y - 9, 4, 11, 1.5);
-        g.strokeRoundedRect(x - 2, y - 9, 4, 11, 1.5);
+        g.lineStyle(1.2, dark, 1);
+        g.fillRoundedRect(x - 2, y - 9, 4, 11, 2);
+        g.strokeRoundedRect(x - 2, y - 9, 4, 11, 2);
       };
       g.fillStyle(col, 1);
+      g.lineStyle(1, dark, 0.7);
       g.fillRect(r.x + 1, bottom - 6, door.x - 12 - r.x, 2.5);
       g.fillRect(door.x + 11, bottom - 6, r.x + r.w - door.x - 12, 2.5);
       g.fillRect(r.x + 1, top, 2.5, bottom - top);
       g.fillRect(r.x + r.w - 3.5, top, 2.5, bottom - top);
       for (let x = r.x + 2; x <= door.x - 10; x += 10) post(x, bottom);
       for (let x = r.x + r.w - 2; x >= door.x + 10; x -= 10) post(x, bottom);
-      post(r.x + 2, top + 8);
-      post(r.x + r.w - 2, top + 8);
+      for (let y = top + 8; y < bottom - 4; y += 12) {
+        post(r.x + 2, y);
+        post(r.x + r.w - 2, y);
+      }
       if (fence.id === 'rao_hoa') {
         g.fillStyle(0xff8fb8, 1);
         for (let x = r.x + 6; x < r.x + r.w - 4; x += 12) if (Math.abs(x - door.x) > 12) g.fillCircle(x, bottom - 7, 2.2);
@@ -201,11 +212,11 @@ export class HousesView {
       const mx = door.x - 22;
       const my = bodyBottom + 20;
       const g = scene.add.graphics().setDepth(my);
-      const col = Phaser.Display.Color.HexStringToColor(mb.color).color;
+      const col = toColorInt(mb.color);
       g.fillStyle(0xa57650, 1);
       g.fillRect(mx - 1.5, my - 10, 3, 10);
       g.fillStyle(col, 1);
-      g.lineStyle(1, Phaser.Display.Color.HexStringToColor(shade(mb.color, -0.3)).color, 1);
+      g.lineStyle(1.2, toColorInt(shade(mb.color, -0.28)), 1);
       if (mb.id === 'bird') {
         g.fillTriangle(mx - 7, my - 14, mx + 7, my - 14, mx, my - 21);
         g.fillRect(mx - 6, my - 14, 12, 6);

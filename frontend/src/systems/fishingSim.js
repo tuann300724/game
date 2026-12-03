@@ -18,10 +18,25 @@ export function mulberry32(seed) {
 /** Trạng thái mô phỏng; gọi step(holding) mỗi tick. */
 export function createSim(seed, p) {
   const rng = mulberry32(seed);
-  const s = { zonePos: 0.1, zoneVel: 0, fishPos: 0.5, fishTarget: 0.5, retarget: 0, progress: p.start_progress, tick: 0, inside: false, idleTicks: Math.floor(p.slack_seconds * TICK_HZ) + 1, slack: true, result: null };
-  // Dây chùng ngay từ đầu: phải giật cần (bấm lần đầu) thì mới bắt đầu tính tiến độ
+  const startZone = Math.max(0, Math.min(1 - p.zone_size, 0.5 - p.zone_size / 2));
+  const s = {
+    zonePos: startZone,
+    zoneVel: 0,
+    fishPos: 0.5,
+    fishVel: 0,
+    fishTarget: 0.5,
+    retarget: 0,
+    progress: p.start_progress,
+    tick: 0,
+    inside: true,
+    hasActed: false,
+    idleTicks: 0,
+    slack: false,
+    result: null,
+  };
   s.step = (holding) => {
     if (s.result) return s.result;
+    if (holding) s.hasActed = true;
     s.zoneVel += (holding ? p.rise_accel : -p.fall_accel) * DT;
     s.zoneVel = Math.max(-p.max_speed, Math.min(p.max_speed, s.zoneVel));
     s.zonePos += s.zoneVel * DT;
@@ -35,15 +50,23 @@ export function createSim(seed, p) {
     }
     s.retarget -= DT;
     if (s.retarget <= 0) {
-      s.fishTarget = 0.05 + rng() * 0.9;
-      s.retarget = (0.5 + rng() * 1.1) / p.fish_speed;
+      s.fishTarget = 0.06 + rng() * 0.88;
+      s.retarget = (0.7 + rng() * 1.1) / p.fish_speed;
     }
-    const step = p.fish_speed * 0.6 * DT;
-    s.fishPos += Math.max(-step, Math.min(step, s.fishTarget - s.fishPos));
+    const diff = s.fishTarget - s.fishPos;
+    s.fishVel += Math.max(-1, Math.min(1, diff * 4)) * p.fish_speed * 1.4 * DT;
+    s.fishVel *= 0.92;
+    const maxFvel = p.fish_speed * 0.55;
+    s.fishVel = Math.max(-maxFvel, Math.min(maxFvel, s.fishVel));
+    s.fishPos = Math.max(0.04, Math.min(0.96, s.fishPos + s.fishVel * DT));
     s.inside = s.zonePos <= s.fishPos && s.fishPos <= s.zonePos + p.zone_size;
     s.idleTicks = holding ? 0 : s.idleTicks + 1;
     s.slack = s.idleTicks > p.slack_seconds * TICK_HZ; // dây chùng: không tính tiến độ
-    s.progress += (s.inside && !s.slack ? p.progress_gain : -p.progress_loss) * DT;
+    if (!s.hasActed) {
+      s.progress -= 0.03 * DT;
+    } else {
+      s.progress += (s.inside && !s.slack ? p.progress_gain : -p.progress_loss) * DT;
+    }
     s.tick += 1;
     if (s.progress >= 1) s.result = 'win';
     else if (s.progress <= 0 || s.tick >= p.limit_ticks) s.result = 'lose';

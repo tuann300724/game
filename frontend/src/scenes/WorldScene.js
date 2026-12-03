@@ -21,13 +21,16 @@ import { RemotePlayers } from '../systems/remotePlayers.js';
 import { getSettings } from '../systems/settings.js';
 import { InteractionFinder } from '../systems/interactions.js';
 import { isTouchDevice } from '../systems/joystick.js';
+import { findPath } from '../systems/pathfinder.js';
 import { buildWorld } from '../systems/worldRenderer.js';
 import { createActionButton } from '../ui/actionButton.js';
+import { BUILDING_ICONS, openBuildingPanel } from '../ui/buildingPanels.js';
 import { showCatchPopup } from '../ui/catchPopup.js';
 import { h, mountForScene } from '../ui/dom.js';
 import { openCollectionPanel, openInventoryPanel, openSeedPicker, openShopPanel } from '../ui/gamePanels.js';
 import { createChat } from '../ui/chat.js';
 import { createHud } from '../ui/hud.js';
+import { closeFullMap, createMinimap, isFullMapOpen, openFullMap } from '../ui/mapUI.js';
 import { openSettings, showTutorial } from '../ui/settingsPanel.js';
 import { openLeaderboard, openNpcDialog, openOnlinePanel, openQuestPanel } from '../ui/socialPanels.js';
 import {
@@ -74,7 +77,13 @@ export class WorldScene extends Phaser.Scene {
     toolTextures(this);
 
     // Nhân vật
-    this.textureKey = ensureChibiTexture(this, character.hair_color, character.shirt_color);
+    this.textureKey = ensureChibiTexture(
+      this,
+      character.hair_color,
+      character.shirt_color,
+      character.gender,
+      character.body_type,
+    );
     this.pos = { x: character.x, y: character.y };
     this.facing = 'down';
     this.player = this.add
@@ -139,7 +148,7 @@ export class WorldScene extends Phaser.Scene {
       onBag: () => this.openBag(),
       onBook: () => this.openBook(),
       onFriends: () => openFriendsPanel(),
-      onQuests: () => openQuestPanel(),
+      onQuests: () => this.openQuests(),
       onLeaderboard: () => openLeaderboard(gameData),
       onOnline: () => openOnlinePanel(),
       onSettings: () => openSettings({ onLogout: () => this.logout(), onTutorial: () => showTutorial(character.id, true) }),
@@ -158,10 +167,18 @@ export class WorldScene extends Phaser.Scene {
       },
     });
     ui.append(this.chat.el);
+    this.navGraphics = this.add.graphics().setDepth(50);
+    this.navRoute = null;
+    this.minimap = createMinimap({
+      world: this.world,
+      onOpenFull: () => this.toggleMap(),
+      onCancelNav: () => this.clearNavigation(),
+    });
+    ui.append(this.minimap.el);
     this.currentAction = null;
     this.actionCheckAt = 0;
 
-    // Phím tắt: E / Space = hành động, I = túi đồ, B = sổ cá
+    // Phím tắt: E / Space = hành động, I = túi đồ, B = sổ cá, Q = nhiệm vụ, M = bản đồ
     const kb = this.input.keyboard;
     const onKey = (fn) => (event) => {
       if (event.repeat || this.isTyping()) return;
@@ -173,7 +190,8 @@ export class WorldScene extends Phaser.Scene {
     }));
     kb.on('keydown-I', onKey(() => (isPanelOpen() ? closePanel() : this.openBag())));
     kb.on('keydown-B', onKey(() => (isPanelOpen() ? closePanel() : this.openBook())));
-    kb.on('keydown-Q', onKey(() => (isPanelOpen() ? closePanel() : openQuestPanel())));
+    kb.on('keydown-Q', onKey(() => (isPanelOpen() ? closePanel() : this.openQuests())));
+    kb.on('keydown-M', onKey(() => this.toggleMap()));
 
     // Tự lưu vị trí
     this.autosave = new PositionAutosave({
@@ -202,6 +220,7 @@ export class WorldScene extends Phaser.Scene {
       this.autosave.stop();
       this.env.stop();
       closePanel();
+      closeFullMap();
       this.scale.off('resize', this.applyZoom, this);
     });
 
@@ -369,10 +388,14 @@ export class WorldScene extends Phaser.Scene {
         this.handleActionError(err);
       }
     };
-    openNpcDialog(npc, {
-      accept: (id) => act(api.acceptQuest, id),
-      claim: (id) => act(api.claimQuest, id),
-    });
+    openNpcDialog(
+      npc,
+      {
+        accept: (id) => act(api.acceptQuest, id),
+        claim: (id) => act(api.claimQuest, id),
+      },
+      this.questContext(),
+    );
   }
 
   async logout() {
@@ -397,7 +420,13 @@ export class WorldScene extends Phaser.Scene {
     const moving = v.x !== 0 || v.y !== 0;
 
     if (moving) {
-      const next = this.grid.move(this.pos.x, this.pos.y, v.x * this.speed * dt, v.y * this.speed * dt, BODY_HALF_W, BODY_HALF_H);
+      const tired = (this.character.energy ?? 100) < 15;
+      const spd = tired ? this.speed * 0.85 : this.speed;
+      if (tired && !this.tiredNoticed) {
+        this.tiredNoticed = true;
+        toast('🥱 Bạn đang kiệt sức! Hãy ăn nông sản trong túi đồ hoặc về nhà nghỉ ngơi nhé.', 'info', 3200);
+      }
+      const next = this.grid.move(this.pos.x, this.pos.y, v.x * spd * dt, v.y * spd * dt, BODY_HALF_W, BODY_HALF_H);
       const actuallyMoved = next.x !== this.pos.x || next.y !== this.pos.y;
       this.pos = next;
       this.facing = Math.abs(v.x) > Math.abs(v.y) ? (v.x > 0 ? 'right' : 'left') : v.y > 0 ? 'down' : 'up';
@@ -412,6 +441,8 @@ export class WorldScene extends Phaser.Scene {
       this.player.setFrame(idleFrame(this.facing));
     }
     this.syncSprite();
+    this.updateNavigation(time);
+    this.minimap?.update(this.mapOverlayState());
     this.fishing.update();
     this.dayNight.update(delta);
     this.remotes.update();
@@ -438,6 +469,17 @@ export class WorldScene extends Phaser.Scene {
       this.houses.update();
       const level = { night: 0.7, dusk: 0.45, dawn: 0.2 }[this.env.phase().id] ?? 0;
       for (const g of this.lampGlows) g.setAlpha(level);
+      // Hồi thể lực thụ động mỗi 8 giây (khớp server)
+      if (!this.energyTickAt) this.energyTickAt = time;
+      if (time - this.energyTickAt >= 8000) {
+        this.energyTickAt = time;
+        const maxE = this.character.max_energy ?? 100;
+        if ((this.character.energy ?? maxE) < maxE) {
+          this.character.energy = Math.min(maxE, (this.character.energy ?? 0) + 1);
+          if (this.character.energy >= 15) this.tiredNoticed = false;
+          this.hud.update(this.character);
+        }
+      }
     }
   }
 
@@ -451,6 +493,138 @@ export class WorldScene extends Phaser.Scene {
       audio.pop();
     }
     this.currentZone = zone?.id ?? null;
+  }
+
+  questContext() {
+    return {
+      world: this.world,
+      getNpcPos: (npcId) => {
+        const hit = (this.npcs?.npcs ?? []).find((n) => n.npc?.id === npcId);
+        return hit ? { x: hit.sprite.x, y: hit.sprite.y } : null;
+      },
+      onNavigate: (loc) => this.navigateTo(loc),
+    };
+  }
+
+  openQuests() {
+    openQuestPanel(this.questContext());
+  }
+
+  openBuilding(building) {
+    openBuildingPanel(building, {
+      gameData: this.gameData,
+      character: () => this.character,
+      openQuests: () => this.openQuests(),
+      openBook: () => this.openBook(),
+      openLeaderboard: () => openLeaderboard(this.gameData),
+      openTutorial: () => showTutorial(this.character.id, true),
+      openFriends: () => openFriendsPanel(),
+      openOnline: () => openOnlinePanel(),
+      useService: async (buildingName, actionId) => {
+        try {
+          const res = await api.visitBuilding(this.posPayload(), buildingName, actionId);
+          this.applyResult(res, this.posPayload());
+          if ((this.character.energy ?? 100) >= 15) this.tiredNoticed = false;
+          audio.success();
+          toast(res.message, 'success', 2600);
+        } catch (err) {
+          this.handleActionError(err);
+          throw err;
+        }
+      },
+    });
+  }
+
+  mapOverlayState() {
+    const remotes = [];
+    for (const rp of this.remotes?.players?.values() ?? []) {
+      remotes.push({ x: rp.sprite.x, y: rp.sprite.y });
+    }
+    const npcs = (this.npcs?.npcs ?? []).map((n) => ({ x: n.sprite.x, y: n.sprite.y }));
+    return { pos: this.pos, navRoute: this.navRoute, remotes, npcs };
+  }
+
+  toggleMap() {
+    if (isFullMapOpen()) {
+      closeFullMap();
+      return;
+    }
+    if (isPanelOpen()) closePanel();
+    openFullMap({
+      world: this.world,
+      getState: () => this.mapOverlayState(),
+      onNavigate: (loc) => this.navigateTo(loc),
+      onCancelNav: () => this.clearNavigation(),
+    });
+  }
+
+  navigateTo(loc) {
+    const points = findPath(this.grid, this.pos.x, this.pos.y, loc.x, loc.y);
+    if (!points || points.length === 0) {
+      toast('Không tìm được đường đi tới vị trí này.', 'err', 2200);
+      return;
+    }
+    this.navRoute = { name: loc.name || 'Điểm đến', points };
+    this.minimap?.update(this.mapOverlayState(), true);
+    toast(`🧭 Đang chỉ đường tới ${this.navRoute.name}`, 'info', 2200);
+  }
+
+  clearNavigation() {
+    this.navRoute = null;
+    this.navGraphics?.clear();
+    this.minimap?.update(this.mapOverlayState(), true);
+  }
+
+  updateNavigation(time) {
+    this.navGraphics.clear();
+    if (!this.navRoute?.points?.length) return;
+
+    const pts = this.navRoute.points;
+    while (pts.length > 1 && Math.hypot(pts[0].x - this.pos.x, pts[0].y - this.pos.y) < 22) {
+      pts.shift();
+    }
+    const goal = pts[pts.length - 1];
+    if (Math.hypot(goal.x - this.pos.x, goal.y - this.pos.y) < 30) {
+      const destName = this.navRoute.name;
+      this.clearNavigation();
+      audio.pop();
+      toast(`🎉 Đã tới ${destName}!`, 'ok', 2000);
+      return;
+    }
+
+    // Vẽ đường dẫn nét đứt màu hồng trên mặt đất
+    const g = this.navGraphics;
+    const chain = [{ x: this.pos.x, y: this.pos.y }, ...pts];
+    g.lineStyle(4, 0xffffff, 0.7);
+    g.beginPath();
+    g.moveTo(chain[0].x, chain[0].y);
+    for (let i = 1; i < chain.length; i++) g.lineTo(chain[i].x, chain[i].y);
+    g.strokePath();
+
+    g.lineStyle(2.5, 0xff5c8a, 0.9);
+    for (let i = 0; i < chain.length - 1; i++) {
+      const a = chain[i];
+      const b = chain[i + 1];
+      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      const steps = Math.max(1, Math.floor(dist / 14));
+      for (let s = 0; s < steps; s += 2) {
+        const t0 = s / steps;
+        const t1 = Math.min(1, (s + 1) / steps);
+        g.beginPath();
+        g.moveTo(a.x + (b.x - a.x) * t0, a.y + (b.y - a.y) * t0);
+        g.lineTo(a.x + (b.x - a.x) * t1, a.y + (b.y - a.y) * t1);
+        g.strokePath();
+      }
+    }
+
+    // Chấm đích nhấp nhô
+    const pulse = 7 + Math.sin(time * 0.008) * 2;
+    g.fillStyle(0xff5c8a, 0.25);
+    g.fillCircle(goal.x, goal.y, pulse + 4);
+    g.fillStyle(0xff5c8a, 0.95);
+    g.lineStyle(2, 0xffffff, 1);
+    g.fillCircle(goal.x, goal.y, 5);
+    g.strokeCircle(goal.x, goal.y, 5);
   }
 
   onEnvironment({ weatherChanged }) {
@@ -498,6 +672,8 @@ export class WorldScene extends Phaser.Scene {
         return this.fishing.start(this.posPayload(), this.facing, a.water);
       case 'shop':
         return a.shop.sells_furniture ? this.openFurniture() : this.openShop(a.shop);
+      case 'building':
+        return this.openBuilding(a.building);
       case 'lot':
         return this.openLot(a.lot);
       case 'house_menu':
@@ -591,6 +767,10 @@ export class WorldScene extends Phaser.Scene {
       else if (kind === 'plant') res = await api.farmPlant(pos, tile, cropId);
       else res = await api.farmHarvest(pos, tile);
       this.applyResult(res, pos);
+      if (!res.character) {
+        this.character.energy = Math.max(0, (this.character.energy ?? 100) - 2);
+        this.hud.update(this.character);
+      }
       this.farm.apply(res.plot);
       if (kind === 'harvest') {
         const code = res.inventory[0].item_code;
@@ -631,7 +811,19 @@ export class WorldScene extends Phaser.Scene {
     if (this.fishing.active) return;
     try {
       await this.loadInventory();
-      openInventoryPanel(this.gameData, this.character, this.items);
+      const onEat = async (itemCode) => {
+        try {
+          const res = await api.eat(itemCode);
+          this.applyResult(res, this.posPayload());
+          if ((this.character.energy ?? 100) >= 15) this.tiredNoticed = false;
+          audio.pop();
+          toast(res.message, 'success', 2000);
+          openInventoryPanel(this.gameData, this.character, this.items, onEat);
+        } catch (err) {
+          this.handleActionError(err);
+        }
+      };
+      openInventoryPanel(this.gameData, this.character, this.items, onEat);
     } catch (err) {
       this.handleActionError(err);
     }

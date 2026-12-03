@@ -224,3 +224,112 @@ export function fishIcon(color, size = 56, silhouette = false) {
   cache.set(key, url);
   return url;
 }
+
+const ROD_THEMES = {
+  1: { shaft: '#a3c977', shaft2: '#7fa954', grip: '#9c6b49', reel: '#d9b382', bobberTop: '#ff8fab', bobberBot: '#ffffff', glow: false },
+  2: { shaft: '#e2a36b', shaft2: '#b87442', grip: '#6e472b', reel: '#f6d47a', bobberTop: '#ff6b8b', bobberBot: '#fff3e0', glow: false },
+  3: { shaft: '#c7d8ee', shaft2: '#89a8d0', grip: '#4c5b7c', reel: '#7ec8e3', bobberTop: '#7ec8e3', bobberBot: '#ffffff', glow: true },
+  4: { shaft: 'rainbow', shaft2: '#f082a5', grip: '#b9a3ee', reel: '#ffe066', bobberTop: '#e59cff', bobberBot: '#fff3b0', glow: true },
+};
+
+/** dataURL hình minh họa cần câu theo cấp (1..4). */
+export function rodIcon(level, size = 72) {
+  const key = `rod:${level}:${size}`;
+  if (cache.has(key)) return cache.get(key);
+  const t = ROD_THEMES[level] || ROD_THEMES[1];
+  const c = makeCanvas(size);
+  const ctx = c.getContext('2d');
+  const s = size;
+
+  // Nền tròn pastel dịu
+  ctx.fillStyle = level === 4 ? '#f9ecff' : level === 3 ? '#eaf4ff' : level === 2 ? '#fff4e6' : '#eef9ed';
+  ctx.beginPath();
+  ctx.arc(s * 0.5, s * 0.5, s * 0.44, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Dây câu mảnh + phao đong đưa
+  ctx.strokeStyle = 'rgba(91, 74, 104, 0.45)';
+  ctx.lineWidth = Math.max(1.2, s / 48);
+  ctx.beginPath();
+  ctx.moveTo(s * 0.80, s * 0.16);
+  ctx.quadraticCurveTo(s * 0.84, s * 0.40, s * 0.76, s * 0.58);
+  ctx.stroke();
+
+  // Phao câu
+  const bx = s * 0.76;
+  const by = s * 0.63;
+  const br = s * 0.08;
+  ctx.fillStyle = t.bobberTop;
+  ctx.beginPath();
+  ctx.arc(bx, by, br, Math.PI, 0);
+  ctx.fill();
+  ctx.fillStyle = t.bobberBot;
+  ctx.beginPath();
+  ctx.arc(bx, by, br, 0, Math.PI);
+  ctx.fill();
+  ctx.strokeStyle = '#5b4a68';
+  ctx.lineWidth = Math.max(1.2, s / 46);
+  ctx.beginPath();
+  ctx.arc(bx, by, br, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Thân cần câu (chéo từ góc dưới trái lên góc trên phải)
+  ctx.lineCap = 'round';
+  if (t.shaft === 'rainbow') {
+    const grad = ctx.createLinearGradient(s * 0.18, s * 0.82, s * 0.80, s * 0.16);
+    grad.addColorStop(0, '#ff8fab');
+    grad.addColorStop(0.35, '#ffd166');
+    grad.addColorStop(0.68, '#8ecae6');
+    grad.addColorStop(1, '#c77dff');
+    ctx.strokeStyle = grad;
+  } else {
+    const grad = ctx.createLinearGradient(s * 0.18, s * 0.82, s * 0.80, s * 0.16);
+    grad.addColorStop(0, t.shaft2);
+    grad.addColorStop(1, t.shaft);
+    ctx.strokeStyle = grad;
+  }
+  ctx.lineWidth = Math.max(3, s / 13);
+  ctx.beginPath();
+  ctx.moveTo(s * 0.20, s * 0.80);
+  ctx.quadraticCurveTo(s * 0.48, s * 0.45, s * 0.80, s * 0.16);
+  ctx.stroke();
+
+  // Tay cầm
+  ctx.strokeStyle = t.grip;
+  ctx.lineWidth = Math.max(4.5, s / 9.5);
+  ctx.beginPath();
+  ctx.moveTo(s * 0.16, s * 0.84);
+  ctx.lineTo(s * 0.30, s * 0.69);
+  ctx.stroke();
+
+  // Cuộn dây (reel)
+  ctx.fillStyle = t.reel;
+  ctx.strokeStyle = '#5b4a68';
+  ctx.lineWidth = Math.max(1.2, s / 45);
+  ctx.beginPath();
+  ctx.arc(s * 0.33, s * 0.72, s * 0.085, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Sao lấp lánh cho cần cấp 3 & 4
+  if (t.glow) {
+    ctx.fillStyle = level === 4 ? '#ffd166' : '#ffffff';
+    for (const [sx, sy, sr] of [[0.25, 0.30, 0.05], [0.56, 0.22, 0.04], [0.62, 0.74, 0.04]]) {
+      ctx.beginPath();
+      ctx.moveTo(s * sx, s * (sy - sr));
+      ctx.lineTo(s * (sx + sr * 0.35), s * (sy - sr * 0.35));
+      ctx.lineTo(s * (sx + sr), s * sy);
+      ctx.lineTo(s * (sx + sr * 0.35), s * (sy + sr * 0.35));
+      ctx.lineTo(s * sx, s * (sy + sr));
+      ctx.lineTo(s * (sx - sr * 0.35), s * (sy + sr * 0.35));
+      ctx.lineTo(s * (sx - sr), s * sy);
+      ctx.lineTo(s * (sx - sr * 0.35), s * (sy - sr * 0.35));
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  const url = c.toDataURL();
+  cache.set(key, url);
+  return url;
+}
