@@ -1,0 +1,101 @@
+"""Đồng hồ ngày/đêm và thời tiết của đảo.
+
+Tất cả là hàm thuần của thời gian thực trên server + số liệu trong data/environment.json:
+mọi người chơi luôn thấy cùng giờ, cùng thời tiết, không cần lưu gì vào database.
+"""
+from __future__ import annotations
+
+import hashlib
+import math
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+
+from app.services.game_data import EnvironmentConfig, PhaseDef
+
+
+@dataclass(frozen=True)
+class GameClock:
+    day: int
+    hour: int
+    minute: int
+    hour_float: float
+    phase: PhaseDef
+
+
+def game_clock(now: datetime, cfg: EnvironmentConfig) -> GameClock:
+    """Giờ trong game. Với day_length_minutes=1440 thì trùng giờ thực theo utc_offset_hours."""
+    clock = cfg.clock
+    real_minutes = (now - clock.epoch).total_seconds() / 60 + clock.utc_offset_hours * 60
+    game_minutes = real_minutes * 1440 / clock.day_length_minutes
+    day = math.floor(game_minutes / 1440)
+    minute_of_day = game_minutes - day * 1440
+    hour_float = minute_of_day / 60
+    phase = next(p for p in cfg.phases if p.start_hour <= hour_float < p.end_hour)
+    return GameClock(day=day, hour=int(hour_float), minute=int(minute_of_day % 60), hour_float=hour_float, phase=phase)
+
+
+def hour_in_ranges(hour: float, ranges: list[tuple[float, float]]) -> bool:
+    """Giờ có nằm trong một trong các khoảng [start, end) không; hỗ trợ khoảng qua nửa đêm như (19, 5)."""
+    for start, end in ranges:
+        if start <= end:
+            if start <= hour < end:
+                return True
+        elif hour >= start or hour < end:
+            return True
+    return False
+
+
+class WeatherTimeline:
+    """Thời tiết theo từng khung giờ cố định (slot), chọn bằng hash có seed — tất định cho mọi người."""
+
+    def __init__(self, cfg: EnvironmentConfig) -> None:
+        self.epoch = cfg.clock.epoch
+        self.slot = timedelta(minutes=cfg.weather.slot_minutes)
+        self.seed = cfg.weather.seed
+        self.types = cfg.weather.types
+
+    def slot_index(self, t: datetime) -> int:
+        return math.floor((t - self.epoch) / self.slot)
+
+    def slot_start(self, index: int) -> datetime:
+        return self.epoch + self.slot * index
+
+    def weather_for_slot(self, index: int) -> str:
+        digest = hashlib.sha256(f"{self.seed}:{index}".encode()).digest()
+        u = int.from_bytes(digest[:8], "big") / 2**64
+        acc = 0.0
+        for t in self.types:
+            acc += t.chance
+            if u < acc:
+                return t.id
+        return self.types[-1].id
+
+    def weather_at(self, t: datetime) -> str:
+        return self.weather_for_slot(self.slot_index(t))
+
+    def next_change(self, t: datetime) -> datetime:
+        """Thời điểm bắt đầu slot kế tiếp (ranh giới có thể đổi thời tiết)."""
+        return self.slot_start(self.slot_index(t) + 1)
+
+
+def environment_payload(now: datetime, cfg: EnvironmentConfig) -> dict[str, Any]:
+    """Thông tin môi trường gửi cho client."""
+    clock = game_clock(now, cfg)
+    timeline = WeatherTimeline(cfg)
+    names = {t.id: t.name for t in cfg.weather.types}
+    index = timeline.slot_index(now)
+    current = timeline.weather_for_slot(index)
+    forecast = []
+    for i in range(1, cfg.weather.forecast_slots + 1):
+        w = timeline.weather_for_slot(index + i)
+        forecast.append({"from": timeline.slot_start(index + i).isoformat() + "Z", "weather": w, "name": names[w]})
+    return {
+        "server_time": now.isoformat() + "Z",
+        "day_length_minutes": cfg.clock.day_length_minutes,
+        "clock": {"day": clock.day, "hour": clock.hour, "minute": clock.minute, "hour_float": round(clock.hour_float, 4)},
+        "phase": {"id": clock.phase.id, "name": clock.phase.name, "tint": clock.phase.tint, "alpha": clock.phase.alpha},
+        "weather": {"id": current, "name": names[current]},
+        "next_weather_change_at": timeline.next_change(now).isoformat() + "Z",
+        "forecast": forecast,
+    }

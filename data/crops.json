@@ -1,0 +1,17 @@
+{
+  "config": {
+    "reach_px": 52,
+    "wet_duration_minutes": 180,
+    "dry_growth_rate": 0.35,
+    "wither_after_minutes": 480
+  },
+  "crops": [
+    {"id": "carrot",     "name": "Cà rốt",          "seed_price": 20, "sell_price": 45,  "grow_minutes": 20,  "stages": ["Hạt giống", "Nảy mầm", "Cây non", "Chín"],                  "yield": [1, 2], "exp": 8,  "min_farming_level": 1, "shape": "root",    "leaf": "#7cc87a", "produce": "#ff9a3c"},
+    {"id": "rice",       "name": "Lúa",             "seed_price": 15, "sell_price": 30,  "grow_minutes": 30,  "stages": ["Hạt giống", "Mạ non", "Lúa con gái", "Lúa chín"],           "yield": [2, 4], "exp": 8,  "min_farming_level": 1, "shape": "grain",   "leaf": "#9bd67a", "produce": "#f3d36b"},
+    {"id": "sunflower",  "name": "Hoa hướng dương", "seed_price": 25, "sell_price": 60,  "grow_minutes": 45,  "stages": ["Hạt giống", "Nảy mầm", "Nụ hoa", "Nở hoa"],                "yield": [1, 2], "exp": 10, "min_farming_level": 1, "shape": "flower",  "leaf": "#7cc87a", "produce": "#ffd23f"},
+    {"id": "tulip",      "name": "Hoa tulip hồng",  "seed_price": 30, "sell_price": 85,  "grow_minutes": 60,  "stages": ["Củ giống", "Nảy mầm", "Nụ hoa", "Nở hoa"],                 "yield": [1, 2], "exp": 12, "min_farming_level": 1, "shape": "flower",  "leaf": "#86cf8a", "produce": "#ff8fb8"},
+    {"id": "tomato",     "name": "Cà chua",         "seed_price": 35, "sell_price": 70,  "grow_minutes": 90,  "stages": ["Hạt giống", "Nảy mầm", "Ra hoa", "Chín đỏ"],               "yield": [2, 3], "exp": 15, "min_farming_level": 2, "shape": "bush",    "leaf": "#6fbf73", "produce": "#ff5c5c"},
+    {"id": "strawberry", "name": "Dâu tây",         "seed_price": 60, "sell_price": 75,  "grow_minutes": 120, "stages": ["Hạt giống", "Nảy mầm", "Ra hoa", "Chín mọng"],             "yield": [3, 5], "exp": 22, "min_farming_level": 3, "shape": "bush",    "leaf": "#5fb86a", "produce": "#ff4f7b"},
+    {"id": "pumpkin",    "name": "Bí ngô",          "seed_price": 80, "sell_price": 320, "grow_minutes": 240, "stages": ["Hạt giống", "Nảy mầm", "Dây leo", "Ra hoa", "Bí to"],     "yield": [1, 1], "exp": 40, "min_farming_level": 4, "shape": "pumpkin", "leaf": "#79c36e", "produce": "#ff9f43"}
+  ]
+}

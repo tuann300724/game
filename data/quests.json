@@ -1,0 +1,30 @@
+{
+  "settings": {
+    "reset_hour": 0,
+    "per_npc_per_day": 2
+  },
+  "events": {
+    "fish_caught": "Câu được cá",
+    "crop_planted": "Gieo hạt",
+    "crop_harvested": "Thu hoạch nông sản",
+    "item_sold": "Bán hàng",
+    "coins_earned": "Kiếm xu từ buôn bán",
+    "furniture_bought": "Mua nội thất",
+    "house_visited": "Ngắm đảo người khác",
+    "chat_sent": "Trò chuyện"
+  },
+  "quests": [
+    {"id": "cau_3_ca",        "npc": "bac_can_cau", "title": "Câu 3 con cá",               "event": "fish_caught",    "count": 3,   "filter": {},                                "reward": {"coins": 120, "exp": 30}},
+    {"id": "cau_ca_ho",       "npc": "bac_can_cau", "title": "Câu 2 con cá ở hồ",           "event": "fish_caught",    "count": 2,   "filter": {"location": ["lake"]},            "reward": {"coins": 100, "exp": 25}},
+    {"id": "cau_ca_bien",     "npc": "bac_can_cau", "title": "Câu 2 con cá ngoài biển",     "event": "fish_caught",    "count": 2,   "filter": {"location": ["sea"]},             "reward": {"coins": 120, "exp": 30}},
+    {"id": "cau_ca_hiem",     "npc": "bac_can_cau", "title": "Câu 1 con cá hiếm trở lên",   "event": "fish_caught",    "count": 1,   "filter": {"rarity": ["rare", "legendary"]}, "reward": {"coins": 300, "exp": 60}},
+    {"id": "gieo_4_hat",      "npc": "co_hoa_nang", "title": "Gieo 4 hạt giống",            "event": "crop_planted",   "count": 4,   "filter": {},                                "reward": {"coins": 80, "exp": 20, "items": {"seed_carrot": 3}}},
+    {"id": "thu_hoach_5",     "npc": "co_hoa_nang", "title": "Thu hoạch 5 nông sản",        "event": "crop_harvested", "count": 5,   "filter": {},                                "reward": {"coins": 150, "exp": 35}},
+    {"id": "thu_hoach_ca_rot","npc": "co_hoa_nang", "title": "Thu hoạch 3 củ cà rốt",       "event": "crop_harvested", "count": 3,   "filter": {"crop": ["carrot"]},              "reward": {"coins": 100, "exp": 25, "items": {"seed_tomato": 2}}},
+    {"id": "ban_nong_san",    "npc": "co_hoa_nang", "title": "Bán 5 nông sản",              "event": "item_sold",      "count": 5,   "filter": {"category": ["crop"]},            "reward": {"coins": 100, "exp": 20}},
+    {"id": "kiem_300_xu",     "npc": "truong_lang", "title": "Kiếm 300 xu từ buôn bán",     "event": "coins_earned",   "count": 300, "filter": {},                                "reward": {"coins": 150, "exp": 30}},
+    {"id": "mua_noi_that",    "npc": "truong_lang", "title": "Mua 1 món nội thất",          "event": "furniture_bought","count": 1,  "filter": {},                                "reward": {"coins": 120, "exp": 25}},
+    {"id": "tham_nha",        "npc": "truong_lang", "title": "Ngắm đảo của một cư dân khác","event": "house_visited",  "count": 1,   "filter": {},                                "reward": {"coins": 100, "exp": 25}},
+    {"id": "tro_chuyen",      "npc": "truong_lang", "title": "Gửi 3 lời chào trong khu",    "event": "chat_sent",      "count": 3,   "filter": {},                                "reward": {"coins": 60, "exp": 15}}
+  ]
+}

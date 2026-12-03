@@ -1,0 +1,31 @@
+# Render Blueprint: một web service (Docker) + một PostgreSQL.
+# Dùng: Render Dashboard → New → Blueprint → chọn repo chứa file này.
+services:
+  - type: web
+    name: dao-keo-bong
+    runtime: docker
+    plan: starter            # cần gói không ngủ để WebSocket/hub realtime chạy liên tục
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    numInstances: 1          # BẮT BUỘC 1: hub realtime, rate limit nằm trong bộ nhớ tiến trình
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: SECRET_KEY
+        generateValue: true  # Render tự sinh chuỗi ngẫu nhiên dài
+      - key: DATABASE_URL
+        fromDatabase:
+          name: dao-keo-bong-db
+          property: connectionString
+      - key: AUTO_MIGRATE
+        value: "true"
+      - key: TRUST_PROXY_HEADERS
+        value: "true"        # Render đứng trước app như reverse proxy
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "10080"
+
+databases:
+  - name: dao-keo-bong-db
+    plan: basic-256mb
+    databaseName: daokeobong
+    user: daokeobong

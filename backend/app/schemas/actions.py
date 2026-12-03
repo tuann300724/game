@@ -1,0 +1,47 @@
+"""Schema cho các hành động trong thế giới (giai đoạn 3)."""
+from __future__ import annotations
+
+import math
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class PositionedAction(BaseModel):
+    """Mọi hành động đều gửi kèm vị trí hiện tại; server kiểm tra như khi lưu vị trí."""
+
+    x: float
+    y: float
+
+    @field_validator("x", "y")
+    @classmethod
+    def _finite(cls, v: float) -> float:
+        if not math.isfinite(v):
+            raise ValueError("Tọa độ phải là số hữu hạn")
+        return v
+
+
+class TileAction(PositionedAction):
+    tile_x: int = Field(ge=0, le=10_000)
+    tile_y: int = Field(ge=0, le=10_000)
+
+
+class PlantAction(TileAction):
+    crop_id: str = Field(min_length=1, max_length=32)
+
+
+class ReelRequest(BaseModel):
+    session_id: str = Field(min_length=1, max_length=36)
+    # Client chỉ gửi các tick bấm/thả; server tự chạy lại minigame từ seed để biết thắng/thua.
+    # Không gửi kết quả, loài cá, kích thước hay giá.
+    toggles: list[int] = Field(default_factory=list, max_length=4000)
+
+
+class ShopOrder(PositionedAction):
+    shop_id: str = Field(min_length=1, max_length=32)
+    item_code: str = Field(min_length=1, max_length=64)
+    quantity: int = Field(ge=1, le=99)
+
+
+class TravelAction(PositionedAction):
+    """Đi thuyền: "home" = về đảo riêng, "hub" = ra Sảnh chính."""
+    to: str = Field(pattern=r"^(home|hub)$")

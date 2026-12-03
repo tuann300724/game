@@ -1,0 +1,81 @@
+{
+  "websocket": {
+    "auth_timeout_seconds": 5,
+    "tick_hz": 10,
+    "interest_radius_px": 640,
+    "max_move_hz": 12,
+    "max_message_bytes": 2048,
+    "max_messages_per_second": 30,
+    "db_flush_seconds": 3,
+    "idle_timeout_seconds": 60,
+    "client_send_hz": 8,
+    "interpolation_delay_ms": 120,
+    "violation_window_seconds": 10,
+    "violation_kick_threshold": 25,
+    "max_connections_per_ip": 8
+  },
+  "chat": {
+    "max_length": 120,
+    "rate_capacity": 4,
+    "rate_refill_per_second": 0.5,
+    "history_size": 30,
+    "bubble_seconds": 5,
+    "replacement": "***",
+    "banned_words": [
+      "đm",
+      "dm",
+      "đmm",
+      "dmm",
+      "vcl",
+      "vkl",
+      "vl",
+      "đéo",
+      "đếch",
+      "cặc",
+      "lồn",
+      "buồi",
+      "địt",
+      "dit",
+      "đĩ",
+      "đụ",
+      "du ma",
+      "đụ má",
+      "mẹ mày",
+      "me may",
+      "óc chó",
+      "oc cho",
+      "chó má",
+      "fuck",
+      "shit",
+      "bitch"
+    ],
+    "count_every_seconds": 20
+  },
+  "leaderboard": {
+    "cache_seconds": 60,
+    "size": 20,
+    "kinds": {
+      "coins": {
+        "name": "Đại gia",
+        "unit": "xu"
+      },
+      "level": {
+        "name": "Cấp độ",
+        "unit": "cấp"
+      },
+      "fishing": {
+        "name": "Cần thủ",
+        "unit": "cấp"
+      },
+      "farming": {
+        "name": "Nhà nông",
+        "unit": "cấp"
+      },
+      "beauty": {
+        "name": "Nhà đẹp nhất",
+        "unit": "điểm"
+      }
+    }
+  },
+  "online_cache_seconds": 2
+}

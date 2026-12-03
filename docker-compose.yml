@@ -1,0 +1,32 @@
+# Chạy game + PostgreSQL:  docker compose up --build
+# Sau đó mở http://localhost:8000
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: game
+      POSTGRES_PASSWORD: game
+      POSTGRES_DB: game
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U game -d game"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-doi-ngay-khi-deploy-0123456789}
+      DATABASE_URL: postgresql+psycopg://game:game@db:5432/game
+      AUTO_MIGRATE: "true"
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:

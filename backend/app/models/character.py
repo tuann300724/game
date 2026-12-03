@@ -1,0 +1,54 @@
+"""Model nhân vật trong game (mỗi tài khoản một nhân vật ở giai đoạn này)."""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.database import Base
+from app.services.clock import utcnow
+
+if TYPE_CHECKING:
+    from app.models.user import User
+
+
+class Character(Base):
+    __tablename__ = "characters"
+    __table_args__ = (
+        CheckConstraint("coins >= 0", name="ck_characters_coins_non_negative"),
+        CheckConstraint("level >= 1", name="ck_characters_level_positive"),
+        CheckConstraint("exp >= 0", name="ck_characters_exp_non_negative"),
+        # Giai đoạn 5: phục vụ bảng xếp hạng
+        Index("ix_characters_coins", "coins"),
+        Index("ix_characters_level_exp", "level", "exp"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(32), nullable=False)
+    # Tên chuẩn hóa (chữ thường) để kiểm tra trùng tên không phân biệt hoa/thường
+    name_key: Mapped[str] = mapped_column(String(32), unique=True, index=True, nullable=False)
+    hair_color: Mapped[str] = mapped_column(String(7), nullable=False)
+    shirt_color: Mapped[str] = mapped_column(String(7), nullable=False)
+
+    map_id: Mapped[str] = mapped_column(String(32), nullable=False, default="island")
+    pos_x: Mapped[float] = mapped_column(Float, nullable=False)
+    pos_y: Mapped[float] = mapped_column(Float, nullable=False)
+    pos_updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+
+    coins: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    level: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    exp: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    # Giai đoạn 3: cấp cần câu hiện tại
+    rod_level: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    user: Mapped[User] = relationship(back_populates="character")

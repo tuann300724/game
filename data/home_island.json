@@ -1,0 +1,207 @@
+{
+  "map_id": "home",
+  "name": "Đảo nhà",
+  "rules": {
+    "dock_reach_px": 64,
+    "view_reach_px": 120
+  },
+  "tile_size": 32,
+  "width": 44,
+  "height": 32,
+  "spawn": {
+    "x": 672,
+    "y": 340
+  },
+  "arrival": {
+    "x": 672,
+    "y": 912
+  },
+  "tiles": {
+    "~": {
+      "name": "Biển",
+      "walkable": false,
+      "color": "#9ad7f0"
+    },
+    "w": {
+      "name": "Nước hồ",
+      "walkable": false,
+      "color": "#b5e6f7"
+    },
+    ".": {
+      "name": "Cỏ",
+      "walkable": true,
+      "color": "#bfe8b0"
+    },
+    "*": {
+      "name": "Cỏ hoa",
+      "walkable": true,
+      "color": "#bfe8b0"
+    },
+    ",": {
+      "name": "Cát",
+      "walkable": true,
+      "color": "#fbe9c0"
+    },
+    ":": {
+      "name": "Đường đất",
+      "walkable": true,
+      "color": "#efd6b0"
+    },
+    "p": {
+      "name": "Quảng trường",
+      "walkable": true,
+      "color": "#f3e6ef"
+    },
+    "m": {
+      "name": "Đất núi",
+      "walkable": true,
+      "color": "#d9d2e0"
+    },
+    "^": {
+      "name": "Đỉnh núi",
+      "walkable": false,
+      "color": "#c4b8d4"
+    },
+    "R": {
+      "name": "Tảng đá",
+      "walkable": false,
+      "color": "#d9d2e0"
+    },
+    "T": {
+      "name": "Cây",
+      "walkable": false,
+      "color": "#bfe8b0"
+    },
+    "F": {
+      "name": "Luống đất",
+      "walkable": true,
+      "color": "#d8b48c"
+    },
+    "f": {
+      "name": "Hàng rào",
+      "walkable": false,
+      "color": "#bfe8b0"
+    },
+    "h": {
+      "name": "Sân vườn",
+      "walkable": true,
+      "color": "#bfe8b0"
+    },
+    "B": {
+      "name": "Nhà",
+      "walkable": false,
+      "color": "#f3e6ef"
+    },
+    "o": {
+      "name": "Đài phun nước",
+      "walkable": false,
+      "color": "#f3e6ef"
+    },
+    "=": {
+      "name": "Cầu gỗ",
+      "walkable": true,
+      "color": "#e0b98a"
+    },
+    "H": {
+      "name": "Nhà của bạn",
+      "walkable": false,
+      "color": "#f3e6ef"
+    }
+  },
+  "zones": [
+    {
+      "id": "home_house",
+      "name": "Nhà chính",
+      "x": 16,
+      "y": 3,
+      "w": 10,
+      "h": 8,
+      "color": "#ff9eb5",
+      "label_y": 2.2
+    },
+    {
+      "id": "home_farm",
+      "name": "Vườn rau",
+      "x": 24,
+      "y": 13,
+      "w": 15,
+      "h": 10,
+      "color": "#ffd28a",
+      "label_y": 11.8
+    },
+    {
+      "id": "home_pond",
+      "name": "Ao cá",
+      "x": 4,
+      "y": 11,
+      "w": 12,
+      "h": 11,
+      "color": "#7ec8e3",
+      "label_y": 11.2
+    },
+    {
+      "id": "home_dock",
+      "name": "Bến thuyền",
+      "x": 17,
+      "y": 25,
+      "w": 8,
+      "h": 7,
+      "color": "#c9b6ff",
+      "label_y": 25.3
+    }
+  ],
+  "buildings": [],
+  "fountain": null,
+  "house_lots": [],
+  "home_lot": {
+    "x": 17,
+    "y": 6,
+    "w": 8,
+    "h": 4
+  },
+  "docks": [
+    {
+      "id": "to_hub",
+      "x": 19,
+      "y": 28,
+      "w": 4,
+      "h": 4,
+      "to": "hub",
+      "label": "Đi thuyền ra Sảnh chính"
+    }
+  ],
+  "rows": [
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~,,,,,,,,,,,,,,,,,,,,,,,,,,,,~~~~~~~~",
+    "~~~~~,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,~~~~~",
+    "~~~~,,,,,TTT..TT...........T..TT.T.,,,,,~~~~",
+    "~~~,,,TT.TT...TT..........T.T......TT.,,,~~~",
+    "~~~,,.T..T.*...............*........T..,,~~~",
+    "~~~,,.TT...*.....HHHHHHHH...T..*.......,,~~~",
+    "~~,,,.T..........HHHHHHHH..**....*....T,,,~~",
+    "~~,,TTT..**.*....hhhhhhhh..*............,,~~",
+    "~~,,T.*.......T*.hhhhhhhh...............,,~~",
+    "~~,,...T...*........::....TT..........TT,,~~",
+    "~~,,....*T...T......::........*......T..,,~~",
+    "~~,,................::..................,,~~",
+    "~~,,.............*..::..fffffffffffffff.,,~~",
+    "~~,,...wwwwww....*..::..f:::::::::::::f.,,~~",
+    "~~,,..wwwwwwww......::..f:::::::::::::f.,,~~",
+    "~~,,.wwwwwwwwww.....::..fFFFFFFFFFFFFFf.,,~~",
+    "~~,,.wwwwwwwwww...T.::::::::::::::::::f.,,~~",
+    "~~,,..wwwwwwww......:::::FFFFFFFFFFFFFf.,,~~",
+    "~~,,...wwwwww.......::..f:::::::::::::f.,,~~",
+    "~~,,..............T.::..fFFFFFFFFFFFFFf.,,~~",
+    "~~,,................::..f:::::::::::::f.,,~~",
+    "~~,,T.........::::::::..fffffffffffffff.,,~~",
+    "~~,,.T...*.T........::..................,,~~",
+    "~~,,,T.....*........::............*...T,,,~~",
+    "~~~,,.TT.*..T.*.....::......T*.....*.TT,,~~~",
+    "~~~,,T.TT.*....T.*..::......**..*...T..,,~~~",
+    "~~~,,,....TT........::...TT...T.T.TT.T,,,~~~",
+    "~~~~,,,,,.TT..T.....==..T.TTTTT..TT,,,,,~~~~",
+    "~~~~~,,,,,,,,,,,,,,,==,,,,,,,,,,,,,,,,,~~~~~",
+    "~~~~~~~~,,,,,,,,,,,,==,,,,,,,,,,,,,,~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~==~~~~~~~~~~~~~~~~~~~~~~"
+  ]
+}

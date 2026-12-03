@@ -1,0 +1,48 @@
+{
+  "interact_reach_px": 72,
+  "server_reach_slack_px": 48,
+  "npcs": [
+    {
+      "id": "truong_lang",
+      "name": "Ông Mây Trắng",
+      "title": "Trưởng làng",
+      "hair": "#f2f0ea",
+      "shirt": "#cdb4db",
+      "speed_px_per_sec": 28,
+      "path": [[29, 21], [35, 21], [35, 25], [29, 25]],
+      "greetings": [
+        "Chào cháu! Làng Bông Gòn hôm nay thật yên bình.",
+        "Nghe nói ai trang trí nhà đẹp sẽ được cả đảo ngưỡng mộ đấy!",
+        "Đi đâu cũng nhớ chào hỏi hàng xóm nhé, cháu."
+      ]
+    },
+    {
+      "id": "bac_can_cau",
+      "name": "Bác Cần Câu",
+      "title": "Ngư dân lão làng",
+      "hair": "#5b4636",
+      "shirt": "#a0c4ff",
+      "speed_px_per_sec": 24,
+      "path": [[40, 23], [47, 23], [47, 19], [47, 23]],
+      "greetings": [
+        "Mưa xuống là cá chép kẹo nổi lên nhiều lắm đó!",
+        "Đêm khuya ngoài hồ có con cá phát sáng như ngọc…",
+        "Kiên nhẫn là bí quyết của dân câu cá."
+      ]
+    },
+    {
+      "id": "co_hoa_nang",
+      "name": "Cô Hoa Nắng",
+      "title": "Chủ Ruộng Nắng",
+      "hair": "#f6d47a",
+      "shirt": "#a8e6cf",
+      "speed_px_per_sec": 26,
+      "path": [[41, 32], [53, 32]],
+      "greetings": [
+        "Nhớ tưới cây mỗi ngày nhé, cây khát nước là héo liền!",
+        "Trời mưa là cô được nghỉ tưới, vui ghê.",
+        "Bí ngô to nhất đảo năm ngoái nặng bằng cả một chú mèo đó!"
+      ]
+    }
+  ]
+}

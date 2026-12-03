@@ -1,0 +1,7 @@
+**/__pycache__
+**/*.pyc
+backend/.venv
+backend/*.db*
+.env
+.git
+.claude

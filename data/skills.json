@@ -1,0 +1,8 @@
+{
+  "skills": {
+    "fishing": {"name": "Câu cá"},
+    "farming": {"name": "Làm nông"}
+  },
+  "max_level": 20,
+  "exp_curve": {"base": 60, "growth": 1.3}
+}

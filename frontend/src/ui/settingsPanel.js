@@ -1,0 +1,119 @@
+// Cài đặt (âm lượng, bong bóng chat, tên người chơi, joystick) + hướng dẫn cho người mới.
+import { audio } from '../systems/audio.js';
+import { getSettings, updateSettings } from '../systems/settings.js';
+import { h, uiRoot } from './dom.js';
+import { closePanel, openPanel } from './panel.js';
+
+function slider(label, value, onInput) {
+  const out = h('span', { class: 'slider-val' }, `${Math.round(value * 100)}%`);
+  const input = h('input', { type: 'range', min: 0, max: 100, value: Math.round(value * 100), 'aria-label': label });
+  input.addEventListener('input', () => {
+    out.textContent = `${input.value}%`;
+    onInput(Number(input.value) / 100);
+  });
+  input.addEventListener('change', () => audio.pop());
+  return h('label', { class: 'setting-row' }, h('span', {}, label), input, out);
+}
+
+function toggle(label, value, onChange) {
+  const input = h('input', { type: 'checkbox', checked: value });
+  input.addEventListener('change', () => onChange(input.checked));
+  return h('label', { class: 'setting-row check' }, input, h('span', {}, label));
+}
+
+/** Nhóm nút chọn một (dạng viên thuốc). */
+function choice(label, options, value, onChange) {
+  const buttons = options.map(([v, text]) => {
+    const b = h('button', { type: 'button', class: 'choice-btn', 'aria-pressed': String(v === value) }, text);
+    b.addEventListener('click', () => {
+      audio.click();
+      for (const other of buttons) other.setAttribute('aria-pressed', String(other === b));
+      onChange(v);
+    });
+    return b;
+  });
+  return h('div', { class: 'setting-row setting-choice', role: 'group', 'aria-label': label },
+    h('span', {}, label), h('div', { class: 'choice-group' }, ...buttons));
+}
+
+/** @param {{onLogout: () => void, onTutorial: () => void}} actions */
+export function openSettings(actions) {
+  const s = getSettings();
+  const muteBtn = h('button', { type: 'button', class: 'btn btn-small' }, audio.muted ? '🔇 Đang tắt tiếng' : '🔊 Đang bật tiếng');
+  muteBtn.addEventListener('click', () => {
+    audio.setMuted(!audio.muted);
+    muteBtn.textContent = audio.muted ? '🔇 Đang tắt tiếng' : '🔊 Đang bật tiếng';
+    audio.click();
+  });
+  const tutorial = h('button', { type: 'button', class: 'btn btn-small' }, '📘 Xem lại hướng dẫn');
+  tutorial.addEventListener('click', () => {
+    closePanel();
+    actions.onTutorial();
+  });
+  const logout = h('button', { type: 'button', class: 'btn btn-small' }, '🚪 Đăng xuất');
+  logout.addEventListener('click', () => {
+    closePanel();
+    actions.onLogout();
+  });
+  openPanel({
+    title: '⚙️ Cài đặt',
+    content: h('div', { class: 'settings' },
+      h('div', { class: 'section-title' }, 'Âm thanh'),
+      slider('Âm lượng tổng', s.volume, (v) => updateSettings({ volume: v })),
+      slider('Tiếng mưa', s.rainVolume, (v) => updateSettings({ rainVolume: v })),
+      muteBtn,
+      h('div', { class: 'section-title' }, 'Hiển thị'),
+      toggle('Hiện bong bóng chat trên đầu', s.showBubbles, (v) => updateSettings({ showBubbles: v })),
+      toggle('Hiện tên người chơi khác', s.showNames, (v) => updateSettings({ showNames: v })),
+      h('div', { class: 'section-title' }, 'Điều khiển'),
+      choice('Joystick ảo', [['auto', 'Tự động'], ['on', 'Luôn hiện'], ['off', 'Ẩn']], s.joystick,
+        (v) => updateSettings({ joystick: v })),
+      h('div', { class: 'menu-row' }, tutorial, logout)),
+  });
+}
+
+const STEPS = [
+  ['👋', 'Chào mừng tới Đảo Kẹo Bông!', 'Đi lại bằng WASD / phím mũi tên. Trên điện thoại, chạm và kéo ở nửa dưới bên trái màn hình (bật/tắt joystick trong ⚙️ Cài đặt).'],
+  ['🏝️', 'Đảo của riêng bạn', 'Bạn có một hòn đảo riêng với căn nhà to, vườn rau và ao cá. Lại gần ruộng, mép nước, cửa nhà — nút tròn góc phải sẽ đổi theo. Bấm nút hoặc phím E / Space.'],
+  ['🎣', 'Câu cá & làm nông', 'Đứng sát ao/biển để câu, giữ cá trong vùng xanh. Ở Vườn rau: cuốc đất → gieo hạt → tưới → chờ cây lớn (kể cả khi bạn offline).'],
+  ['⛵', 'Sảnh chính', 'Ra bến thuyền để đi tới Sảnh chính: gặp mọi người, chat, bán nông sản/cá và mua hạt giống, nội thất. NPC ở đó giao nhiệm vụ hằng ngày (! là việc mới, ? là đã xong). Đứng gần ai đó để “Ngắm đảo” của họ.'],
+  ['🏠', 'Nhà của bạn', 'Nhà to còn trống — sắm nội thất ở Xưởng Mộc (Sảnh chính) rồi về trang trí thật xinh. Nhấn Enter để chat khi ở Sảnh. Chúc vui!'],
+];
+
+/** Hướng dẫn từng bước cho người mới (tự hiện lần đầu của mỗi nhân vật). */
+export function showTutorial(characterId, force = false) {
+  const key = `dkb_tutorial_${characterId}`;
+  if (!force && localStorage.getItem(key)) return;
+  let i = 0;
+  const icon = h('div', { class: 'tut-icon' });
+  const title = h('h2', {});
+  const text = h('p', {});
+  const dots = h('div', { class: 'tut-dots' });
+  const next = h('button', { type: 'button', class: 'btn btn-primary' });
+  const skip = h('button', { type: 'button', class: 'btn btn-small' }, 'Bỏ qua');
+  const card = h('div', { class: 'panel tut-card', role: 'dialog', 'aria-label': 'Hướng dẫn' }, icon, title, text, dots, h('div', { class: 'menu-row' }, skip, next));
+  const el = h('div', { class: 'modal-backdrop tut' }, card);
+  const done = () => {
+    localStorage.setItem(key, '1');
+    el.remove();
+  };
+  const render = () => {
+    const [ic, t, body] = STEPS[i];
+    icon.textContent = ic;
+    title.textContent = t;
+    text.textContent = body;
+    dots.replaceChildren(...STEPS.map((_, k) => h('span', { class: k === i ? 'on' : '' })));
+    next.textContent = i === STEPS.length - 1 ? 'Bắt đầu chơi!' : 'Tiếp theo';
+  };
+  next.addEventListener('click', () => {
+    audio.click();
+    if (i === STEPS.length - 1) done();
+    else {
+      i += 1;
+      render();
+    }
+  });
+  skip.addEventListener('click', done);
+  render();
+  uiRoot().append(el);
+}

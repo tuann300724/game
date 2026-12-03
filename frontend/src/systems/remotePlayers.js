@@ -1,0 +1,148 @@
+// Người chơi khác: tạo sprite chibi theo màu, nội suy giữa các snapshot (trễ vài trăm ms cho mượt),
+// tư thế ngồi/nằm/câu, bong bóng chat trên đầu.
+import { CHIBI_H, CHIBI_SCALE, ensureChibiTexture, idleFrame } from './chibi.js';
+import { serverNow } from './serverTime.js';
+
+const BUFFER_MAX = 30;
+
+export class RemotePlayers {
+  /**
+   * @param {Phaser.Scene} scene
+   * @param {{delayMs: number, bubbleSeconds: number, showBubbles: () => boolean}} opts
+   */
+  constructor(scene, opts) {
+    this.scene = scene;
+    this.opts = opts;
+    this.players = new Map();
+  }
+
+  get count() {
+    return this.players.size;
+  }
+
+  /** Gói snapshot từ server: trạng thái mới của người chơi trong tầm nhìn + danh sách đã ra khỏi tầm. */
+  onSnapshot(msg) {
+    for (const p of msg.players) this.upsert(p, msg.t);
+    for (const id of msg.gone ?? []) this.remove(id);
+  }
+
+  upsert(p, t) {
+    let rp = this.players.get(p.id);
+    if (!rp) {
+      const key = ensureChibiTexture(this.scene, p.hair, p.shirt);
+      const sprite = this.scene.add.sprite(p.x, p.y, key, idleFrame(p.f)).setOrigin(0.5, 47 / CHIBI_H).setScale(CHIBI_SCALE);
+      const tag = this.scene.add
+        .text(p.x, p.y - 44, p.name, {
+          fontFamily: 'Quicksand, "Segoe UI", sans-serif',
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#ffffff',
+          stroke: '#7a8fc4',
+          strokeThickness: 4,
+        })
+        .setOrigin(0.5, 1)
+        .setDepth(1e6)
+        .setResolution(2);
+      rp = { id: p.id, name: p.name, key, sprite, tag, bubble: null, buffer: [], pose: null };
+      this.players.set(p.id, rp);
+      sprite.setAlpha(0);
+      this.scene.tweens.add({ targets: sprite, alpha: 1, duration: 250 });
+    }
+    rp.buffer.push({ t, x: p.x, y: p.y, f: p.f, a: p.a });
+    if (rp.buffer.length > BUFFER_MAX) rp.buffer.shift();
+  }
+
+  remove(id) {
+    const rp = this.players.get(id);
+    if (!rp) return;
+    rp.sprite.destroy();
+    rp.tag.destroy();
+    rp.bubble?.destroy();
+    this.players.delete(id);
+  }
+
+  clear() {
+    for (const id of [...this.players.keys()]) this.remove(id);
+  }
+
+  /** Bong bóng chat trên đầu người nói (kể cả chính mình nếu truyền sprite). */
+  bubble(id, text, ownSprite) {
+    if (!this.opts.showBubbles()) return;
+    const target = ownSprite ? { sprite: ownSprite } : this.players.get(id);
+    if (!target) return;
+    target.bubble?.destroy();
+    const b = this.scene.add
+      .text(target.sprite.x, target.sprite.y - 58, text, {
+        fontFamily: 'Quicksand, "Segoe UI", sans-serif',
+        fontSize: '11px',
+        color: '#5b4a68',
+        backgroundColor: '#ffffff',
+        padding: { x: 6, y: 4 },
+        wordWrap: { width: 150, useAdvancedWrap: true },
+        align: 'center',
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(1e6 + 1)
+      .setResolution(2);
+    target.bubble = b;
+    if (ownSprite) this.ownBubble = { bubble: b, sprite: ownSprite };
+    this.scene.time.delayedCall(this.opts.bubbleSeconds * 1000, () => {
+      if (target.bubble === b) target.bubble = null;
+      if (this.ownBubble?.bubble === b) this.ownBubble = null;
+      b.destroy();
+    });
+  }
+
+  update() {
+    const renderT = serverNow() - this.opts.delayMs;
+    for (const rp of this.players.values()) {
+      const buf = rp.buffer;
+      if (!buf.length) continue;
+      // Tìm hai mốc bao quanh thời điểm vẽ rồi nội suy; nếu chưa tới thì đứng ở mốc đầu, quá thì giữ mốc cuối
+      let a = buf[0];
+      let b = buf[buf.length - 1];
+      for (let i = 0; i < buf.length - 1; i++) {
+        if (buf[i].t <= renderT && buf[i + 1].t >= renderT) {
+          a = buf[i];
+          b = buf[i + 1];
+          break;
+        }
+      }
+      let x;
+      let y;
+      if (renderT >= b.t || a === b) {
+        ({ x, y } = b);
+      } else if (renderT <= a.t) {
+        ({ x, y } = a);
+      } else {
+        const k = (renderT - a.t) / (b.t - a.t);
+        x = a.x + (b.x - a.x) * k;
+        y = a.y + (b.y - a.y) * k;
+      }
+      while (buf.length > 2 && buf[1].t < renderT) buf.shift();
+      const state = renderT >= b.t ? b : a;
+      this.applyPose(rp, state, x, y);
+    }
+    if (this.ownBubble) this.ownBubble.bubble.setPosition(this.ownBubble.sprite.x, this.ownBubble.sprite.y - 58);
+  }
+
+  applyPose(rp, st, x, y) {
+    const s = rp.sprite;
+    s.setPosition(x, y).setDepth(y);
+    if (st.a !== rp.pose) {
+      s.setCrop().setAngle(0);
+      if (st.a === 'sit') s.setCrop(0, 0, s.frame.width, s.frame.height * 0.74);
+      if (st.a === 'sleep') s.setAngle(-90);
+      rp.pose = st.a;
+    }
+    if (st.a === 'walk') {
+      const anim = `${rp.key}_walk_${st.f}`;
+      if (s.anims.currentAnim?.key !== anim || !s.anims.isPlaying) s.play(anim);
+    } else {
+      if (s.anims.isPlaying) s.stop();
+      s.setFrame(idleFrame(st.a === 'sit' || st.a === 'sleep' ? 'down' : st.f));
+    }
+    rp.tag.setPosition(x, y - 44).setVisible(this.opts.showNames());
+    rp.bubble?.setPosition(x, y - 58);
+  }
+}

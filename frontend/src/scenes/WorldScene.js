@@ -1,0 +1,841 @@
+// Thế giới ngoài trời — một trong hai bản đồ:
+// - Đảo riêng (home): nhà to của mình, vườn rau, ao cá, bến thuyền. Không ai khác ở đây.
+// - Sảnh chính (hub): gặp mọi người, chat, tiệm mua/bán, NPC nhiệm vụ, "ngắm đảo" người đứng gần.
+// Chung: nhân vật di chuyển, camera, HUD, tự lưu vị trí, ngày/đêm, thời tiết, câu cá, thành tựu, cài đặt.
+import { api, clearToken } from '../api/client.js';
+import { audio } from '../systems/audio.js';
+import { PositionAutosave } from '../systems/autosave.js';
+import { CHIBI_H, CHIBI_SCALE, ensureChibiTexture, idleFrame } from '../systems/chibi.js';
+import { WalkGrid } from '../systems/collision.js';
+import { toolTextures } from '../systems/cropTextures.js';
+import { DayNight } from '../systems/dayNight.js';
+import { dust, floatText, itemPop, itemTexture, sparkle, splash, swingTool } from '../systems/effects.js';
+import { EnvironmentClock } from '../systems/environment.js';
+import { FarmView } from '../systems/farmView.js';
+import { FishingController } from '../systems/fishing.js';
+import { HousesView } from '../systems/housesView.js';
+import { MoveInput } from '../systems/input.js';
+import { realtime } from '../systems/net.js';
+import { NpcLayer } from '../systems/npcs.js';
+import { RemotePlayers } from '../systems/remotePlayers.js';
+import { getSettings } from '../systems/settings.js';
+import { InteractionFinder } from '../systems/interactions.js';
+import { isTouchDevice } from '../systems/joystick.js';
+import { buildWorld } from '../systems/worldRenderer.js';
+import { createActionButton } from '../ui/actionButton.js';
+import { showCatchPopup } from '../ui/catchPopup.js';
+import { h, mountForScene } from '../ui/dom.js';
+import { openCollectionPanel, openInventoryPanel, openSeedPicker, openShopPanel } from '../ui/gamePanels.js';
+import { createChat } from '../ui/chat.js';
+import { createHud } from '../ui/hud.js';
+import { openSettings, showTutorial } from '../ui/settingsPanel.js';
+import { openLeaderboard, openNpcDialog, openOnlinePanel, openQuestPanel } from '../ui/socialPanels.js';
+import {
+  openExteriorEditor,
+  openFriendsPanel,
+  openFurnitureShop,
+  openHouseMenu,
+  openLotPanel,
+  openUpgradePanel,
+} from '../ui/housePanels.js';
+import { closePanel, isPanelOpen } from '../ui/panel.js';
+import { toast } from '../ui/toast.js';
+
+// Hộp va chạm quanh bàn chân (tâm hộp = tọa độ lưu trên server)
+const BODY_HALF_W = 7;
+const BODY_HALF_H = 4;
+const STEP_SOUND_MS = 300;
+
+export class WorldScene extends Phaser.Scene {
+  constructor() {
+    super('World');
+  }
+
+  init(data) {
+    this.welcome = data?.welcome;
+  }
+
+  create() {
+    const gameData = this.registry.get('gameData');
+    this.gameData = gameData;
+    this.character = this.registry.get('character');
+    const character = this.character;
+    this.speed = gameData.movement.speed_px_per_sec;
+    // Bản đồ hiện tại do server quyết định (character.map_id)
+    this.isHub = character.map_id === 'hub';
+    this.world = this.isHub ? gameData.world : gameData.home;
+    this.traveling = false;
+    this.grid = new WalkGrid(this.world);
+    this.items = [];
+    this.busy = false;
+
+    const size = buildWorld(this, this.world);
+    this.lampGlows = size.glows ?? [];
+    toolTextures(this);
+
+    // Nhân vật
+    this.textureKey = ensureChibiTexture(this, character.hair_color, character.shirt_color);
+    this.pos = { x: character.x, y: character.y };
+    this.facing = 'down';
+    this.player = this.add
+      .sprite(this.pos.x, this.pos.y, this.textureKey, idleFrame('down'))
+      .setOrigin(0.5, 47 / CHIBI_H)
+      .setScale(CHIBI_SCALE);
+    this.nameTag = this.add
+      .text(0, 0, character.name, {
+        fontFamily: 'Quicksand, "Segoe UI", sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        stroke: '#c06c8c',
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(1e6)
+      .setResolution(2);
+    this.syncSprite();
+
+    // Camera bám theo
+    const cam = this.cameras.main;
+    cam.setBackgroundColor('#9ad7f0');
+    cam.setBounds(0, 0, size.width, size.height);
+    cam.startFollow(this.player, false, 0.12, 0.12);
+    this.applyZoom();
+    this.scale.on('resize', this.applyZoom, this);
+
+    // Ruộng, môi trường, câu cá
+    this.farm = new FarmView(this, gameData, this.world, { auto: !this.isHub });
+    if (!this.isHub) this.farm.refresh();
+    this.finder = new InteractionFinder(gameData, this.farm, this.world);
+    this.env = new EnvironmentClock(gameData.environment);
+    this.env.addEventListener('update', (e) => this.onEnvironment(e.detail));
+    this.env.start();
+    this.dayNight = new DayNight(this, size, this.env);
+    this.houses = new HousesView(this, gameData, this.grid, this.env, this.world);
+    this.houses.refresh();
+    this.finder.setHouses(this.houses);
+    this.fishing = new FishingController(this, {
+      onResult: (res, at) => this.onFishingResult(res, at),
+      onError: (err) => this.handleActionError(err),
+    });
+
+    // Giai đoạn 5: người chơi khác + NPC
+    this.remotes = new RemotePlayers(this, {
+      delayMs: gameData.realtime.interpolation_delay_ms,
+      bubbleSeconds: gameData.realtime.chat.bubble_seconds,
+      showBubbles: () => getSettings().showBubbles,
+      showNames: () => getSettings().showNames,
+    });
+    // NPC giao nhiệm vụ chỉ ở Sảnh chính
+    this.npcs = this.isHub ? new NpcLayer(this, gameData) : null;
+    this.refreshQuests();
+    this.questTimer = this.time.addEvent({ delay: 60000, loop: true, callback: () => this.refreshQuests() });
+
+    // Giao diện DOM
+    const ui = mountForScene(this, h('div', { class: 'world-ui' }));
+    this.ui = ui;
+    this.hud = createHud({
+      character,
+      onBag: () => this.openBag(),
+      onBook: () => this.openBook(),
+      onFriends: () => openFriendsPanel(),
+      onQuests: () => openQuestPanel(),
+      onLeaderboard: () => openLeaderboard(gameData),
+      onOnline: () => openOnlinePanel(),
+      onSettings: () => openSettings({ onLogout: () => this.logout(), onTutorial: () => showTutorial(character.id, true) }),
+    });
+    ui.append(this.hud.el);
+    // Tài khoản admin: hiện nút 🛡️ mở trang quản trị
+    api.me().then((me) => this.hud?.setAdmin(Boolean(me.is_admin))).catch(() => {});
+    this.moveInput = new MoveInput(this, ui);
+    this.actionButton = createActionButton({ onPress: () => this.doAction(), keyHint: !isTouchDevice() });
+    ui.append(this.actionButton.el);
+    this.chat = createChat({
+      maxLength: gameData.realtime.chat.max_length,
+      isTouch: isTouchDevice(),
+      onSend: (text) => {
+        if (!realtime.send({ type: 'chat', text })) this.chat.system('Chưa kết nối được máy chủ chat, thử lại sau nhé.');
+      },
+    });
+    ui.append(this.chat.el);
+    this.currentAction = null;
+    this.actionCheckAt = 0;
+
+    // Phím tắt: E / Space = hành động, I = túi đồ, B = sổ cá
+    const kb = this.input.keyboard;
+    const onKey = (fn) => (event) => {
+      if (event.repeat || this.isTyping()) return;
+      fn();
+    };
+    kb.on('keydown-E', onKey(() => this.doAction()));
+    kb.on('keydown-SPACE', onKey(() => {
+      if (this.fishing.state !== 'playing') this.doAction();
+    }));
+    kb.on('keydown-I', onKey(() => (isPanelOpen() ? closePanel() : this.openBag())));
+    kb.on('keydown-B', onKey(() => (isPanelOpen() ? closePanel() : this.openBook())));
+    kb.on('keydown-Q', onKey(() => (isPanelOpen() ? closePanel() : openQuestPanel())));
+
+    // Tự lưu vị trí
+    this.autosave = new PositionAutosave({
+      getPosition: () => ({ ...this.pos }),
+      onCorrected: (x, y) => {
+        this.pos = { x, y };
+        this.syncSprite();
+      },
+      intervalSeconds: gameData.movement.autosave_interval_seconds,
+      minDistance: gameData.movement.autosave_min_distance_px,
+      initial: { x: character.x, y: character.y },
+      shouldSkip: () => realtime.online,
+    });
+    this.autosave.start();
+    this.bindRealtime();
+    setTimeout(() => showTutorial(character.id), 800); // DOM thuần: không phụ thuộc đồng hồ Phaser
+
+    this.currentZone = null;
+    this.zoneCheckAt = 0;
+    this.envLabelAt = 0;
+    this.nextStepSound = 0;
+
+    this.events.once('shutdown', () => {
+      for (const [type, fn] of this.netListeners) realtime.removeEventListener(type, fn);
+      this.chat.destroy();
+      this.autosave.stop();
+      this.env.stop();
+      closePanel();
+      this.scale.off('resize', this.applyZoom, this);
+    });
+
+    if (this.welcome) toast(this.welcome, 'success', 3200);
+    this.time.delayedCall(400, () => this.hud.showZone(this.isHub ? this.world.name : `Đảo nhà của ${character.name}`));
+  }
+
+  applyZoom() {
+    const { width, height } = this.scale;
+    const zoom = Phaser.Math.Clamp(Math.min(width / 720, height / 480), 1, 2);
+    this.cameras.main.setZoom(zoom);
+  }
+
+  syncSprite() {
+    this.player.setPosition(this.pos.x, this.pos.y);
+    this.player.setDepth(this.pos.y);
+    this.nameTag.setPosition(this.pos.x, this.pos.y - 44);
+  }
+
+  /** Đang gõ vào ô nhập liệu (chat, tìm kiếm...) thì không nhận phím tắt/di chuyển. */
+  isTyping() {
+    return /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? '');
+  }
+
+  /* ---------------- Realtime ---------------- */
+  bindRealtime() {
+    this.netListeners = [];
+    const on = (type, fn) => {
+      const handler = (e) => fn(e.detail);
+      realtime.addEventListener(type, handler);
+      this.netListeners.push([type, handler]);
+    };
+    this.onlineCount = 1;
+    this.lastSent = null;
+    this.sendAt = 0;
+    on('welcome', (m) => {
+      this.onlineCount = m.online;
+      this.remotes.clear();
+      this.chat.setRoom(m.room_name, m.history);
+      this.homeChatNote();
+      this.sendState(true);
+    });
+    on('snapshot', (m) => this.remotes.onSnapshot(m));
+    on('gone', (m) => m.ids.forEach((id) => this.remotes.remove(id)));
+    on('online', (m) => {
+      this.onlineCount = m.count;
+      this.hud.setOnline(realtime.status, m.count);
+    });
+    on('room', (m) => {
+      this.chat.setRoom(m.room_name, m.history);
+      this.homeChatNote();
+    });
+    on('chat', (m) => {
+      this.chat.add(m.name, m.text);
+      if (m.from === this.character.id) this.remotes.bubble(m.from, m.text, this.player);
+      else this.remotes.bubble(m.from, m.text);
+    });
+    on('chat_error', (m) => this.chat.system(m.message));
+    on('notify', (m) => this.showNotices(m.notifications));
+    on('correct', (m) => {
+      // Server không chấp nhận bước đi: kéo về vị trí hợp lệ
+      this.pos = { x: m.x, y: m.y };
+      this.syncSprite();
+      this.lastSent = { ...this.pos };
+      const now = Date.now();
+      if (!this.lastCorrectToast || now - this.lastCorrectToast > 5000) {
+        this.lastCorrectToast = now;
+        toast(`Máy chủ đã đưa bạn về vị trí hợp lệ (${m.reason})`, 'error', 2500);
+      }
+    });
+    on('error', (m) => toast(m.message, 'error', 4000));
+    on('status', ({ status }) => {
+      this.hud.setOnline(status, this.onlineCount);
+      let label = 'mất kết nối';
+      if (status === 'online') label = '';
+      else if (status === 'connecting') label = 'đang kết nối…';
+      this.chat.setStatus(label);
+      if (status !== 'online') this.remotes.clear();
+    });
+    this.hud.setOnline(realtime.status, this.onlineCount);
+    if (realtime.online) {
+      // Quay lại từ trong nhà / vừa đi thuyền: báo server mình đang ở ngoài trời
+      realtime.send({ type: 'scene', scene: 'island' });
+      this.chat.setRoom(this.isHub ? 'Sảnh chính' : 'Đảo nhà');
+      this.homeChatNote();
+      this.sendState(true);
+    } else {
+      realtime.connect();
+    }
+  }
+
+  homeChatNote() {
+    if (!this.isHub) this.chat.system('🏝️ Đảo riêng chỉ có mình bạn. Ra bến thuyền đi tới Sảnh chính để trò chuyện nhé!');
+  }
+
+  /** Gửi vị trí/hướng/động tác khi có thay đổi, tối đa client_send_hz lần mỗi giây. */
+  sendState(force = false) {
+    let anim = 'idle';
+    if (this.fishing?.active) anim = 'fish';
+    else if (this.player.anims.isPlaying) anim = 'walk';
+    const st = { x: Math.round(this.pos.x * 10) / 10, y: Math.round(this.pos.y * 10) / 10, f: this.facing, a: anim };
+    const last = this.lastSent;
+    if (!force && last && last.x === st.x && last.y === st.y && last.f === st.f && last.a === st.a) return;
+    if (realtime.send({ type: 'move', ...st })) this.lastSent = st;
+  }
+
+  async refreshQuests() {
+    if (!this.npcs) return;
+    try {
+      const res = await api.quests();
+      this.npcs.setQuests(res.quests);
+    } catch {
+      // không quan trọng: thử lại ở lần sau
+    }
+  }
+
+  /** Thông báo nhiệm vụ hoàn thành / thành tựu mở khóa. */
+  showNotices(list) {
+    for (const n of list ?? []) {
+      if (n.type === 'achievement') {
+        audio.levelUp();
+        sparkle(this, this.pos.x, this.pos.y - 30);
+        toast(`${n.icon} ${n.message}`, 'success', 4500);
+      } else {
+        audio.success();
+        toast(`📜 ${n.message}`, 'success', 4000);
+      }
+    }
+    if ((list ?? []).length) this.refreshQuests();
+  }
+
+  /** Hành động khả dụng: NPC trước, sau đó tới ruộng/nhà/tiệm/nước. */
+  findAction() {
+    const npc = this.npcs?.nearest(this.pos);
+    if (npc) return { kind: 'npc', icon: '💬', label: `Nói chuyện với ${npc.name}`, npc };
+    const dock = this.finder.dockTarget(this.pos);
+    if (dock) return dock;
+    const near = this.finder.find(this.pos, this.facing);
+    if (near) return near;
+    const other = this.isHub ? this.nearestPlayer() : null;
+    if (other) return { kind: 'view_island', icon: '🏝️', label: `Ngắm đảo của ${other.name}`, player: other };
+    return null;
+  }
+
+  /** Người chơi khác gần nhất trong tầm "ngắm đảo" (chỉ ở Sảnh). */
+  nearestPlayer() {
+    const reach = (this.gameData.home.rules?.view_reach_px ?? 120) - 10;
+    let best = null;
+    for (const rp of this.remotes.players.values()) {
+      const d = Math.hypot(rp.sprite.x - this.pos.x, rp.sprite.y - this.pos.y);
+      if (d <= reach && (!best || d < best.d)) best = { id: rp.id, name: rp.name, d };
+    }
+    return best;
+  }
+
+  async talkTo(npc) {
+    const act = async (fn, id) => {
+      try {
+        const res = await fn(this.posPayload(), id);
+        this.applyResult(res, this.posPayload());
+        audio.success();
+        toast(res.message, 'success', 3000);
+        this.refreshQuests();
+      } catch (err) {
+        this.handleActionError(err);
+      }
+    };
+    openNpcDialog(npc, {
+      accept: (id) => act(api.acceptQuest, id),
+      claim: (id) => act(api.claimQuest, id),
+    });
+  }
+
+  async logout() {
+    realtime.disconnect();
+    this.fishing.cleanup();
+    await Promise.race([this.autosave.save(), new Promise((r) => setTimeout(r, 1500))]);
+    // Thu hồi phiên trên server (mọi thiết bị); lỗi mạng thì vẫn xóa token trên máy
+    await api.logout().catch(() => undefined);
+    clearToken();
+    this.registry.remove('character');
+    this.scene.start('Login', { message: 'Bạn đã đăng xuất. Hẹn gặp lại!' });
+  }
+
+  /** Nhân vật có đang bị khoá di chuyển không (đang câu, mở cửa sổ, đang làm việc). */
+  get frozen() {
+    return this.fishing.active || isPanelOpen() || this.busy || this.isTyping();
+  }
+
+  update(time, delta) {
+    const dt = Math.min(delta, 50) / 1000;
+    const v = this.frozen ? { x: 0, y: 0 } : this.moveInput.vector();
+    const moving = v.x !== 0 || v.y !== 0;
+
+    if (moving) {
+      const next = this.grid.move(this.pos.x, this.pos.y, v.x * this.speed * dt, v.y * this.speed * dt, BODY_HALF_W, BODY_HALF_H);
+      const actuallyMoved = next.x !== this.pos.x || next.y !== this.pos.y;
+      this.pos = next;
+      this.facing = Math.abs(v.x) > Math.abs(v.y) ? (v.x > 0 ? 'right' : 'left') : v.y > 0 ? 'down' : 'up';
+      const anim = `${this.textureKey}_walk_${this.facing}`;
+      if (this.player.anims.currentAnim?.key !== anim || !this.player.anims.isPlaying) this.player.play(anim);
+      if (actuallyMoved && time > this.nextStepSound) {
+        audio.step();
+        this.nextStepSound = time + STEP_SOUND_MS;
+      }
+    } else if (this.player.anims.isPlaying) {
+      this.player.stop();
+      this.player.setFrame(idleFrame(this.facing));
+    }
+    this.syncSprite();
+    this.fishing.update();
+    this.dayNight.update(delta);
+    this.remotes.update();
+    this.npcs?.update();
+    if (time > this.sendAt && !this.traveling) {
+      this.sendAt = time + 1000 / this.gameData.realtime.client_send_hz;
+      this.sendState();
+    }
+
+    if (time > this.zoneCheckAt) {
+      this.zoneCheckAt = time + 300;
+      this.checkZone();
+    }
+    if (time > this.actionCheckAt) {
+      this.actionCheckAt = time + 120;
+      this.currentAction = this.fishing.active
+        ? { kind: 'cancel', icon: '🎣', label: this.fishing.state === 'waiting' ? 'Thu cần' : 'Đang câu…', disabled: this.fishing.state !== 'waiting' }
+        : this.findAction();
+      this.actionButton.set(isPanelOpen() ? null : this.currentAction);
+    }
+    if (time > this.envLabelAt && this.env.ready) {
+      this.envLabelAt = time + 1000;
+      this.hud.setEnv(this.env.label());
+      this.houses.update();
+      const level = { night: 0.7, dusk: 0.45, dawn: 0.2 }[this.env.phase().id] ?? 0;
+      for (const g of this.lampGlows) g.setAlpha(level);
+    }
+  }
+
+  checkZone() {
+    const s = this.world.tile_size;
+    const tx = this.pos.x / s;
+    const ty = this.pos.y / s;
+    const zone = this.world.zones.find((z) => tx >= z.x && tx < z.x + z.w && ty >= z.y && ty < z.y + z.h) ?? null;
+    if (zone && zone.id !== this.currentZone) {
+      this.hud.showZone(zone.name);
+      audio.pop();
+    }
+    this.currentZone = zone?.id ?? null;
+  }
+
+  onEnvironment({ weatherChanged }) {
+    if (!weatherChanged || !this.env.ready) return;
+    if (this.env.raining) toast(this.isHub ? 'Trời đổ mưa rồi — ruộng ở đảo nhà được tưới tự nhiên!' : 'Trời đổ mưa rồi — ruộng được tưới tự nhiên!', 'info', 3000);
+    else toast('Trời tạnh, nắng lên rồi!', 'info', 2500);
+    if (!this.isHub) this.farm.refresh();
+  }
+
+  /* ---------------- Hành động ---------------- */
+
+  posPayload() {
+    return { x: Math.round(this.pos.x * 100) / 100, y: Math.round(this.pos.y * 100) / 100 };
+  }
+
+  faceTowards(x, y) {
+    const dx = x - this.pos.x;
+    const dy = y - this.pos.y;
+    this.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+    this.player.setFrame(idleFrame(this.facing));
+  }
+
+  async doAction() {
+    if (this.busy || isPanelOpen()) return;
+    audio.ensure();
+    if (this.fishing.active) {
+      this.fishing.cancel();
+      return;
+    }
+    // Luôn tính lại theo vị trí hiện tại (người chơi có thể vừa đi vừa bấm)
+    const a = this.findAction();
+    if (!a || a.disabled) return;
+    switch (a.kind) {
+      case 'npc':
+        return this.talkTo(a.npc);
+      case 'till':
+      case 'water':
+      case 'harvest':
+        return this.runFarm(a.kind, a.tile);
+      case 'plant':
+        return this.choosePlant(a.tile);
+      case 'fish':
+        this.faceTowards(a.water.x, a.water.y);
+        this.player.stop();
+        return this.fishing.start(this.posPayload(), this.facing, a.water);
+      case 'shop':
+        return a.shop.sells_furniture ? this.openFurniture() : this.openShop(a.shop);
+      case 'lot':
+        return this.openLot(a.lot);
+      case 'house_menu':
+        return this.openMyHouse(a.lot);
+      case 'visit':
+        return this.enterHouse(a.lot.house.id, false);
+      case 'travel':
+        return this.travel(a.to);
+      case 'view_island':
+        return this.viewIsland(a.player);
+      default:
+        return undefined;
+    }
+  }
+
+  /** Đi thuyền: server kiểm tra đứng ở bến, đổi bản đồ; client dựng lại cảnh ở bản đồ mới. */
+  async travel(to) {
+    this.busy = true;
+    this.traveling = true;
+    this.player.stop();
+    audio.pop();
+    try {
+      const res = await api.travel(this.posPayload(), to);
+      this.fishing.cleanup();
+      this.registry.set('character', res.character);
+      this.scene.restart({ welcome: res.message });
+    } catch (err) {
+      this.traveling = false;
+      this.busy = false;
+      this.handleActionError(err);
+    }
+  }
+
+  /** Ngắm đảo người chơi đứng gần (chỉ xem): mở cảnh IslandView chồng lên, tạm dừng Sảnh. */
+  async viewIsland(other) {
+    this.busy = true;
+    let res;
+    try {
+      res = await api.viewIsland(other.id);
+    } catch (err) {
+      this.busy = false;
+      this.handleActionError(err);
+      return;
+    }
+    if (res.notifications?.length) this.showNotices(res.notifications);
+    closePanel();
+    this.player.stop();
+    this.ui.hidden = true;
+    this.scene.pause();
+    this.scene.launch('IslandView', {
+      view: res,
+      onClose: () => {
+        this.ui.hidden = false;
+        this.busy = false;
+        this.scene.resume();
+      },
+    });
+  }
+
+  tileCenter(tile) {
+    const s = this.world.tile_size;
+    return { x: tile.x * s + s / 2, y: tile.y * s + s / 2 };
+  }
+
+  async runFarm(kind, tile, cropId) {
+    this.busy = true;
+    const c = this.tileCenter(tile);
+    this.faceTowards(c.x, c.y);
+    const pos = this.posPayload();
+    // Hiệu ứng chạy ngay để cảm giác nhạy; kết quả thật đến từ server
+    if (kind === 'till') {
+      swingTool(this, this.pos.x, this.pos.y, this.facing, 'tool_hoe');
+      this.time.delayedCall(180, () => {
+        audio.hoe();
+        dust(this, c.x, c.y + 6);
+      });
+    } else if (kind === 'water') {
+      swingTool(this, this.pos.x, this.pos.y, this.facing, 'tool_can');
+      this.time.delayedCall(150, () => {
+        audio.water();
+        splash(this, c.x, c.y + 4);
+      });
+    } else if (kind === 'plant') {
+      audio.plant();
+      dust(this, c.x, c.y + 6);
+    }
+    try {
+      let res;
+      if (kind === 'till') res = await api.farmTill(pos, tile);
+      else if (kind === 'water') res = await api.farmWater(pos, tile);
+      else if (kind === 'plant') res = await api.farmPlant(pos, tile, cropId);
+      else res = await api.farmHarvest(pos, tile);
+      this.applyResult(res, pos);
+      this.farm.apply(res.plot);
+      if (kind === 'harvest') {
+        const code = res.inventory[0].item_code;
+        itemPop(this, c.x, c.y, this.pos, itemTexture(this, code, this.gameData));
+        floatText(this, this.pos.x, this.pos.y - 46, `+${res.harvested.amount} ${res.harvested.name}`);
+        audio.harvest();
+        sparkle(this, c.x, c.y);
+      } else if (kind === 'plant') {
+        floatText(this, c.x, c.y - 10, 'Đã gieo!', '#ffffff', '#6fbf73');
+      }
+    } catch (err) {
+      this.handleActionError(err);
+    } finally {
+      this.time.delayedCall(220, () => {
+        this.busy = false;
+      });
+    }
+  }
+
+  async loadInventory() {
+    const res = await api.inventory();
+    this.items = res.items;
+    this.setCharacter(res.character);
+    return this.items;
+  }
+
+  async choosePlant(tile) {
+    try {
+      await this.loadInventory();
+    } catch (err) {
+      this.handleActionError(err);
+      return;
+    }
+    openSeedPicker(this.gameData, this.items, this.character, (cropId) => this.runFarm('plant', tile, cropId));
+  }
+
+  async openBag() {
+    if (this.fishing.active) return;
+    try {
+      await this.loadInventory();
+      openInventoryPanel(this.gameData, this.character, this.items);
+    } catch (err) {
+      this.handleActionError(err);
+    }
+  }
+
+  async openBook() {
+    if (this.fishing.active) return;
+    try {
+      openCollectionPanel(this.gameData, await api.fishingCollection());
+    } catch (err) {
+      this.handleActionError(err);
+    }
+  }
+
+  async openShop(shop) {
+    try {
+      await this.loadInventory();
+    } catch (err) {
+      this.handleActionError(err);
+      return;
+    }
+    const wrap = (fn) => async (...args) => {
+      try {
+        const res = await fn(...args);
+        this.applyResult(res, this.posPayload());
+        audio.coin();
+        toast(res.message, 'success', 2000);
+      } catch (err) {
+        this.handleActionError(err);
+      }
+    };
+    openShopPanel(this.gameData, shop, {
+      character: () => this.character,
+      items: () => this.items,
+      buy: wrap((code, qty) => api.shopBuy(this.posPayload(), shop.id, code, qty)),
+      sell: wrap((code, qty) => api.shopSell(this.posPayload(), shop.id, code, qty)),
+      upgradeRod: wrap(() => api.upgradeRod(this.posPayload())),
+    });
+  }
+
+  /* ---------------- Nhà ở ---------------- */
+
+  openLot(lot) {
+    const hasHouse = Boolean(this.houses.myLot());
+    openLotPanel(this.gameData, lot, this.character, hasHouse, async (templateId) => {
+      try {
+        const res = await api.buyHouse(this.posPayload(), lot.index, templateId);
+        this.applyResult(res, this.posPayload());
+        audio.levelUp();
+        toast(res.message, 'success', 3500);
+        closePanel();
+        await this.houses.refresh();
+      } catch (err) {
+        this.handleActionError(err);
+      }
+    });
+  }
+
+  openMyHouse(lot) {
+    openHouseMenu(this.gameData, lot, {
+      enter: () => this.enterHouse(lot.house.id, true),
+      exterior: () => this.openExterior(lot),
+      upgrade: () => openUpgradePanel(this.gameData, lot, this.character, async (templateId) => {
+        try {
+          const res = await api.upgradeHouse(this.posPayload(), templateId);
+          this.applyResult(res, this.posPayload());
+          audio.levelUp();
+          toast(res.message, 'success', 4000);
+          closePanel();
+          await this.houses.refresh();
+        } catch (err) {
+          this.handleActionError(err);
+        }
+      }),
+      setAccess: async (access) => {
+        try {
+          toast((await api.setAccess(access)).message, 'success');
+          this.houses.refresh();
+          return true;
+        } catch (err) {
+          this.handleActionError(err);
+          return false;
+        }
+      },
+      friends: () => openFriendsPanel(),
+    });
+  }
+
+  async openExterior(lot) {
+    let storage;
+    try {
+      storage = (await api.myHouse()).storage;
+    } catch (err) {
+      this.handleActionError(err);
+      return;
+    }
+    openExteriorEditor(this.gameData, lot, storage, {
+      preview: (house) => this.houses.preview(lot.index, house),
+      cancel: () => this.houses.preview(lot.index, null),
+      save: async (state) => {
+        try {
+          const res = await api.saveExterior(this.posPayload(), state);
+          this.houses.preview(lot.index, null);
+          await this.houses.refresh();
+          audio.success();
+          toast(res.message, 'success');
+          return true;
+        } catch (err) {
+          this.handleActionError(err);
+          return false;
+        }
+      },
+    });
+  }
+
+  async openFurniture() {
+    let storage = {};
+    try {
+      storage = (await api.myHouse()).storage;
+    } catch (err) {
+      this.handleActionError(err);
+      return;
+    }
+    openFurnitureShop(this.gameData, {
+      character: () => this.character,
+      storage: () => storage,
+      buy: async (furnitureId) => {
+        try {
+          const res = await api.buyFurniture(this.posPayload(), furnitureId, 1);
+          storage = res.storage;
+          this.applyResult(res, this.posPayload());
+          audio.coin();
+          toast(res.message, 'success', 2200);
+        } catch (err) {
+          this.handleActionError(err);
+        }
+      },
+    });
+  }
+
+  /** Vào nhà: ghi lại vị trí trước cửa để lúc ra đứng đúng chỗ, rồi chuyển sang cảnh trong nhà. */
+  enterHouse(houseId, own) {
+    this.registry.set('character', { ...this.character, x: this.pos.x, y: this.pos.y });
+    audio.pop();
+    this.scene.start('House', { houseId, own });
+  }
+
+  onFishingResult(res, at) {
+    this.applyResult(res, this.posPayload());
+    if (res.caught) {
+      audio.fanfare();
+      sparkle(this, this.pos.x, this.pos.y - 20);
+      if (at) itemPop(this, at.x, at.y, this.pos, itemTexture(this, `fish_${res.fish.id}`, this.gameData));
+      floatText(this, this.pos.x, this.pos.y - 46, `+1 ${res.fish.name}`);
+      showCatchPopup(res);
+    } else {
+      audio.fail();
+      toast(res.message, 'error', 2600);
+    }
+  }
+
+  setCharacter(character) {
+    if (!character) return;
+    this.character = character;
+    this.registry.set('character', character);
+    this.hud.update(character);
+  }
+
+  /** Cập nhật HUD, túi đồ, kỹ năng từ phản hồi server (server là nguồn sự thật). */
+  applyResult(res, sentPos) {
+    if (res.notifications?.length) this.showNotices(res.notifications);
+    const prevLevel = this.character.level;
+    this.setCharacter(res.character);
+    for (const change of res.inventory ?? []) {
+      const entry = this.items.find((i) => i.item_code === change.item_code);
+      if (entry) entry.quantity = change.quantity;
+      else if (change.quantity > 0) {
+        const item = this.gameData.items[change.item_code];
+        this.items.push({ item_code: change.item_code, name: item.name, category: item.category, quantity: change.quantity, sell_price: item.sell_price, color: item.color });
+      }
+    }
+    this.items = this.items.filter((i) => i.quantity > 0);
+    // Server đã nhận vị trí gửi kèm hành động: không cần autosave gửi lại
+    this.autosave.lastSaved = { ...sentPos };
+    if (res.skill?.leveled_up) {
+      audio.levelUp();
+      const name = this.gameData.skills.skills[res.skill.code].name;
+      toast(`${name} lên cấp ${res.skill.level}!`, 'success', 3000);
+    }
+    if (res.character && res.character.level > prevLevel) {
+      audio.levelUp();
+      floatText(this, this.pos.x, this.pos.y - 60, `Lên cấp ${res.character.level}!`, '#fff6a8', '#f082a5');
+      toast(`Chúc mừng! Bạn đã lên cấp ${res.character.level}!`, 'success', 3200);
+    }
+  }
+
+  handleActionError(err) {
+    if (err?.isNetwork) return; // banner mất kết nối đã hiện
+    if (err?.code === 'POSITION_REJECTED' && err.details) {
+      this.pos = { x: err.details.x, y: err.details.y };
+      this.syncSprite();
+    }
+    if (err?.code === 'COOLDOWN') return; // bấm nhanh quá: bỏ qua nhẹ nhàng
+    audio.error();
+    toast(err?.message ?? 'Có lỗi xảy ra, thử lại nhé.', 'error', 2600);
+  }
+}

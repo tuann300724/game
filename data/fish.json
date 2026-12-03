@@ -1,0 +1,41 @@
+{
+  "config": {
+    "reach_px": 52,
+    "min_reel_seconds": 2.0,
+    "max_reel_seconds": 25.0,
+    "weather_bonus": 2.5
+  },
+  "minigame_physics": {"rise_accel": 2.2, "fall_accel": 1.8, "max_speed": 0.9, "start_progress": 0.3, "slack_seconds": 2.5},
+  "rarities": {
+    "common":    {"name": "Thường",      "weight": 100, "color": "#8fd19e"},
+    "rare":      {"name": "Hiếm",        "weight": 18,  "color": "#7ec8e3"},
+    "legendary": {"name": "Huyền thoại", "weight": 2,   "color": "#e59cff"}
+  },
+  "locations": {
+    "lake": {"name": "Hồ",   "tiles": ["w"], "minigame": {"fish_speed": 0.8,  "progress_gain": 0.30, "progress_loss": 0.18}},
+    "sea":  {"name": "Biển", "tiles": ["~"], "minigame": {"fish_speed": 1.05, "progress_gain": 0.28, "progress_loss": 0.21}}
+  },
+  "rods": [
+    {"level": 1, "name": "Cần Tre",          "price": 0,     "required_fishing_level": 1,  "bite_seconds": [4, 10], "zone_size": 0.30, "rarity_bonus": {"common": 1, "rare": 1.0, "legendary": 1.0}},
+    {"level": 2, "name": "Cần Gỗ Thông",     "price": 800,   "required_fishing_level": 3,  "bite_seconds": [3, 8],  "zone_size": 0.34, "rarity_bonus": {"common": 1, "rare": 1.4, "legendary": 1.5}},
+    {"level": 3, "name": "Cần Bạc Lấp Lánh", "price": 3000,  "required_fishing_level": 6,  "bite_seconds": [3, 7],  "zone_size": 0.38, "rarity_bonus": {"common": 1, "rare": 1.8, "legendary": 2.5}},
+    {"level": 4, "name": "Cần Cầu Vồng",     "price": 10000, "required_fishing_level": 10, "bite_seconds": [2, 6],  "zone_size": 0.42, "rarity_bonus": {"common": 1, "rare": 2.2, "legendary": 4.0}}
+  ],
+  "fish": [
+    {"id": "ro_phi_hong",  "name": "Cá Rô Phi Hồng",  "rarity": "common",    "locations": ["lake"], "hours": [[0, 24]],          "weather": [],        "price": 30,   "exp": 6,   "size": [12, 28],   "min_rod_level": 1, "color": "#ffb3c7"},
+    {"id": "diec_bac",     "name": "Cá Diếc Bạc",     "rarity": "common",    "locations": ["lake"], "hours": [[5, 19]],          "weather": ["sunny"], "price": 25,   "exp": 5,   "size": [8, 20],    "min_rod_level": 1, "color": "#d8d8e8"},
+    {"id": "chep_keo",     "name": "Cá Chép Kẹo",     "rarity": "common",    "locations": ["lake"], "hours": [[0, 24]],          "weather": ["rain"],  "price": 40,   "exp": 7,   "size": [20, 45],   "min_rod_level": 1, "color": "#ffd28a"},
+    {"id": "com_lap_lanh", "name": "Cá Cơm Lấp Lánh", "rarity": "common",    "locations": ["sea"],  "hours": [[0, 24]],          "weather": [],        "price": 20,   "exp": 5,   "size": [5, 12],    "min_rod_level": 1, "color": "#c7e9ff"},
+    {"id": "thu_may",      "name": "Cá Thu Mây",      "rarity": "common",    "locations": ["sea"],  "hours": [[5, 19]],          "weather": ["sunny"], "price": 45,   "exp": 8,   "size": [30, 60],   "min_rod_level": 1, "color": "#a0c4ff"},
+    {"id": "noc_bong",     "name": "Cá Nóc Bông",     "rarity": "common",    "locations": ["sea"],  "hours": [[0, 24]],          "weather": ["rain"],  "price": 50,   "exp": 8,   "size": [10, 25],   "min_rod_level": 1, "color": "#fff3b0"},
+    {"id": "koi_dao",      "name": "Cá Koi Đào",      "rarity": "rare",      "locations": ["lake"], "hours": [[6, 18]],          "weather": ["sunny"], "price": 180,  "exp": 25,  "size": [30, 70],   "min_rod_level": 1, "color": "#ff9e80"},
+    {"id": "tre_dem",      "name": "Cá Trê Đêm",      "rarity": "rare",      "locations": ["lake"], "hours": [[19, 5]],          "weather": ["rain"],  "price": 160,  "exp": 22,  "size": [35, 80],   "min_rod_level": 1, "color": "#7d6b8f"},
+    {"id": "he_cam",       "name": "Cá Hề Cam",       "rarity": "rare",      "locations": ["sea"],  "hours": [[6, 18]],          "weather": [],        "price": 150,  "exp": 20,  "size": [6, 14],    "min_rod_level": 1, "color": "#ffa552"},
+    {"id": "muc_dau",      "name": "Mực Dâu",         "rarity": "rare",      "locations": ["sea"],  "hours": [[19, 5]],          "weather": [],        "price": 200,  "exp": 26,  "size": [20, 50],   "min_rod_level": 1, "color": "#ff8fab"},
+    {"id": "kiem_bac",     "name": "Cá Kiếm Bạc",     "rarity": "rare",      "locations": ["sea"],  "hours": [[5, 8], [17, 20]], "weather": [],        "price": 260,  "exp": 32,  "size": [80, 180],  "min_rod_level": 2, "color": "#cfd8ec"},
+    {"id": "cau_vong",     "name": "Cá Cầu Vồng",     "rarity": "legendary", "locations": ["lake"], "hours": [[7, 17]],          "weather": ["rain"],  "price": 1500, "exp": 120, "size": [40, 90],   "min_rod_level": 3, "color": "#b9a3ee"},
+    {"id": "rong_ngoc",    "name": "Cá Rồng Ngọc",    "rarity": "legendary", "locations": ["lake"], "hours": [[19, 5]],          "weather": [],        "price": 2200, "exp": 150, "size": [60, 120],  "min_rod_level": 3, "color": "#7fd8b9"},
+    {"id": "mat_trang",    "name": "Cá Mặt Trăng",    "rarity": "legendary", "locations": ["sea"],  "hours": [[19, 5]],          "weather": [],        "price": 1800, "exp": 130, "size": [100, 250], "min_rod_level": 2, "color": "#f2f0ea"},
+    {"id": "voi_bong",     "name": "Cá Voi Kẹo Bông", "rarity": "legendary", "locations": ["sea"],  "hours": [[0, 24]],          "weather": ["rain"],  "price": 3000, "exp": 200, "size": [300, 600], "min_rod_level": 4, "color": "#ffd6e4"}
+  ]
+}

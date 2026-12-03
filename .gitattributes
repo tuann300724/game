@@ -1,0 +1,5 @@
+# Thống nhất xuống dòng LF cho mọi máy (Windows/Mac/Linux) và trong Docker
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary

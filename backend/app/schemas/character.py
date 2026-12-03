@@ -1,0 +1,63 @@
+"""Schema cho nhân vật và vị trí."""
+from __future__ import annotations
+
+import math
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class CharacterCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    hair_color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+    shirt_color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+
+
+class SkillOut(BaseModel):
+    name: str
+    level: int
+    exp: int
+    exp_to_next: int
+
+
+class CharacterOut(BaseModel):
+    id: int
+    name: str
+    hair_color: str
+    shirt_color: str
+    map_id: str
+    x: float
+    y: float
+    coins: int
+    level: int
+    exp: int
+    exp_to_next: int
+    # Giai đoạn 3
+    rod_level: int
+    rod_name: str
+    skills: dict[str, SkillOut]
+
+
+class CharacterResponse(BaseModel):
+    ok: bool = True
+    character: CharacterOut
+
+
+class PositionUpdate(BaseModel):
+    x: float
+    y: float
+
+    @field_validator("x", "y")
+    @classmethod
+    def _finite(cls, v: float) -> float:
+        if not math.isfinite(v):
+            raise ValueError("Tọa độ phải là số hữu hạn")
+        return v
+
+
+class PositionResult(BaseModel):
+    ok: bool = True
+    # accepted=False nghĩa là server từ chối vị trí mới; client phải đặt nhân vật về (x, y) trả về
+    accepted: bool
+    x: float
+    y: float
+    reason: str | None = None

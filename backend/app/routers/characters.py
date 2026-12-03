@@ -1,0 +1,43 @@
+"""Router nhân vật: tạo, xem, lưu vị trí."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, status
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models import User
+from app.routers.deps import get_current_user, rate_limit_user
+from app.schemas.character import CharacterCreate, CharacterResponse, PositionResult, PositionUpdate
+from app.services import character_service
+
+router = APIRouter(prefix="/characters", tags=["Nhân vật"])
+
+
+@router.post("", response_model=CharacterResponse, status_code=status.HTTP_201_CREATED)
+def create_character(
+    body: CharacterCreate,
+    user: User = Depends(rate_limit_user("character_create")),
+    db: Session = Depends(get_db),
+) -> CharacterResponse:
+    character = character_service.create_character(db, user, body.name, body.hair_color, body.shirt_color)
+    return CharacterResponse(character=character_service.to_out(db, character))
+
+
+@router.get("/me", response_model=CharacterResponse)
+def get_my_character(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> CharacterResponse:
+    character = character_service.get_character(db, user)
+    from app.services.house_service import _owned_house, ensure_house
+
+    if _owned_house(db, character.id) is None:  # người chơi từ trước khi có đảo riêng: tặng nhà ngay khi vào game
+        ensure_house(db, character)
+        db.commit()
+    return CharacterResponse(character=character_service.to_out(db, character))
+
+
+@router.put("/me/position", response_model=PositionResult)
+def save_position(
+    body: PositionUpdate,
+    user: User = Depends(rate_limit_user("position_save")),
+    db: Session = Depends(get_db),
+) -> PositionResult:
+    return character_service.save_position(db, user, body.x, body.y)

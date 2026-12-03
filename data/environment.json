@@ -1,0 +1,23 @@
+{
+  "clock": {
+    "day_length_minutes": 1440,
+    "utc_offset_hours": 7,
+    "epoch": "2026-01-01T00:00:00"
+  },
+  "phases": [
+    {"id": "night", "name": "Đêm", "start_hour": 0, "end_hour": 5, "tint": "#1d2257", "alpha": 0.45},
+    {"id": "dawn", "name": "Bình minh", "start_hour": 5, "end_hour": 7, "tint": "#ffb38a", "alpha": 0.18},
+    {"id": "day", "name": "Ban ngày", "start_hour": 7, "end_hour": 17, "tint": "#ffffff", "alpha": 0.0},
+    {"id": "dusk", "name": "Hoàng hôn", "start_hour": 17, "end_hour": 19, "tint": "#ff7f6e", "alpha": 0.22},
+    {"id": "night", "name": "Đêm", "start_hour": 19, "end_hour": 24, "tint": "#1d2257", "alpha": 0.45}
+  ],
+  "weather": {
+    "slot_minutes": 60,
+    "seed": 20261202,
+    "forecast_slots": 4,
+    "types": [
+      {"id": "sunny", "name": "Nắng", "chance": 0.7},
+      {"id": "rain", "name": "Mưa", "chance": 0.3}
+    ]
+  }
+}

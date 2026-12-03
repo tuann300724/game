@@ -1,0 +1,14 @@
+{
+  "achievements": [
+    {"id": "can_thu_tap_su",  "name": "Cần thủ tập sự",       "description": "Câu được con cá đầu tiên.",            "icon": "🎣", "stat": "fish_caught",      "threshold": 1,     "reward": {"coins": 50}},
+    {"id": "ngu_dan_lao_luyen","name": "Ngư dân lão luyện",   "description": "Câu được 50 con cá.",                  "icon": "🐟", "stat": "fish_caught",      "threshold": 50,    "reward": {"coins": 500}},
+    {"id": "truyen_thuyet",   "name": "Truyền thuyết mặt hồ", "description": "Câu được một con cá huyền thoại.",     "icon": "🐉", "stat": "fish_legendary",   "threshold": 1,     "reward": {"coins": 1000}},
+    {"id": "nha_suu_tam",     "name": "Nhà sưu tầm",          "description": "Có 10 loài cá trong sổ sưu tầm.",      "icon": "📖", "stat": "fish_species",     "threshold": 10,    "reward": {"coins": 800}},
+    {"id": "ban_tay_xanh",    "name": "Bàn tay xanh",         "description": "Thu hoạch tổng cộng 20 nông sản.",     "icon": "🌱", "stat": "crop_harvested",   "threshold": 20,    "reward": {"coins": 300}},
+    {"id": "phu_ong",         "name": "Phú ông",              "description": "Kiếm 10.000 xu từ buôn bán.",          "icon": "💰", "stat": "coins_earned",     "threshold": 10000, "reward": {"coins": 1000}},
+    {"id": "co_nha_co_cua",   "name": "Có nhà có cửa",        "description": "Dọn vào căn nhà trên đảo riêng.",             "icon": "🏠", "stat": "house_bought",     "threshold": 1,     "reward": {"coins": 200}},
+    {"id": "kien_truc_su",    "name": "Kiến trúc sư tí hon",  "description": "Nhà đạt 500 điểm độ đẹp.",             "icon": "✨", "stat": "beauty_max",       "threshold": 500,   "reward": {"coins": 600}},
+    {"id": "nguoi_than_thien","name": "Người thân thiện",     "description": "Gửi 20 tin nhắn trò chuyện.",          "icon": "💬", "stat": "chat_sent",        "threshold": 20,    "reward": {"coins": 100}},
+    {"id": "nguoi_duoc_viec", "name": "Người được việc",      "description": "Hoàn thành 10 nhiệm vụ hằng ngày.",    "icon": "📜", "stat": "quests_claimed",   "threshold": 10,    "reward": {"coins": 700}}
+  ]
+}

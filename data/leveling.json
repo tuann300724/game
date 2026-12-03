@@ -1,0 +1,7 @@
+{
+  "max_level": 50,
+  "exp_curve": {
+    "base": 100,
+    "growth": 1.25
+  }
+}

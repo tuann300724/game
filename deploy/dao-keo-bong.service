@@ -1,0 +1,22 @@
+# /etc/systemd/system/dao-keo-bong.service
+# sudo systemctl daemon-reload && sudo systemctl enable --now dao-keo-bong
+[Unit]
+Description=Dao Keo Bong game server (FastAPI + WebSocket)
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=game
+WorkingDirectory=/opt/dao-keo-bong/backend
+EnvironmentFile=/opt/dao-keo-bong/.env
+# Một worker: hub realtime, rate limit, cooldown nằm trong bộ nhớ tiến trình
+ExecStart=/opt/dao-keo-bong/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=always
+RestartSec=3
+# Cứng hóa cơ bản
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

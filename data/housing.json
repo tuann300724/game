@@ -1,0 +1,101 @@
+{
+  "rules": {
+    "max_houses_per_player": 1, "starting_template": "hai_tang",
+    "upgrade_refund_ratio": 0.5,
+    "lot_reach_px": 72,
+    "door_reach_px": 56,
+    "wall_rows": 2,
+    "max_ops_per_save": 300,
+    "sign_max_length": 20,
+    "guestbook_max_length": 140,
+    "guestbook_page_size": 30,
+    "layout_slots": 3
+  },
+  "templates": [
+    {"id": "go_nho",   "name": "Nhà gỗ nhỏ",   "tier": 1, "price": 1000,  "required_level": 1,  "room": [8, 6],   "floors": 1, "furniture_limit": 25,  "garden_slots": 2, "style": "cabin",   "description": "Căn nhà gỗ xinh xắn cho cư dân mới."},
+    {"id": "cap_bon",  "name": "Nhà cấp 4",    "tier": 2, "price": 5000,  "required_level": 3,  "room": [10, 7],  "floors": 1, "furniture_limit": 40,  "garden_slots": 3, "style": "cottage", "description": "Rộng rãi, mái ngói đỏ, có hiên nhỏ."},
+    {"id": "hai_tang", "name": "Nhà hai tầng", "tier": 3, "price": 14000, "required_level": 6,  "room": [10, 8],  "floors": 2, "furniture_limit": 70,  "garden_slots": 4, "style": "twostory","description": "Hai tầng, thêm cả một phòng ngủ trên lầu."},
+    {"id": "biet_thu", "name": "Biệt thự",     "tier": 4, "price": 40000, "required_level": 10, "room": [14, 10], "floors": 2, "furniture_limit": 120, "garden_slots": 4, "style": "villa",   "description": "Biệt thự lộng lẫy bậc nhất Đảo Kẹo Bông."}
+  ],
+  "defaults": {
+    "wall_color": "#fff3e0",
+    "roof_color": "#f4a6b7",
+    "fence_style": "none",
+    "mailbox_style": "classic",
+    "floor_style": "go_sang",
+    "wallpaper": "kem_tron",
+    "lighting": "am_ap",
+    "access": "private"
+  },
+  "wall_colors": [
+    {"hex": "#fff3e0", "name": "Kem sữa"},
+    {"hex": "#ffe4ec", "name": "Hồng phấn"},
+    {"hex": "#e3f4ff", "name": "Xanh trời"},
+    {"hex": "#e8f8e3", "name": "Xanh bạc hà"},
+    {"hex": "#f1e6ff", "name": "Tím oải hương"},
+    {"hex": "#fffbd6", "name": "Vàng chanh"},
+    {"hex": "#f2ede6", "name": "Xám đá"}
+  ],
+  "roof_colors": [
+    {"hex": "#f4a6b7", "name": "Hồng dâu"},
+    {"hex": "#a8d8ea", "name": "Xanh biển"},
+    {"hex": "#b8e0a8", "name": "Xanh lá"},
+    {"hex": "#cdb4f0", "name": "Tím mộng mơ"},
+    {"hex": "#ffcf99", "name": "Cam đào"},
+    {"hex": "#e5847a", "name": "Đỏ ngói"},
+    {"hex": "#8f9bb3", "name": "Xám than"}
+  ],
+  "fence_styles": [
+    {"id": "none",       "name": "Không rào"},
+    {"id": "go_trang",   "name": "Rào gỗ trắng", "color": "#ffffff"},
+    {"id": "go_nau",     "name": "Rào gỗ nâu",   "color": "#c99f7a"},
+    {"id": "rao_hoa",    "name": "Rào hoa hồng", "color": "#ffb3c7"}
+  ],
+  "mailbox_styles": [
+    {"id": "classic", "name": "Hộp thư đỏ",     "color": "#ff7b7b"},
+    {"id": "pastel",  "name": "Hộp thư hồng",   "color": "#ffb3c7"},
+    {"id": "mint",    "name": "Hộp thư bạc hà", "color": "#7fd8b9"},
+    {"id": "bird",    "name": "Hộp thư nhà chim","color": "#c99f7a"}
+  ],
+  "floor_styles": [
+    {"id": "go_sang",   "name": "Gỗ sáng",       "pattern": "wood",    "color": "#e8c9a0", "accent": "#d4b088"},
+    {"id": "go_tram",   "name": "Gỗ trầm",       "pattern": "wood",    "color": "#b98a62", "accent": "#a57650"},
+    {"id": "caro_hong", "name": "Caro hồng",     "pattern": "checker", "color": "#ffe4ec", "accent": "#ffc8d8"},
+    {"id": "caro_xanh", "name": "Caro bạc hà",   "pattern": "checker", "color": "#e3f7ee", "accent": "#c3ead8"},
+    {"id": "gach_trang","name": "Gạch men trắng","pattern": "tile",    "color": "#f7f7fb", "accent": "#e1e1ea"},
+    {"id": "tham_tim",  "name": "Thảm tím êm",   "pattern": "plain",   "color": "#e4d7fb", "accent": "#d5c4f7"}
+  ],
+  "wallpapers": [
+    {"id": "kem_tron",  "name": "Kem trơn",      "pattern": "plain",   "color": "#fff6ea", "accent": "#f3e4cf"},
+    {"id": "soc_hong",  "name": "Sọc hồng",      "pattern": "stripes", "color": "#ffeef3", "accent": "#ffd6e2"},
+    {"id": "cham_bi",   "name": "Chấm bi xanh",  "pattern": "dots",    "color": "#eef7ff", "accent": "#c7e3fb"},
+    {"id": "hoa_nhi",   "name": "Hoa nhí",       "pattern": "flowers", "color": "#f7fff2", "accent": "#ffb3c7"},
+    {"id": "go_op",     "name": "Gỗ ốp",         "pattern": "planks",  "color": "#e9cfae", "accent": "#d8b994"},
+    {"id": "dem_sao",   "name": "Đêm đầy sao",   "pattern": "stars",   "color": "#3b3f73", "accent": "#fff6a8"}
+  ],
+  "lighting": [
+    {"id": "am_ap",     "name": "Ấm áp",     "tint": "#ffd9a0", "alpha": 0.08},
+    {"id": "trang",     "name": "Trắng sáng","tint": "#ffffff", "alpha": 0.0},
+    {"id": "hoang_hon", "name": "Hoàng hôn", "tint": "#ff9e80", "alpha": 0.14},
+    {"id": "mong_mo",   "name": "Mộng mơ",   "tint": "#b39ddb", "alpha": 0.14}
+  ],
+  "lights_off_alpha": 0.5,
+  "access_levels": [
+    {"id": "private", "name": "Riêng tư"},
+    {"id": "friends", "name": "Chỉ bạn bè"},
+    {"id": "public",  "name": "Công khai"}
+  ],
+  "beauty": {
+    "rarity_points": {"common": 5, "rare": 12, "epic": 25, "legendary": 50},
+    "duplicate_decay": 0.6,
+    "category_bonus": 15,
+    "style_bonus": 6,
+    "harmony_ratio": 0.6,
+    "harmony_bonus": 40,
+    "custom_floor_bonus": 10,
+    "custom_wallpaper_bonus": 10,
+    "garden_item_bonus": 8,
+    "exterior_custom_bonus": 10,
+    "template_tier_bonus": 20
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "name_rules": {
+    "min_length": 3,
+    "max_length": 16
+  },
+  "starting_stats": {
+    "coins": 500,
+    "level": 1,
+    "exp": 0
+  },
+  "hair_colors": [
+    {
+      "hex": "#5b4636",
+      "name": "Nâu hạt dẻ"
+    },
+    {
+      "hex": "#2f2a3a",
+      "name": "Đen tuyền"
+    },
+    {
+      "hex": "#f6d47a",
+      "name": "Vàng mật ong"
+    },
+    {
+      "hex": "#f49ac1",
+      "name": "Hồng kẹo"
+    },
+    {
+      "hex": "#9fc9f5",
+      "name": "Xanh bầu trời"
+    },
+    {
+      "hex": "#b9a3ee",
+      "name": "Tím oải hương"
+    },
+    {
+      "hex": "#e8846a",
+      "name": "Cam đào"
+    },
+    {
+      "hex": "#f2f0ea",
+      "name": "Trắng sữa"
+    }
+  ],
+  "shirt_colors": [
+    {
+      "hex": "#ffb3c7",
+      "name": "Hồng phấn"
+    },
+    {
+      "hex": "#a8e6cf",
+      "name": "Xanh bạc hà"
+    },
+    {
+      "hex": "#ffd3a5",
+      "name": "Cam sữa"
+    },
+    {
+      "hex": "#a0c4ff",
+      "name": "Xanh dương nhạt"
+    },
+    {
+      "hex": "#cdb4db",
+      "name": "Tím khoai môn"
+    },
+    {
+      "hex": "#fdffb6",
+      "name": "Vàng chanh"
+    },
+    {
+      "hex": "#ff8fab",
+      "name": "Đỏ dâu"
+    },
+    {
+      "hex": "#ffffff",
+      "name": "Trắng tinh"
+    }
+  ],
+  "starting_items": {
+    "seed_carrot": 6,
+    "seed_sunflower": 3
+  },
+  "starting_rod_level": 1
+}

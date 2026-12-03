@@ -1,0 +1,36 @@
+{
+  "interact_reach_px": 72,
+  "shops": [
+    {
+      "id": "general",
+      "name": "Tiệm Tạp Hóa",
+      "building": "Tiệm Tạp Hóa",
+      "sells_seeds": true,
+      "buys_categories": [
+        "crop"
+      ],
+      "sells_rods": false,
+      "sells_furniture": false
+    },
+    {
+      "id": "fish",
+      "name": "Tiệm Cá",
+      "building": "Tiệm Cá",
+      "sells_seeds": false,
+      "buys_categories": [
+        "fish"
+      ],
+      "sells_rods": true,
+      "sells_furniture": false
+    },
+    {
+      "id": "furniture",
+      "name": "Xưởng Mộc",
+      "building": "Xưởng Mộc",
+      "sells_seeds": false,
+      "buys_categories": [],
+      "sells_rods": false,
+      "sells_furniture": true
+    }
+  ]
+}
