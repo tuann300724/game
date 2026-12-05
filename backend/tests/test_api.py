@@ -137,3 +137,32 @@ def test_character_gender_and_body_type(client: TestClient) -> None:
     assert me.status_code == 200
     assert me.json()["character"]["gender"] == "female"
     assert me.json()["character"]["body_type"] == "chubby"
+
+
+def test_wardrobe_update_appearance(client: TestClient) -> None:
+    data = get_game_data()
+    cfg = data.character
+    token = _register(client, "be_tu_do")
+    created = client.post(
+        "/api/v1/characters",
+        json={"name": "Tu Do", "hair_color": cfg.hair_colors[0].hex, "shirt_color": cfg.shirt_colors[0].hex},
+        headers=_auth(token),
+    )
+    assert created.status_code == 201, created.text
+    ch = created.json()["character"]
+    assert ch["hair_style"] == "classic" and ch["outfit"] == "tee"
+
+    look = {"hair_color": cfg.hair_colors[2].hex, "shirt_color": cfg.shirt_colors[3].hex,
+            "hair_style": "ponytail", "outfit": "overalls"}
+    res = client.put("/api/v1/characters/me/appearance", json=look, headers=_auth(token))
+    assert res.status_code == 200, res.text
+    ch = res.json()["character"]
+    assert (ch["hair_color"], ch["shirt_color"], ch["hair_style"], ch["outfit"]) == tuple(look.values())
+    assert client.get("/api/v1/characters/me", headers=_auth(token)).json()["character"]["outfit"] == "overalls"
+
+    bad = client.put("/api/v1/characters/me/appearance", json={**look, "hair_style": "mohawk_xl"}, headers=_auth(token))
+    assert bad.status_code == 422 and bad.json()["error_code"] == "INVALID_HAIR_STYLE"
+    bad = client.put("/api/v1/characters/me/appearance", json={**look, "outfit": "armor"}, headers=_auth(token))
+    assert bad.status_code == 422 and bad.json()["error_code"] == "INVALID_OUTFIT"
+    bad = client.put("/api/v1/characters/me/appearance", json={**look, "hair_color": "#123456"}, headers=_auth(token))
+    assert bad.status_code == 422 and bad.json()["error_code"] == "INVALID_HAIR_COLOR"

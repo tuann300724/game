@@ -51,6 +51,8 @@ class CharacterConfig(BaseModel):
     body_types: list[ChoiceOption] = Field(min_length=1)
     hair_colors: list[ColorOption] = Field(min_length=1)
     shirt_colors: list[ColorOption] = Field(min_length=1)
+    hair_styles: list[ChoiceOption] = Field(default_factory=lambda: [ChoiceOption(id="classic", name="Mặc định")])
+    outfits: list[ChoiceOption] = Field(default_factory=lambda: [ChoiceOption(id="tee", name="Áo thun")])
     starting_items: dict[str, int] = Field(default_factory=dict)
     starting_rod_level: int = Field(default=1, ge=1)
 
@@ -61,6 +63,14 @@ class CharacterConfig(BaseModel):
     @property
     def body_type_id_set(self) -> set[str]:
         return {b.id.lower() for b in self.body_types}
+
+    @property
+    def hair_style_id_set(self) -> set[str]:
+        return {h.id.lower() for h in self.hair_styles}
+
+    @property
+    def outfit_id_set(self) -> set[str]:
+        return {o.id.lower() for o in self.outfits}
 
     @property
     def hair_hex_set(self) -> set[str]:

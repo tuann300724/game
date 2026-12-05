@@ -55,6 +55,10 @@ class Peer:
     last_move_wall: datetime
     user_id: int = 0
     ip: str = ""
+    gender: str = "neutral"
+    body_type: str = "normal"
+    hair_style: str = "classic"
+    outfit: str = "tee"
     facing: str = "down"
     anim: str = "idle"
     map_id: str = "home"  # bản đồ ngoài trời đang đứng: "hub" (Sảnh chính) hoặc "home" (đảo riêng)
@@ -74,6 +78,7 @@ class Peer:
 
     def public(self) -> dict[str, Any]:
         return {"id": self.character_id, "name": self.name, "hair": self.hair, "shirt": self.shirt, "level": self.level,
+                "gender": self.gender, "body_type": self.body_type, "hair_style": self.hair_style, "outfit": self.outfit,
                 "x": round(self.x, 1), "y": round(self.y, 1), "f": self.facing, "a": self.anim}
 
     @property
@@ -246,6 +251,15 @@ class Hub:
             "map_id": peer.map_id,
             "history": list(self.history.get(peer.chat_room, deque()))[-cfg.chat.history_size:] if peer.in_hub else [],
         })
+
+    def update_look(self, character: Any) -> None:
+        """Nhân vật vừa thay đồ: cập nhật diện mạo của kết nối đang mở và đánh dấu gửi lại cho người xung quanh."""
+        peer = self.peers.get(character.id)
+        if peer is None:
+            return
+        peer.hair, peer.shirt = character.hair_color, character.shirt_color
+        peer.hair_style, peer.outfit = character.hair_style, character.outfit
+        peer.dirty = True
 
     async def leave(self, peer: Peer) -> None:
         if self.peers.get(peer.character_id) is not peer:
@@ -484,5 +498,5 @@ def load_peer_state(db: Session, user_id: int, token_version: int = 0) -> dict[s
         c.map_id, c.pos_x, c.pos_y, c.pos_updated_at = "home", data.home.spawn.x, data.home.spawn.y, clock.utcnow()
         db.commit()
     return {"character_id": c.id, "name": c.name, "hair": c.hair_color, "shirt": c.shirt_color,
-            "gender": c.gender, "body_type": c.body_type, "level": c.level,
+            "gender": c.gender, "body_type": c.body_type, "hair_style": c.hair_style, "outfit": c.outfit, "level": c.level,
             "map_id": c.map_id, "x": c.pos_x, "y": c.pos_y, "age": age, "last_move_wall": c.pos_updated_at or clock.utcnow() - timedelta(seconds=age)}

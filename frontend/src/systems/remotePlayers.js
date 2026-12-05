@@ -29,7 +29,7 @@ export class RemotePlayers {
   upsert(p, t) {
     let rp = this.players.get(p.id);
     if (!rp) {
-      const key = ensureChibiTexture(this.scene, p.hair, p.shirt, p.gender, p.body_type);
+      const key = ensureChibiTexture(this.scene, p.hair, p.shirt, p.gender, p.body_type, p.hair_style, p.outfit);
       const sprite = this.scene.add.sprite(p.x, p.y, key, idleFrame(p.f)).setOrigin(0.5, 47 / CHIBI_H).setScale(CHIBI_SCALE);
       const tag = this.scene.add
         .text(p.x, p.y - 44, p.name, {
@@ -47,6 +47,14 @@ export class RemotePlayers {
       this.players.set(p.id, rp);
       sprite.setAlpha(0);
       this.scene.tweens.add({ targets: sprite, alpha: 1, duration: 250 });
+    }
+    // Người chơi vừa thay đồ: đổi sang spritesheet mới, giữ nguyên khung đang hiển thị
+    const lookKey = ensureChibiTexture(this.scene, p.hair, p.shirt, p.gender, p.body_type, p.hair_style, p.outfit);
+    if (lookKey !== rp.key) {
+      const frame = Number(rp.sprite.frame?.name) || 0;
+      rp.key = lookKey;
+      rp.sprite.anims.stop();
+      rp.sprite.setTexture(lookKey, frame);
     }
     rp.buffer.push({ t, x: p.x, y: p.y, f: p.f, a: p.a });
     if (rp.buffer.length > BUFFER_MAX) rp.buffer.shift();

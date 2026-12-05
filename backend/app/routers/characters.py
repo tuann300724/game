@@ -10,6 +10,7 @@ from app.database import get_db
 from app.models import User
 from app.routers.deps import get_current_user, rate_limit_user
 from app.schemas.character import (
+    AppearanceUpdate,
     BuildingActionRequest,
     CharacterCreate,
     CharacterResponse,
@@ -43,6 +44,21 @@ def get_my_character(user: User = Depends(get_current_user), db: Session = Depen
     if _owned_house(db, character.id) is None:  # người chơi từ trước khi có đảo riêng: tặng nhà ngay khi vào game
         ensure_house(db, character)
         db.commit()
+    return CharacterResponse(character=character_service.to_out(db, character))
+
+
+@router.put("/me/appearance", response_model=CharacterResponse)
+def update_appearance(
+    body: AppearanceUpdate,
+    user: User = Depends(rate_limit_user("social")),
+    db: Session = Depends(get_db),
+) -> CharacterResponse:
+    character = character_service.update_appearance(
+        db, user, body.hair_color, body.shirt_color, body.hair_style, body.outfit
+    )
+    from app.websocket.hub import hub
+
+    hub.update_look(character)  # người chơi xung quanh thấy bộ đồ mới ở snapshot kế tiếp
     return CharacterResponse(character=character_service.to_out(db, character))
 
 

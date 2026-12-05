@@ -16,6 +16,13 @@ class CharacterCreate(BaseModel):
     body_type: str = Field(default="normal", min_length=1, max_length=16)
 
 
+class AppearanceUpdate(BaseModel):
+    hair_color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+    shirt_color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+    hair_style: str = Field(min_length=1, max_length=16)
+    outfit: str = Field(min_length=1, max_length=16)
+
+
 class SkillOut(BaseModel):
     name: str
     level: int
@@ -30,6 +37,8 @@ class CharacterOut(BaseModel):
     shirt_color: str
     gender: str
     body_type: str
+    hair_style: str = "classic"
+    outfit: str = "tee"
     map_id: str
     x: float
     y: float

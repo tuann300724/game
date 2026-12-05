@@ -1,5 +1,6 @@
 // Các cửa sổ lối sống: túi đồ, sổ sưu tầm cá, cửa hàng, chọn hạt giống.
 import { audio } from '../systems/audio.js';
+import { drawChibiPreview, lookOf } from '../systems/chibi.js';
 import { fishIcon, itemIcon, rodIcon } from '../systems/icons.js';
 import { h } from './dom.js';
 import { closePanel, openPanel } from './panel.js';
@@ -40,32 +41,207 @@ function itemCard(gameData, entry, extra) {
   );
 }
 
-/** Túi đồ + kỹ năng. */
-export function openInventoryPanel(gameData, character, items, onEat) {
-  const cards = items.map((e) => {
-    let extra = null;
-    if (onEat && e.category === 'crop') {
-      const gain = Math.min(45, 15 + Math.floor((e.sell_price || 0) / 2));
-      const eatBtn = h('button', { type: 'button', class: 'btn btn-small item-eat-btn' }, `🍽️ Ăn (+${gain}⚡)`);
-      eatBtn.addEventListener('click', async () => {
-        eatBtn.disabled = true;
-        await onEat(e.item_code);
-      });
-      extra = eatBtn;
-    }
-    return itemCard(gameData, e, extra);
+const BAG_TABS = [
+  { id: 'all', icon: '🎒', label: 'Tất cả' },
+  { id: 'seed', icon: '🌱', label: 'Hạt giống' },
+  { id: 'crop', icon: '🥕', label: 'Nông sản' },
+  { id: 'fish', icon: '🐟', label: 'Cá' },
+];
+const PREVIEW_DIRS = ['down', 'left', 'up', 'right'];
+// Nhớ tab và hướng xoay giữa các lần mở túi (vd. sau khi ăn, túi được mở lại)
+const bagView = { tab: 'all', dir: 0 };
+
+/**
+ * Túi đồ: nhân vật xem trước bên trái, kỹ năng + đồ phân loại theo tab bên phải, và tủ đồ thay tóc/trang phục.
+ * @param {(look: {hair: string, shirt: string, hairStyle: string, outfit: string}) => Promise<object>} [onSaveLook]
+ *   lưu diện mạo, trả về nhân vật mới từ server
+ */
+export function openInventoryPanel(gameData, character, items, onEat, onSaveLook) {
+  const palette = gameData.character;
+  let ch = character;
+  let mode = 'bag';
+  let draft = lookOf(ch);
+  const panel = openPanel({ title: '🎒 Túi đồ', content: h('div'), wide: true });
+
+  const canvas = h('canvas', { class: 'bag-avatar-canvas', width: 300, height: 390, role: 'img', 'aria-label': `Nhân vật ${ch.name}` });
+  const drawPreview = () => drawChibiPreview(canvas, mode === 'wardrobe' ? draft : lookOf(ch), PREVIEW_DIRS[bagView.dir]);
+  const rotateBtn = (label, icon, delta) => {
+    const b = h('button', { type: 'button', class: 'btn btn-round bag-rotate-btn', 'aria-label': label }, icon);
+    b.addEventListener('click', () => {
+      audio.click();
+      bagView.dir = (bagView.dir + delta + PREVIEW_DIRS.length) % PREVIEW_DIRS.length;
+      drawPreview();
+    });
+    return b;
+  };
+  const modeBtn = h('button', { type: 'button', class: 'btn btn-primary btn-block bag-mode-btn' });
+  modeBtn.addEventListener('click', () => {
+    audio.click();
+    mode = mode === 'bag' ? 'wardrobe' : 'bag';
+    draft = lookOf(ch);
+    render();
   });
-  const content = h(
-    'div',
-    {},
-    h('div', { class: 'section-title' }, `Kỹ năng · Cần câu: ${character.rod_name}`),
-    skillBars(character),
-    h('div', { class: 'section-title' }, `Túi đồ (${items.length} loại)`),
-    items.length
-      ? h('div', { class: 'item-grid' }, cards)
-      : h('p', { class: 'empty' }, 'Túi trống trơn. Đi câu cá hoặc trồng cây thôi!'),
+  const nameEl = h('div', { class: 'bag-avatar-name' });
+  const subEl = h('div', { class: 'bag-avatar-sub' });
+  const aside = h(
+    'aside',
+    { class: 'bag-avatar' },
+    h('div', { class: 'bag-avatar-stage' }, canvas),
+    nameEl,
+    subEl,
+    h('div', { class: 'bag-rotate' }, rotateBtn('Xoay trái', '↺', -1), rotateBtn('Xoay phải', '↻', 1)),
+    onSaveLook ? modeBtn : null,
   );
-  openPanel({ title: '🎒 Túi đồ', content });
+  const main = h('section', { class: 'bag-main' });
+
+  const bagMain = () => {
+    const counts = { all: items.length };
+    for (const e of items) counts[e.category] = (counts[e.category] || 0) + 1;
+    const tabs = h(
+      'div',
+      { class: 'bag-tabs', role: 'tablist', 'aria-label': 'Phân loại đồ' },
+      BAG_TABS.map((t) => {
+        const b = h(
+          'button',
+          { type: 'button', class: 'bag-tab', role: 'tab', 'aria-selected': String(bagView.tab === t.id) },
+          `${t.icon} ${t.label}`,
+          h('span', { class: 'bag-tab-count' }, String(counts[t.id] || 0)),
+        );
+        b.addEventListener('click', () => {
+          audio.click();
+          bagView.tab = t.id;
+          render();
+        });
+        return b;
+      }),
+    );
+    const shown = bagView.tab === 'all' ? items : items.filter((e) => e.category === bagView.tab);
+    const cards = shown.map((e) => {
+      let extra = null;
+      if (onEat && e.category === 'crop') {
+        const gain = Math.min(45, 15 + Math.floor((e.sell_price || 0) / 2));
+        const eatBtn = h('button', { type: 'button', class: 'btn btn-small item-eat-btn' }, `🍽️ Ăn (+${gain}⚡)`);
+        eatBtn.addEventListener('click', async () => {
+          eatBtn.disabled = true;
+          await onEat(e.item_code);
+        });
+        extra = eatBtn;
+      }
+      return itemCard(gameData, e, extra);
+    });
+    let emptyText = 'Chưa có món nào thuộc loại này.';
+    if (!items.length) emptyText = 'Túi trống trơn. Đi câu cá hoặc trồng cây thôi!';
+    return h(
+      'div',
+      {},
+      h('div', { class: 'section-title' }, `Kỹ năng · Cần câu: ${ch.rod_name}`),
+      skillBars(ch),
+      h('div', { class: 'section-title' }, `Túi đồ (${items.length} loại)`),
+      tabs,
+      shown.length ? h('div', { class: 'item-grid' }, cards) : h('p', { class: 'empty' }, emptyText),
+    );
+  };
+
+  const wardrobeMain = () => {
+    const choiceField = (label, options, field) => {
+      const current = options.find((o) => o.id === draft[field]) || options[0];
+      const caption = h('span', { class: 'swatch-name' }, current.name);
+      const buttons = options.map((opt) => {
+        const b = h(
+          'button',
+          { type: 'button', class: 'choice-pill', 'aria-pressed': String(opt.id === current.id) },
+          opt.icon ? `${opt.icon} ${opt.name}` : opt.name,
+        );
+        b.addEventListener('click', () => {
+          audio.pop();
+          draft[field] = opt.id;
+          buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+          caption.textContent = opt.name;
+          drawPreview();
+        });
+        return b;
+      });
+      return h(
+        'div',
+        { class: 'field' },
+        h('span', {}, label, ' · ', caption),
+        h('div', { class: 'choice-pills wardrobe-pills', role: 'group', 'aria-label': label }, buttons),
+      );
+    };
+    const swatchField = (label, colors, field) => {
+      const current = colors.find((c) => c.hex.toLowerCase() === draft[field].toLowerCase()) || colors[0];
+      const caption = h('span', { class: 'swatch-name' }, current.name);
+      const buttons = colors.map((c) => {
+        const b = h('button', {
+          type: 'button',
+          class: 'swatch',
+          style: { background: c.hex },
+          title: c.name,
+          'aria-label': `${label}: ${c.name}`,
+          'aria-pressed': String(c === current),
+        });
+        b.addEventListener('click', () => {
+          audio.pop();
+          draft[field] = c.hex.toLowerCase();
+          buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+          caption.textContent = c.name;
+          drawPreview();
+        });
+        return b;
+      });
+      return h(
+        'div',
+        { class: 'field' },
+        h('span', {}, label, ' · ', caption),
+        h('div', { class: 'swatches', role: 'group', 'aria-label': label }, buttons),
+      );
+    };
+
+    const error = h('p', { class: 'form-error', role: 'alert' });
+    const reset = h('button', { type: 'button', class: 'btn' }, 'Hoàn tác');
+    const save = h('button', { type: 'button', class: 'btn btn-primary' }, '💾 Lưu trang phục');
+    reset.addEventListener('click', () => {
+      audio.click();
+      draft = lookOf(ch);
+      render();
+    });
+    save.addEventListener('click', async () => {
+      save.disabled = true;
+      error.textContent = '';
+      try {
+        ch = await onSaveLook({ ...draft });
+        draft = lookOf(ch);
+        mode = 'bag';
+        render();
+      } catch (err) {
+        error.textContent = err?.message || 'Không lưu được, thử lại nhé.';
+        audio.error();
+        save.disabled = false;
+      }
+    });
+    return h(
+      'div',
+      { class: 'wardrobe' },
+      h('p', { class: 'wardrobe-hint' }, '👗 Tủ đồ miễn phí — chọn thử, xem trước bên trái rồi bấm Lưu.'),
+      choiceField('Kiểu tóc', palette.hair_styles || [], 'hairStyle'),
+      swatchField('Màu tóc', palette.hair_colors, 'hair'),
+      choiceField('Trang phục', palette.outfits || [], 'outfit'),
+      swatchField('Màu áo', palette.shirt_colors, 'shirt'),
+      error,
+      h('div', { class: 'wardrobe-actions' }, reset, save),
+    );
+  };
+
+  function render() {
+    nameEl.textContent = ch.name;
+    subEl.textContent = `Cấp ${ch.level} · ${fmt.format(ch.coins)} xu`;
+    modeBtn.textContent = mode === 'bag' ? '👗 Thay đồ' : '🎒 Về túi đồ';
+    main.replaceChildren(mode === 'bag' ? bagMain() : wardrobeMain());
+    drawPreview();
+  }
+
+  panel.setContent(h('div', { class: 'bag-layout' }, aside, main));
+  render();
 }
 
 /** Sổ sưu tầm cá. */

@@ -37,6 +37,9 @@ class Character(Base):
     shirt_color: Mapped[str] = mapped_column(String(7), nullable=False)
     gender: Mapped[str] = mapped_column(String(16), nullable=False, default="neutral", server_default="neutral")
     body_type: Mapped[str] = mapped_column(String(16), nullable=False, default="normal", server_default="normal")
+    # Tủ đồ: kiểu tóc và trang phục (đổi được bất cứ lúc nào)
+    hair_style: Mapped[str] = mapped_column(String(16), nullable=False, default="classic", server_default="classic")
+    outfit: Mapped[str] = mapped_column(String(16), nullable=False, default="tee", server_default="tee")
 
     map_id: Mapped[str] = mapped_column(String(32), nullable=False, default="island")
     pos_x: Mapped[float] = mapped_column(Float, nullable=False)

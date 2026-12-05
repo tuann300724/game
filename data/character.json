@@ -111,6 +111,65 @@
       "name": "Trắng tinh"
     }
   ],
+  "hair_styles": [
+    {
+      "id": "classic",
+      "name": "Mặc định",
+      "icon": "✨"
+    },
+    {
+      "id": "short",
+      "name": "Tóc ngắn",
+      "icon": "💇"
+    },
+    {
+      "id": "spiky",
+      "name": "Tóc dựng",
+      "icon": "⚡"
+    },
+    {
+      "id": "bob",
+      "name": "Tóc bob",
+      "icon": "🎀"
+    },
+    {
+      "id": "long",
+      "name": "Tóc dài",
+      "icon": "🌊"
+    },
+    {
+      "id": "ponytail",
+      "name": "Đuôi ngựa",
+      "icon": "🐴"
+    },
+    {
+      "id": "buns",
+      "name": "Búi hai bên",
+      "icon": "🍡"
+    }
+  ],
+  "outfits": [
+    {
+      "id": "tee",
+      "name": "Áo thun",
+      "icon": "👕"
+    },
+    {
+      "id": "hoodie",
+      "name": "Áo hoodie",
+      "icon": "🧥"
+    },
+    {
+      "id": "dress",
+      "name": "Váy xòe",
+      "icon": "👗"
+    },
+    {
+      "id": "overalls",
+      "name": "Quần yếm",
+      "icon": "👖"
+    }
+  ],
   "starting_items": {
     "seed_carrot": 6,
     "seed_sunflower": 3

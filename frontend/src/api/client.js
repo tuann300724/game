@@ -113,6 +113,13 @@ export const api = {
       gender,
       body_type: bodyType,
     }),
+  updateAppearance: (look) =>
+    request('PUT', '/characters/me/appearance', {
+      hair_color: look.hair,
+      shirt_color: look.shirt,
+      hair_style: look.hairStyle,
+      outfit: look.outfit,
+    }),
   savePosition: (x, y, opts) => request('PUT', '/characters/me/position', { x, y }, opts),
   rest: (mode) => request('POST', '/characters/me/rest', { mode }),
   eat: (itemCode) => request('POST', '/characters/me/eat', { item_code: itemCode }),

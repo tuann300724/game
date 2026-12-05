@@ -83,6 +83,8 @@ export class WorldScene extends Phaser.Scene {
       character.shirt_color,
       character.gender,
       character.body_type,
+      character.hair_style,
+      character.outfit,
     );
     this.pos = { x: character.x, y: character.y };
     this.facing = 'down';
@@ -818,12 +820,19 @@ export class WorldScene extends Phaser.Scene {
           if ((this.character.energy ?? 100) >= 15) this.tiredNoticed = false;
           audio.pop();
           toast(res.message, 'success', 2000);
-          openInventoryPanel(this.gameData, this.character, this.items, onEat);
+          openInventoryPanel(this.gameData, this.character, this.items, onEat, onSaveLook);
         } catch (err) {
           this.handleActionError(err);
         }
       };
-      openInventoryPanel(this.gameData, this.character, this.items, onEat);
+      const onSaveLook = async (look) => {
+        const res = await api.updateAppearance(look);
+        this.setCharacter(res.character);
+        audio.success();
+        toast('Đã thay trang phục mới!', 'success', 2000);
+        return res.character;
+      };
+      openInventoryPanel(this.gameData, this.character, this.items, onEat, onSaveLook);
     } catch (err) {
       this.handleActionError(err);
     }
@@ -990,6 +999,18 @@ export class WorldScene extends Phaser.Scene {
     this.character = character;
     this.registry.set('character', character);
     this.hud.update(character);
+    this.refreshLook();
+  }
+
+  /** Đổi spritesheet của nhân vật mình khi diện mạo thay đổi (tủ đồ). */
+  refreshLook() {
+    const c = this.character;
+    if (!this.player) return;
+    const key = ensureChibiTexture(this, c.hair_color, c.shirt_color, c.gender, c.body_type, c.hair_style, c.outfit);
+    if (key === this.textureKey) return;
+    this.textureKey = key;
+    this.player.anims.stop();
+    this.player.setTexture(key, idleFrame(this.facing));
   }
 
   /** Cập nhật HUD, túi đồ, kỹ năng từ phản hồi server (server là nguồn sự thật). */

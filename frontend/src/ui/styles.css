@@ -2918,3 +2918,155 @@ body.has-joystick .chat-wrap {
   background: #fff6fa;
   border: 1.5px dashed #f2cad8;
 }
+
+/* ---------- Túi đồ: nhân vật xem trước + tab phân loại + tủ đồ ---------- */
+.bag-layout {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.bag-avatar {
+  position: sticky;
+  top: 0;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 12px 12px 14px;
+  background: linear-gradient(180deg, #fff0f6 0%, #eef6ff 100%);
+  border: 2px solid #f4d3e0;
+  border-radius: 18px;
+}
+
+.bag-avatar-stage {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse 46% 14% at 50% 86%, rgba(168, 230, 207, 0.7) 0 70%, transparent 72%);
+}
+
+.bag-avatar-canvas {
+  width: 150px;
+  height: 195px;
+}
+
+.bag-avatar-name {
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--ink);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.bag-avatar-sub {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.bag-rotate {
+  display: flex;
+  gap: 10px;
+  margin: 4px 0 8px;
+}
+
+.bag-rotate-btn {
+  width: 36px;
+  height: 36px;
+  font-size: 16px;
+}
+
+.bag-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.bag-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 2px solid #f4d3e0;
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pink-ink);
+  cursor: var(--cursor-pointer);
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.bag-tab:hover {
+  border-color: var(--pink);
+}
+
+.bag-tab[aria-selected='true'] {
+  background: linear-gradient(180deg, #fff0f6, #ffe3ef);
+  border-color: var(--pink-deep);
+  color: #b0436b;
+}
+
+.bag-tab:focus-visible {
+  outline: 3px solid var(--lavender);
+  outline-offset: 2px;
+}
+
+.bag-tab-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ffe6ef;
+  font-size: 11px;
+  text-align: center;
+}
+
+.wardrobe-hint {
+  margin: 2px 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.choice-pills.wardrobe-pills {
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+}
+
+.wardrobe .swatches {
+  grid-template-columns: repeat(auto-fill, 34px);
+  gap: 10px;
+}
+
+.wardrobe-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+@media (max-width: 640px) {
+  .bag-layout {
+    grid-template-columns: 1fr;
+  }
+  .bag-avatar {
+    position: static;
+    grid-template-columns: auto 1fr;
+    justify-items: start;
+    align-items: center;
+    column-gap: 12px;
+  }
+  .bag-avatar-stage {
+    grid-row: span 4;
+    width: auto;
+  }
+  .bag-avatar-canvas {
+    width: 92px;
+    height: 120px;
+  }
+  .bag-rotate {
+    margin: 0;
+  }
+}

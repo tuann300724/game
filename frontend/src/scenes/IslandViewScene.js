@@ -45,7 +45,7 @@ export class IslandViewScene extends Phaser.Scene {
     const s = world.tile_size;
     const doorX = (lot.x + lot.w / 2) * s;
     const doorY = (lot.y + 2) * s + 22;
-    const key = ensureChibiTexture(this, owner.hair_color, owner.shirt_color, owner.gender, owner.body_type);
+    const key = ensureChibiTexture(this, owner.hair_color, owner.shirt_color, owner.gender, owner.body_type, owner.hair_style, owner.outfit);
     this.add.sprite(doorX, doorY, key, idleFrame('down')).setOrigin(0.5, 47 / CHIBI_H).setScale(CHIBI_SCALE).setDepth(doorY);
     this.add
       .text(doorX, doorY - 44, owner.name, {

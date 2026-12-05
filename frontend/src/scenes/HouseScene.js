@@ -161,7 +161,7 @@ export class HouseScene extends Phaser.Scene {
 
   buildPlayer() {
     const ch = this.registry.get('character');
-    this.textureKey = ensureChibiTexture(this, ch.hair_color, ch.shirt_color, ch.gender, ch.body_type);
+    this.textureKey = ensureChibiTexture(this, ch.hair_color, ch.shirt_color, ch.gender, ch.body_type, ch.hair_style, ch.outfit);
     const [dx, dy] = doorCell(this.template);
     this.pos = { x: dx * T + T / 2, y: this.WALL_PX + dy * T + T / 2 };
     this.facing = 'up';

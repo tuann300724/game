@@ -84,6 +84,8 @@ def to_out(db: Session, character: Character) -> CharacterOut:
         shirt_color=character.shirt_color,
         gender=character.gender,
         body_type=character.body_type,
+        hair_style=character.hair_style,
+        outfit=character.outfit,
         map_id=character.map_id,
         x=character.pos_x,
         y=character.pos_y,
@@ -186,6 +188,29 @@ def create_character(
     except IntegrityError as exc:
         db.rollback()
         raise GameError("NAME_TAKEN", "Tên nhân vật đã có người dùng hoặc tài khoản đã có nhân vật.", 409) from exc
+    db.refresh(character)
+    return character
+
+
+def update_appearance(
+    db: Session, user: User, hair_color: str, shirt_color: str, hair_style: str, outfit: str
+) -> Character:
+    """Tủ đồ: đổi màu tóc, kiểu tóc, trang phục và màu áo (miễn phí)."""
+    cfg = get_game_data().character
+    character = get_character(db, user)
+    hair, shirt = hair_color.lower(), shirt_color.lower()
+    style, clothes = hair_style.lower(), outfit.lower()
+    if hair not in cfg.hair_hex_set:
+        raise GameError("INVALID_HAIR_COLOR", "Màu tóc không có trong bảng màu.", 422)
+    if shirt not in cfg.shirt_hex_set:
+        raise GameError("INVALID_SHIRT_COLOR", "Màu áo không có trong bảng màu.", 422)
+    if style not in cfg.hair_style_id_set:
+        raise GameError("INVALID_HAIR_STYLE", "Kiểu tóc không hợp lệ.", 422)
+    if clothes not in cfg.outfit_id_set:
+        raise GameError("INVALID_OUTFIT", "Trang phục không hợp lệ.", 422)
+    character.hair_color, character.shirt_color = hair, shirt
+    character.hair_style, character.outfit = style, clothes
+    db.commit()
     db.refresh(character)
     return character
 
