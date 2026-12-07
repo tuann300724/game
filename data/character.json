@@ -75,6 +75,14 @@
     {
       "hex": "#f2f0ea",
       "name": "Trắng sữa"
+    },
+    {
+      "hex": "#8c4136",
+      "name": "Nâu đỏ"
+    },
+    {
+      "hex": "#6b3f2e",
+      "name": "Nâu cà phê"
     }
   ],
   "shirt_colors": [
@@ -109,6 +117,26 @@
     {
       "hex": "#ffffff",
       "name": "Trắng tinh"
+    },
+    {
+      "hex": "#f57fb0",
+      "name": "Hồng kẹo"
+    },
+    {
+      "hex": "#34313f",
+      "name": "Đen than"
+    },
+    {
+      "hex": "#3f4f86",
+      "name": "Xanh navy"
+    },
+    {
+      "hex": "#d8434f",
+      "name": "Đỏ tươi"
+    },
+    {
+      "hex": "#8d5bbf",
+      "name": "Tím nho"
     }
   ],
   "hair_styles": [
@@ -146,6 +174,36 @@
       "id": "buns",
       "name": "Búi hai bên",
       "icon": "🍡"
+    },
+    {
+      "id": "messy",
+      "name": "Tóc rối bồng",
+      "icon": "🌪️"
+    },
+    {
+      "id": "sidepart",
+      "name": "Mái chéo",
+      "icon": "💫"
+    },
+    {
+      "id": "curtain",
+      "name": "Mái rẽ giữa",
+      "icon": "💁"
+    },
+    {
+      "id": "wavy",
+      "name": "Xoăn dài",
+      "icon": "〰️"
+    },
+    {
+      "id": "twintails",
+      "name": "Hai bím",
+      "icon": "🎏"
+    },
+    {
+      "id": "topknot",
+      "name": "Búi cao",
+      "icon": "🍙"
     }
   ],
   "outfits": [
@@ -168,11 +226,323 @@
       "id": "overalls",
       "name": "Quần yếm",
       "icon": "👖"
+    },
+    {
+      "id": "tee_cat",
+      "name": "Áo thun mèo",
+      "icon": "🐱"
+    },
+    {
+      "id": "tee_bunny",
+      "name": "Áo thun thỏ",
+      "icon": "🐰"
+    },
+    {
+      "id": "tee_crown",
+      "name": "Áo thun vương miện",
+      "icon": "👑"
+    },
+    {
+      "id": "hoodie_cat",
+      "name": "Hoodie mèo",
+      "icon": "🐱"
+    },
+    {
+      "id": "hoodie_crown",
+      "name": "Hoodie vương miện",
+      "icon": "👑"
+    },
+    {
+      "id": "jacket",
+      "name": "Áo khoác kéo",
+      "icon": "🧥"
+    },
+    {
+      "id": "varsity",
+      "name": "Áo bóng chày",
+      "icon": "⚾"
+    },
+    {
+      "id": "sailor",
+      "name": "Áo thủy thủ",
+      "icon": "⚓"
+    },
+    {
+      "id": "dress_bow",
+      "name": "Váy nơ",
+      "icon": "🎀"
+    },
+    {
+      "id": "pinafore",
+      "name": "Váy yếm",
+      "icon": "👗"
     }
   ],
   "starting_items": {
     "seed_carrot": 6,
     "seed_sunflower": 3
   },
-  "starting_rod_level": 1
+  "starting_rod_level": 1,
+  "look_options": {
+    "face": {
+      "name": "Khuôn mặt",
+      "options": [
+        {
+          "id": "smile",
+          "name": "Cười mỉm",
+          "icon": "🙂"
+        },
+        {
+          "id": "happy",
+          "name": "Cười tít",
+          "icon": "😄"
+        },
+        {
+          "id": "wink",
+          "name": "Nháy mắt",
+          "icon": "😉"
+        },
+        {
+          "id": "love",
+          "name": "Mắt tim",
+          "icon": "😍"
+        },
+        {
+          "id": "squint",
+          "name": "Nhắm tít",
+          "icon": "😆"
+        },
+        {
+          "id": "sleepy",
+          "name": "Buồn ngủ",
+          "icon": "😪"
+        },
+        {
+          "id": "shy",
+          "name": "Ngại ngùng",
+          "icon": "😳"
+        },
+        {
+          "id": "cool",
+          "name": "Lạnh lùng",
+          "icon": "😎"
+        },
+        {
+          "id": "surprised",
+          "name": "Ngạc nhiên",
+          "icon": "😲"
+        }
+      ]
+    },
+    "eyes": {
+      "name": "Màu mắt",
+      "options": [
+        {
+          "id": "brown",
+          "name": "Nâu",
+          "icon": "🟤"
+        },
+        {
+          "id": "red",
+          "name": "Đỏ ruby",
+          "icon": "🔴"
+        },
+        {
+          "id": "purple",
+          "name": "Tím",
+          "icon": "🟣"
+        },
+        {
+          "id": "blue",
+          "name": "Xanh dương",
+          "icon": "🔵"
+        },
+        {
+          "id": "green",
+          "name": "Xanh lá",
+          "icon": "🟢"
+        },
+        {
+          "id": "pink",
+          "name": "Hồng",
+          "icon": "🌸"
+        }
+      ]
+    },
+    "bottom": {
+      "name": "Quần / chân váy",
+      "options": [
+        {
+          "id": "track_navy",
+          "name": "Thể thao navy",
+          "icon": "👖"
+        },
+        {
+          "id": "track_black",
+          "name": "Thể thao đen",
+          "icon": "👖"
+        },
+        {
+          "id": "jeans",
+          "name": "Quần jean",
+          "icon": "👖"
+        },
+        {
+          "id": "shorts_denim",
+          "name": "Short jean",
+          "icon": "👖"
+        },
+        {
+          "id": "shorts_khaki",
+          "name": "Short be",
+          "icon": "👖"
+        },
+        {
+          "id": "shorts_pink",
+          "name": "Short hồng",
+          "icon": "👖"
+        },
+        {
+          "id": "skirt_pink",
+          "name": "Váy xếp hồng",
+          "icon": "💗"
+        },
+        {
+          "id": "skirt_blue",
+          "name": "Váy xếp xanh",
+          "icon": "💙"
+        },
+        {
+          "id": "skirt_plaid",
+          "name": "Váy kẻ ô",
+          "icon": "🖤"
+        }
+      ]
+    },
+    "shoes": {
+      "name": "Giày",
+      "options": [
+        {
+          "id": "white",
+          "name": "Trắng",
+          "icon": "👟"
+        },
+        {
+          "id": "pink",
+          "name": "Hồng",
+          "icon": "👟"
+        },
+        {
+          "id": "black",
+          "name": "Đen",
+          "icon": "👟"
+        },
+        {
+          "id": "red",
+          "name": "Đỏ",
+          "icon": "👟"
+        },
+        {
+          "id": "blue",
+          "name": "Xanh",
+          "icon": "👟"
+        }
+      ]
+    },
+    "headwear": {
+      "name": "Đội đầu",
+      "options": [
+        {
+          "id": "none",
+          "name": "Không",
+          "icon": "✖️"
+        },
+        {
+          "id": "cat_black",
+          "name": "Tai mèo đen",
+          "icon": "🐈"
+        },
+        {
+          "id": "cat_pink",
+          "name": "Tai mèo hồng",
+          "icon": "🐱"
+        },
+        {
+          "id": "bunny",
+          "name": "Tai thỏ",
+          "icon": "🐰"
+        },
+        {
+          "id": "bear",
+          "name": "Tai gấu",
+          "icon": "🐻"
+        },
+        {
+          "id": "bow_pink",
+          "name": "Nơ hồng",
+          "icon": "🎀"
+        },
+        {
+          "id": "bow_purple",
+          "name": "Nơ tím",
+          "icon": "🎀"
+        },
+        {
+          "id": "bow_black",
+          "name": "Nơ đen",
+          "icon": "🎀"
+        },
+        {
+          "id": "cap_black",
+          "name": "Mũ vương miện",
+          "icon": "🧢"
+        },
+        {
+          "id": "cap_pink",
+          "name": "Mũ mèo hồng",
+          "icon": "🧢"
+        },
+        {
+          "id": "headphones",
+          "name": "Tai nghe",
+          "icon": "🎧"
+        }
+      ]
+    },
+    "accessory": {
+      "name": "Phụ kiện",
+      "options": [
+        {
+          "id": "none",
+          "name": "Không",
+          "icon": "✖️"
+        },
+        {
+          "id": "clip_bow",
+          "name": "Kẹp nơ",
+          "icon": "🎀"
+        },
+        {
+          "id": "clip_star",
+          "name": "Kẹp sao",
+          "icon": "⭐"
+        },
+        {
+          "id": "glasses",
+          "name": "Kính tròn",
+          "icon": "👓"
+        },
+        {
+          "id": "backpack_black",
+          "name": "Ba lô đen",
+          "icon": "🎒"
+        },
+        {
+          "id": "backpack_cat",
+          "name": "Ba lô mèo",
+          "icon": "🎒"
+        }
+      ]
+    }
+  }
 }

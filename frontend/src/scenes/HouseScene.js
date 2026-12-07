@@ -1,7 +1,7 @@
 // Cảnh bên trong nhà: đi lại, ngồi ghế/nằm giường, ánh sáng, chế độ trang trí (chủ nhà) và tham quan (khách).
 import { api } from '../api/client.js';
 import { audio } from '../systems/audio.js';
-import { CHIBI_H, CHIBI_SCALE, ensureChibiTexture, idleFrame, shade } from '../systems/chibi.js';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, SIT_CROP, ensureChibiTexture, idleFrame, lookOf, shade } from '../systems/chibi.js';
 import { sparkle } from '../systems/effects.js';
 import { EnvironmentClock } from '../systems/environment.js';
 import { FURN_SCALE, furnitureTexture, isTopDown } from '../systems/furnitureArt.js';
@@ -161,12 +161,12 @@ export class HouseScene extends Phaser.Scene {
 
   buildPlayer() {
     const ch = this.registry.get('character');
-    this.textureKey = ensureChibiTexture(this, ch.hair_color, ch.shirt_color, ch.gender, ch.body_type, ch.hair_style, ch.outfit);
+    this.textureKey = ensureChibiTexture(this, lookOf(ch));
     const [dx, dy] = doorCell(this.template);
     this.pos = { x: dx * T + T / 2, y: this.WALL_PX + dy * T + T / 2 };
     this.facing = 'up';
     this.pose = null;
-    this.player = this.add.sprite(this.pos.x, this.pos.y, this.textureKey, idleFrame('up')).setOrigin(0.5, 47 / CHIBI_H).setScale(CHIBI_SCALE);
+    this.player = this.add.sprite(this.pos.x, this.pos.y, this.textureKey, idleFrame('up')).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE);
     this.zzz = null;
   }
 
@@ -547,7 +547,7 @@ export class HouseScene extends Phaser.Scene {
       // Ngồi: ẩn phần chân, hạ người xuống mặt ghế
       const seatX = Math.min(Math.max(this.pos.x, spec.x * T + 14), (spec.x + fw) * T - 14);
       const seatY = this.WALL_PX + (spec.y + fh) * T - 10;
-      this.player.setCrop(0, 0, this.player.frame.width, this.player.frame.height * 0.74);
+      this.player.setCrop(0, 0, this.player.frame.width, this.player.frame.height * SIT_CROP);
       this.player.setPosition(seatX, seatY - 2).setDepth(seatY + 20);
       this.pose = 'sit';
       audio.pop();

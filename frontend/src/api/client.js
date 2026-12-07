@@ -93,6 +93,13 @@ export async function request(method, path, body, opts = {}) {
   return data;
 }
 
+/** Diện mạo phía client → dạng server nhận (nhóm look: xem data/character.json → look_options). */
+function lookPayload(l) {
+  const look = {};
+  for (const k of ['face', 'eyes', 'bottom', 'shoes', 'headwear', 'accessory']) if (l[k]) look[k] = l[k];
+  return { hair_color: l.hair, shirt_color: l.shirt, hair_style: l.hairStyle, outfit: l.outfit, look };
+}
+
 // Các hàm API cụ thể — client chỉ gửi ý định, server tính kết quả.
 export const api = {
   health: () => request('GET', '/health', undefined, { timeoutMs: 4000 }),
@@ -105,21 +112,8 @@ export const api = {
   // Đảo riêng & Sảnh chính
   travel: (pos, to) => request('POST', '/travel', { ...pos, to }),
   viewIsland: (characterId) => request('GET', `/islands/${characterId}`),
-  createCharacter: (name, hairColor, shirtColor, gender = 'neutral', bodyType = 'normal') =>
-    request('POST', '/characters', {
-      name,
-      hair_color: hairColor,
-      shirt_color: shirtColor,
-      gender,
-      body_type: bodyType,
-    }),
-  updateAppearance: (look) =>
-    request('PUT', '/characters/me/appearance', {
-      hair_color: look.hair,
-      shirt_color: look.shirt,
-      hair_style: look.hairStyle,
-      outfit: look.outfit,
-    }),
+  createCharacter: (name, look) => request('POST', '/characters', { name, gender: look.gender, body_type: look.bodyType, ...lookPayload(look) }),
+  updateAppearance: (look) => request('PUT', '/characters/me/appearance', lookPayload(look)),
   savePosition: (x, y, opts) => request('PUT', '/characters/me/position', { x, y }, opts),
   rest: (mode) => request('POST', '/characters/me/rest', { mode }),
   eat: (itemCode) => request('POST', '/characters/me/eat', { item_code: itemCode }),

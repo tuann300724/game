@@ -209,6 +209,13 @@ Chống gian lận và tối ưu:
 - **Dữ liệu người dùng** (chat, lưu bút, tên) luôn hiển thị bằng text node, không dùng `innerHTML`. `/docs` tự tắt khi production.
 - **`/game-data`** có ETag và trả 304 khi không đổi. `/houses/lots` gom truy vấn (không N+1). Hub realtime dùng lưới không gian để tìm người chơi gần.
 
+## Nhân vật pixel
+
+- Vẽ hoàn toàn bằng code trên lưới 48×56 điểm ảnh (`frontend/src/systems/pixelChibi.js`), ghép lớp theo ảnh mẫu trong `model/`; game không tải ảnh ngoài.
+- Lựa chọn nằm ở `data/character.json`: kiểu tóc, trang phục, màu, và `look_options` (khuôn mặt, màu mắt, quần/váy, giày, đội đầu, phụ kiện). Server chỉ nhận giá trị có trong file này, lưu ở cột `characters.look` (migration 0012).
+- Thêm món mới: khai báo id trong `character.json` **và** vẽ id đó trong `pixelChibi.js` (bảng `HAIR`, `FACES`, `BOTTOMS`, `SHOES`, `drawTorso`, `drawHeadwear`…).
+- Biểu cảm (nút 😊 hoặc phím **G**): khai báo ở `EMOTES` và thêm `e_<id>` vào `ANIMS` trong `websocket/hub.py`.
+
 ## Đảo riêng & Sảnh chính
 
 - **Đảo riêng** (`data/home_island.json`, `map_id = home`): mỗi người chơi có một hòn đảo của riêng mình — căn nhà to được

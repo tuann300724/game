@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String
+from sqlalchemy import JSON, BigInteger, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -40,6 +40,8 @@ class Character(Base):
     # Tủ đồ: kiểu tóc và trang phục (đổi được bất cứ lúc nào)
     hair_style: Mapped[str] = mapped_column(String(16), nullable=False, default="classic", server_default="classic")
     outfit: Mapped[str] = mapped_column(String(16), nullable=False, default="tee", server_default="tee")
+    # Nhân vật pixel: {face, eyes, bottom, shoes, headwear, accessory}; thiếu mục nào client dùng mặc định theo giới tính
+    look: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
 
     map_id: Mapped[str] = mapped_column(String(32), nullable=False, default="island")
     pos_x: Mapped[float] = mapped_column(Float, nullable=False)

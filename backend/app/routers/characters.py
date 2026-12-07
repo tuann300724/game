@@ -31,7 +31,8 @@ def create_character(
     db: Session = Depends(get_db),
 ) -> CharacterResponse:
     character = character_service.create_character(
-        db, user, body.name, body.hair_color, body.shirt_color, body.gender, body.body_type
+        db, user, body.name, body.hair_color, body.shirt_color, body.gender, body.body_type,
+        body.hair_style, body.outfit, body.look,
     )
     return CharacterResponse(character=character_service.to_out(db, character))
 
@@ -54,7 +55,7 @@ def update_appearance(
     db: Session = Depends(get_db),
 ) -> CharacterResponse:
     character = character_service.update_appearance(
-        db, user, body.hair_color, body.shirt_color, body.hair_style, body.outfit
+        db, user, body.hair_color, body.shirt_color, body.hair_style, body.outfit, body.look
     )
     from app.websocket.hub import hub
 

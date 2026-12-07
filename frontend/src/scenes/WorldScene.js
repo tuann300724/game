@@ -5,7 +5,7 @@
 import { api, clearToken } from '../api/client.js';
 import { audio } from '../systems/audio.js';
 import { PositionAutosave } from '../systems/autosave.js';
-import { CHIBI_H, CHIBI_SCALE, ensureChibiTexture, idleFrame } from '../systems/chibi.js';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, EMOTES, TAG_Y, ensureChibiTexture, ensureEmoteAnim, idleFrame, lookOf } from '../systems/chibi.js';
 import { WalkGrid } from '../systems/collision.js';
 import { toolTextures } from '../systems/cropTextures.js';
 import { DayNight } from '../systems/dayNight.js';
@@ -17,7 +17,7 @@ import { HousesView } from '../systems/housesView.js';
 import { MoveInput } from '../systems/input.js';
 import { realtime } from '../systems/net.js';
 import { NpcLayer } from '../systems/npcs.js';
-import { RemotePlayers } from '../systems/remotePlayers.js';
+import { RemotePlayers, emoteSymbol } from '../systems/remotePlayers.js';
 import { getSettings } from '../systems/settings.js';
 import { InteractionFinder } from '../systems/interactions.js';
 import { isTouchDevice } from '../systems/joystick.js';
@@ -68,6 +68,7 @@ export class WorldScene extends Phaser.Scene {
     this.isHub = character.map_id === 'hub';
     this.world = this.isHub ? gameData.world : gameData.home;
     this.traveling = false;
+    this.emote = null;
     this.grid = new WalkGrid(this.world);
     this.items = [];
     this.busy = false;
@@ -77,20 +78,12 @@ export class WorldScene extends Phaser.Scene {
     toolTextures(this);
 
     // Nhân vật
-    this.textureKey = ensureChibiTexture(
-      this,
-      character.hair_color,
-      character.shirt_color,
-      character.gender,
-      character.body_type,
-      character.hair_style,
-      character.outfit,
-    );
+    this.textureKey = ensureChibiTexture(this, lookOf(character));
     this.pos = { x: character.x, y: character.y };
     this.facing = 'down';
     this.player = this.add
       .sprite(this.pos.x, this.pos.y, this.textureKey, idleFrame('down'))
-      .setOrigin(0.5, 47 / CHIBI_H)
+      .setOrigin(0.5, CHIBI_ORIGIN_Y)
       .setScale(CHIBI_SCALE);
     this.nameTag = this.add
       .text(0, 0, character.name, {
@@ -149,6 +142,7 @@ export class WorldScene extends Phaser.Scene {
       character,
       onBag: () => this.openBag(),
       onBook: () => this.openBook(),
+      onEmote: (id) => this.playEmote(id),
       onFriends: () => openFriendsPanel(),
       onQuests: () => this.openQuests(),
       onLeaderboard: () => openLeaderboard(gameData),
@@ -194,6 +188,7 @@ export class WorldScene extends Phaser.Scene {
     kb.on('keydown-B', onKey(() => (isPanelOpen() ? closePanel() : this.openBook())));
     kb.on('keydown-Q', onKey(() => (isPanelOpen() ? closePanel() : this.openQuests())));
     kb.on('keydown-M', onKey(() => this.toggleMap()));
+    kb.on('keydown-G', onKey(() => this.hud.toggleEmotes()));
 
     // Tự lưu vị trí
     this.autosave = new PositionAutosave({
@@ -239,7 +234,7 @@ export class WorldScene extends Phaser.Scene {
   syncSprite() {
     this.player.setPosition(this.pos.x, this.pos.y);
     this.player.setDepth(this.pos.y);
-    this.nameTag.setPosition(this.pos.x, this.pos.y - 44);
+    this.nameTag.setPosition(this.pos.x, this.pos.y - TAG_Y);
   }
 
   /** Đang gõ vào ô nhập liệu (chat, tìm kiếm...) thì không nhận phím tắt/di chuyển. */
@@ -322,6 +317,7 @@ export class WorldScene extends Phaser.Scene {
   sendState(force = false) {
     let anim = 'idle';
     if (this.fishing?.active) anim = 'fish';
+    else if (this.emote) anim = `e_${this.emote.id}`;
     else if (this.player.anims.isPlaying) anim = 'walk';
     const st = { x: Math.round(this.pos.x * 10) / 10, y: Math.round(this.pos.y * 10) / 10, f: this.facing, a: anim };
     const last = this.lastSent;
@@ -411,6 +407,26 @@ export class WorldScene extends Phaser.Scene {
     this.scene.start('Login', { message: 'Bạn đã đăng xuất. Hẹn gặp lại!' });
   }
 
+  /** Biểu cảm vài giây: người xung quanh cũng thấy. Đi chuyển hoặc làm việc khác thì dừng. */
+  playEmote(id) {
+    if (this.frozenByAction || !EMOTES[id]) return;
+    this.emote = { id, until: Date.now() + 2600 };
+    this.facing = 'down';
+    this.player.play(ensureEmoteAnim(this, lookOf(this.character), id));
+    emoteSymbol(this, EMOTES[id], this.pos.x, this.pos.y);
+    audio.pop();
+  }
+
+  stopEmote() {
+    this.emote = null;
+    this.player.anims.stop();
+    this.player.setTexture(this.textureKey, idleFrame(this.facing));
+  }
+
+  get frozenByAction() {
+    return this.fishing.active || this.busy;
+  }
+
   /** Nhân vật có đang bị khoá di chuyển không (đang câu, mở cửa sổ, đang làm việc). */
   get frozen() {
     return this.fishing.active || isPanelOpen() || this.busy || this.isTyping();
@@ -422,6 +438,7 @@ export class WorldScene extends Phaser.Scene {
     const moving = v.x !== 0 || v.y !== 0;
 
     if (moving) {
+      this.emote = null;
       const tired = (this.character.energy ?? 100) < 15;
       const spd = tired ? this.speed * 0.85 : this.speed;
       if (tired && !this.tiredNoticed) {
@@ -438,6 +455,10 @@ export class WorldScene extends Phaser.Scene {
         audio.step();
         this.nextStepSound = time + STEP_SOUND_MS;
       }
+    } else if (this.emote && this.emote.until > Date.now() && !this.frozenByAction) {
+      // đang biểu cảm: giữ nguyên animation
+    } else if (this.emote) {
+      this.stopEmote();
     } else if (this.player.anims.isPlaying) {
       this.player.stop();
       this.player.setFrame(idleFrame(this.facing));
@@ -651,6 +672,7 @@ export class WorldScene extends Phaser.Scene {
 
   async doAction() {
     if (this.busy || isPanelOpen()) return;
+    if (this.emote) this.stopEmote();
     audio.ensure();
     if (this.fishing.active) {
       this.fishing.cancel();
@@ -1006,9 +1028,10 @@ export class WorldScene extends Phaser.Scene {
   refreshLook() {
     const c = this.character;
     if (!this.player) return;
-    const key = ensureChibiTexture(this, c.hair_color, c.shirt_color, c.gender, c.body_type, c.hair_style, c.outfit);
+    const key = ensureChibiTexture(this, lookOf(c));
     if (key === this.textureKey) return;
     this.textureKey = key;
+    this.emote = null;
     this.player.anims.stop();
     this.player.setTexture(key, idleFrame(this.facing));
   }

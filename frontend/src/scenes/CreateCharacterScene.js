@@ -2,7 +2,7 @@
 import { api } from '../api/client.js';
 import { audio } from '../systems/audio.js';
 import { Backdrop } from '../systems/backdrop.js';
-import { CHIBI_H, CHIBI_SCALE, ensureChibiTexture } from '../systems/chibi.js';
+import { CHIBI_H, CHIBI_ORIGIN_Y, CHIBI_SCALE, ensureChibiTexture } from '../systems/chibi.js';
 import { createCreatorPanel } from '../ui/creatorPanel.js';
 import { mountForScene } from '../ui/dom.js';
 
@@ -20,18 +20,18 @@ export class CreateCharacterScene extends Phaser.Scene {
     this.textureKey = null;
 
     this.platform = this.add.graphics();
-    this.preview = this.add.sprite(0, 0, '__DEFAULT').setOrigin(0.5, 47 / CHIBI_H);
+    this.preview = this.add.sprite(0, 0, '__DEFAULT').setOrigin(0.5, CHIBI_ORIGIN_Y);
 
     const palette = this.registry.get('gameData').character;
     const ui = createCreatorPanel({
       palette,
-      onChange: (state) => this.applyAppearance(state.hair, state.shirt, state.gender, state.bodyType),
+      onChange: (look) => this.applyAppearance(look),
       onRotate: (delta) => {
         this.lastManualRotate = this.time.now;
         this.rotate(delta);
       },
-      onSubmit: async (state) => {
-        const res = await api.createCharacter(state.name, state.hair, state.shirt, state.gender, state.bodyType);
+      onSubmit: async (name, look) => {
+        const res = await api.createCharacter(name, look);
         audio.success();
         this.registry.set('character', res.character);
         this.scene.start('World', { welcome: `Chào mừng ${res.character.name} đến Đảo Kẹo Bông!` });
@@ -54,8 +54,8 @@ export class CreateCharacterScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.scale.off('resize', this.layout, this));
   }
 
-  applyAppearance(hair, shirt, gender, bodyType) {
-    this.textureKey = ensureChibiTexture(this, hair, shirt, gender, bodyType);
+  applyAppearance(look) {
+    this.textureKey = ensureChibiTexture(this, look);
     this.playCurrent();
   }
 
@@ -75,7 +75,8 @@ export class CreateCharacterScene extends Phaser.Scene {
     const rect = this.spacer.getBoundingClientRect();
     const canvasRect = this.game.canvas.getBoundingClientRect();
     const cx = rect.left - canvasRect.left + rect.width / 2;
-    const scale = Phaser.Math.Clamp((rect.height * 0.55) / CHIBI_H, 1.6, 4);
+    // Phóng theo số nguyên để điểm ảnh đều nhau
+    const scale = Phaser.Math.Clamp(Math.floor((rect.height * 0.66) / CHIBI_H), 2, 6);
     const feetY = rect.top - canvasRect.top + rect.height * 0.5 + (CHIBI_H * scale) / 2.4;
     this.preview.setScale(scale * CHIBI_SCALE).setPosition(cx, feetY);
     this.platform.clear();

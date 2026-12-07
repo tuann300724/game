@@ -3,6 +3,7 @@ import { audio } from '../systems/audio.js';
 import { drawChibiPreview, lookOf } from '../systems/chibi.js';
 import { fishIcon, itemIcon, rodIcon } from '../systems/icons.js';
 import { h } from './dom.js';
+import { createLookPicker } from './lookPicker.js';
 import { closePanel, openPanel } from './panel.js';
 
 const fmt = new Intl.NumberFormat('vi-VN');
@@ -53,7 +54,7 @@ const bagView = { tab: 'all', dir: 0 };
 
 /**
  * Túi đồ: nhân vật xem trước bên trái, kỹ năng + đồ phân loại theo tab bên phải, và tủ đồ thay tóc/trang phục.
- * @param {(look: {hair: string, shirt: string, hairStyle: string, outfit: string}) => Promise<object>} [onSaveLook]
+ * @param {(look: object) => Promise<object>} [onSaveLook]
  *   lưu diện mạo, trả về nhân vật mới từ server
  */
 export function openInventoryPanel(gameData, character, items, onEat, onSaveLook) {
@@ -63,7 +64,7 @@ export function openInventoryPanel(gameData, character, items, onEat, onSaveLook
   let draft = lookOf(ch);
   const panel = openPanel({ title: '🎒 Túi đồ', content: h('div'), wide: true });
 
-  const canvas = h('canvas', { class: 'bag-avatar-canvas', width: 300, height: 390, role: 'img', 'aria-label': `Nhân vật ${ch.name}` });
+  const canvas = h('canvas', { class: 'bag-avatar-canvas', width: 288, height: 336, role: 'img', 'aria-label': `Nhân vật ${ch.name}` });
   const drawPreview = () => drawChibiPreview(canvas, mode === 'wardrobe' ? draft : lookOf(ch), PREVIEW_DIRS[bagView.dir]);
   const rotateBtn = (label, icon, delta) => {
     const b = h('button', { type: 'button', class: 'btn btn-round bag-rotate-btn', 'aria-label': label }, icon);
@@ -143,60 +144,7 @@ export function openInventoryPanel(gameData, character, items, onEat, onSaveLook
   };
 
   const wardrobeMain = () => {
-    const choiceField = (label, options, field) => {
-      const current = options.find((o) => o.id === draft[field]) || options[0];
-      const caption = h('span', { class: 'swatch-name' }, current.name);
-      const buttons = options.map((opt) => {
-        const b = h(
-          'button',
-          { type: 'button', class: 'choice-pill', 'aria-pressed': String(opt.id === current.id) },
-          opt.icon ? `${opt.icon} ${opt.name}` : opt.name,
-        );
-        b.addEventListener('click', () => {
-          audio.pop();
-          draft[field] = opt.id;
-          buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-          caption.textContent = opt.name;
-          drawPreview();
-        });
-        return b;
-      });
-      return h(
-        'div',
-        { class: 'field' },
-        h('span', {}, label, ' · ', caption),
-        h('div', { class: 'choice-pills wardrobe-pills', role: 'group', 'aria-label': label }, buttons),
-      );
-    };
-    const swatchField = (label, colors, field) => {
-      const current = colors.find((c) => c.hex.toLowerCase() === draft[field].toLowerCase()) || colors[0];
-      const caption = h('span', { class: 'swatch-name' }, current.name);
-      const buttons = colors.map((c) => {
-        const b = h('button', {
-          type: 'button',
-          class: 'swatch',
-          style: { background: c.hex },
-          title: c.name,
-          'aria-label': `${label}: ${c.name}`,
-          'aria-pressed': String(c === current),
-        });
-        b.addEventListener('click', () => {
-          audio.pop();
-          draft[field] = c.hex.toLowerCase();
-          buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-          caption.textContent = c.name;
-          drawPreview();
-        });
-        return b;
-      });
-      return h(
-        'div',
-        { class: 'field' },
-        h('span', {}, label, ' · ', caption),
-        h('div', { class: 'swatches', role: 'group', 'aria-label': label }, buttons),
-      );
-    };
-
+    const picker = createLookPicker(palette, draft, { onChange: drawPreview });
     const error = h('p', { class: 'form-error', role: 'alert' });
     const reset = h('button', { type: 'button', class: 'btn' }, 'Hoàn tác');
     const save = h('button', { type: 'button', class: 'btn btn-primary' }, '💾 Lưu trang phục');
@@ -223,10 +171,7 @@ export function openInventoryPanel(gameData, character, items, onEat, onSaveLook
       'div',
       { class: 'wardrobe' },
       h('p', { class: 'wardrobe-hint' }, '👗 Tủ đồ miễn phí — chọn thử, xem trước bên trái rồi bấm Lưu.'),
-      choiceField('Kiểu tóc', palette.hair_styles || [], 'hairStyle'),
-      swatchField('Màu tóc', palette.hair_colors, 'hair'),
-      choiceField('Trang phục', palette.outfits || [], 'outfit'),
-      swatchField('Màu áo', palette.shirt_colors, 'shirt'),
+      picker.el,
       error,
       h('div', { class: 'wardrobe-actions' }, reset, save),
     );

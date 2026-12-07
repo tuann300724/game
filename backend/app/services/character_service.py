@@ -1,9 +1,12 @@
 """Nghiệp vụ nhân vật: tạo nhân vật, đọc thông tin, lưu vị trí (có chống gian lận)."""
 from __future__ import annotations
 
+import math
+import random
 import re
 import unicodedata
 from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -17,6 +20,7 @@ from app.services.game_data import HOME_MAP, HUB_MAP, WorldConfig, get_game_data
 from app.services.inventory_service import add_item, change_coins, remove_item
 from app.services.movement import check_step
 from app.services.progression import add_character_exp, get_skills, skills_summary
+from app.services.rate_limit import cooldowns
 
 MAX_ENERGY = 100
 REGEN_SECONDS = 8
@@ -86,6 +90,7 @@ def to_out(db: Session, character: Character) -> CharacterOut:
         body_type=character.body_type,
         hair_style=character.hair_style,
         outfit=character.outfit,
+        look=character.look or {},
         map_id=character.map_id,
         x=character.pos_x,
         y=character.pos_y,
@@ -122,6 +127,25 @@ def get_character(db: Session, user: User) -> Character:
     return character
 
 
+def validate_look(look: dict[str, str]) -> dict[str, str]:
+    """Chỉ nhận nhóm và lựa chọn có trong data/character.json → look_options."""
+    groups = get_game_data().character.look_options
+    for key, value in look.items():
+        if key not in groups or value not in groups[key].id_set:
+            raise GameError("INVALID_LOOK", "Lựa chọn ngoại hình không hợp lệ.", 422, details={"field": key[:32]})
+    return dict(look)
+
+
+def _validate_clothes(hair_style: str, outfit: str) -> tuple[str, str]:
+    cfg = get_game_data().character
+    style, clothes = hair_style.lower(), outfit.lower()
+    if style not in cfg.hair_style_id_set:
+        raise GameError("INVALID_HAIR_STYLE", "Kiểu tóc không hợp lệ.", 422)
+    if clothes not in cfg.outfit_id_set:
+        raise GameError("INVALID_OUTFIT", "Trang phục không hợp lệ.", 422)
+    return style, clothes
+
+
 def create_character(
     db: Session,
     user: User,
@@ -130,6 +154,9 @@ def create_character(
     shirt_color: str,
     gender: str = "neutral",
     body_type: str = "normal",
+    hair_style: str = "classic",
+    outfit: str = "tee",
+    look: dict[str, str] | None = None,
 ) -> Character:
     data = get_game_data()
     cfg = data.character
@@ -150,6 +177,8 @@ def create_character(
         raise GameError("INVALID_GENDER", "Giới tính không hợp lệ.", 422)
     if clean_body not in cfg.body_type_id_set:
         raise GameError("INVALID_BODY_TYPE", "Thể trạng không hợp lệ.", 422)
+    style, clothes = _validate_clothes(hair_style, outfit)
+    clean_look = validate_look(look or {})
 
     name_key = clean_name.casefold()
     if db.scalar(select(Character.id).where(Character.name_key == name_key)) is not None:
@@ -164,6 +193,9 @@ def create_character(
         shirt_color=shirt,
         gender=clean_gender,
         body_type=clean_body,
+        hair_style=style,
+        outfit=clothes,
+        look=clean_look,
         # Người mới bắt đầu ngay trên đảo riêng, trước cửa căn nhà được tặng
         map_id=HOME_MAP,
         pos_x=data.home.spawn.x,
@@ -193,21 +225,20 @@ def create_character(
 
 
 def update_appearance(
-    db: Session, user: User, hair_color: str, shirt_color: str, hair_style: str, outfit: str
+    db: Session, user: User, hair_color: str, shirt_color: str, hair_style: str, outfit: str,
+    look: dict[str, str] | None = None,
 ) -> Character:
-    """Tủ đồ: đổi màu tóc, kiểu tóc, trang phục và màu áo (miễn phí)."""
+    """Tủ đồ: đổi tóc, trang phục, khuôn mặt, giày và phụ kiện (miễn phí)."""
     cfg = get_game_data().character
     character = get_character(db, user)
     hair, shirt = hair_color.lower(), shirt_color.lower()
-    style, clothes = hair_style.lower(), outfit.lower()
     if hair not in cfg.hair_hex_set:
         raise GameError("INVALID_HAIR_COLOR", "Màu tóc không có trong bảng màu.", 422)
     if shirt not in cfg.shirt_hex_set:
         raise GameError("INVALID_SHIRT_COLOR", "Màu áo không có trong bảng màu.", 422)
-    if style not in cfg.hair_style_id_set:
-        raise GameError("INVALID_HAIR_STYLE", "Kiểu tóc không hợp lệ.", 422)
-    if clothes not in cfg.outfit_id_set:
-        raise GameError("INVALID_OUTFIT", "Trang phục không hợp lệ.", 422)
+    style, clothes = _validate_clothes(hair_style, outfit)
+    if look is not None:
+        character.look = validate_look(look)
     character.hair_color, character.shirt_color = hair, shirt
     character.hair_style, character.outfit = style, clothes
     db.commit()
@@ -277,45 +308,49 @@ _BUILDING_SERVICES: dict[tuple[str, str], dict[str, Any]] = {
 }
 
 
+# Hộp quà may mắn: (xu, trọng số). Trung bình ~25 xu < giá vé 30 xu nên quay liên tục không "in" được tiền
+_LUCKY_PRIZES = ((15, 50), (25, 28), (40, 14), (60, 6), (80, 2))
+
+
 def visit_building(
     db: Session, user: User, building_name: str, action_id: str, x: float, y: float
 ) -> tuple[Character, str]:
-    """Tương tác dịch vụ tại các quán ở Sảnh Chính."""
-    import math
-    import random
+    """Dùng dịch vụ tại các quán ở Sảnh chính. Vị trí được server kiểm tra như mọi hành động khác."""
+    from app.services.interaction import begin_action
 
     data = get_game_data()
-    character = get_character(db, user)
-    if character.map_id != HUB_MAP:
-        raise GameError("WRONG_MAP", "Hãy ra Sảnh Chính để ghé quán nhé.", 409)
-
-    bld = next((b for b in data.world.buildings if b.name == building_name), None)
-    if bld is None:
+    door = data.world.building_door(building_name)
+    if door is None:
         raise GameError("UNKNOWN_BUILDING", "Không tìm thấy địa điểm này.", 404)
-
-    s = data.world.tile_size
-    door_x, door_y = (bld.x + bld.w / 2) * s, (bld.y + bld.h) * s
-    if math.hypot(x - door_x, y - door_y) > data.shops.interact_reach_px + 24:
-        raise GameError("TOO_FAR", f"Hãy đứng gần cửa {building_name} hơn nhé.", 409)
-
     spec = _BUILDING_SERVICES.get((building_name, action_id))
     if spec is None:
         raise GameError("UNKNOWN_ACTION", "Dịch vụ không tồn tại.", 422)
 
-    now = clock.utcnow()
-    sync_energy(character, now)
+    ctx = begin_action(db, user, x, y, cooldown="shop", map_id=HUB_MAP)
+    character = ctx.character
+    if math.hypot(character.pos_x - door[0], character.pos_y - door[1]) > data.shops.interact_reach_px + 24:
+        raise GameError("TOO_FAR", f"Hãy đứng gần cửa {building_name} hơn nhé.", 409)
+
     cost = spec["cost"]
     if cost > 0:
-        change_coins(character, -cost)
+        change_coins(db, character, -cost, "building_service", ref=f"{building_name}:{action_id}")
+    else:
+        # Dịch vụ miễn phí có thời gian chờ riêng để không bấm liên tục lấy EXP
+        try:
+            cooldowns.hit("building_free", character.id)
+        except GameError as exc:
+            wait = math.ceil(exc.details.get("retry_after", 1))
+            raise GameError("SERVICE_RESTING", f"Vừa dùng xong mà, quay lại sau {wait} giây nhé!", 429) from exc
 
     msg = spec["msg"]
     if action_id == "lucky_spin":
-        prize = random.choice([15, 25, 40, 60, 80])
-        change_coins(character, prize)
+        prize = random.choices([p for p, _ in _LUCKY_PRIZES], weights=[w for _, w in _LUCKY_PRIZES])[0]
+        change_coins(db, character, prize, "lucky_spin")
         msg = f"🎁 Quay trúng hộp quà +{prize} xu và +15⚡!"
 
+    sync_energy(character, ctx.now)
     character.energy = min(MAX_ENERGY, character.energy + spec["energy"])
-    character.energy_updated_at = now
+    character.energy_updated_at = ctx.now
     if spec["exp"] > 0:
         add_character_exp(character, spec["exp"])
 

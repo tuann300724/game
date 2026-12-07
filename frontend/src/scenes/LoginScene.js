@@ -26,8 +26,16 @@ export class LoginScene extends Phaser.Scene {
     for (let i = 0; i < 3; i++) {
       const hair = palette.hair_colors[(i * 3 + 1) % palette.hair_colors.length].hex;
       const shirt = palette.shirt_colors[(i * 2 + 2) % palette.shirt_colors.length].hex;
-      const key = ensureChibiTexture(this, hair, shirt);
-      const sprite = this.add.sprite(0, 0, key, idleFrame('down')).setOrigin(0.5, 1).setScale(1.4 * CHIBI_SCALE);
+      const key = ensureChibiTexture(this, {
+        hair,
+        shirt,
+        ...[
+          { gender: 'female', outfit: 'hoodie_cat', headwear: 'cat_black' },
+          { gender: 'male', outfit: 'hoodie_crown' },
+          { gender: 'female', hairStyle: 'twintails', outfit: 'sailor', bottom: 'skirt_blue' },
+        ][i],
+      });
+      const sprite = this.add.sprite(0, 0, key, idleFrame('down')).setOrigin(0.5, 1).setScale(2 * CHIBI_SCALE);
       this.walkers.push({ sprite, key, speed: 22 + i * 9, dir: i % 2 ? -1 : 1 });
     }
     this.layoutWalkers();

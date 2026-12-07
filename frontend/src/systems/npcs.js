@@ -1,6 +1,6 @@
 // NPC đi tuần: vị trí tính bằng đúng công thức của server (backend/app/services/npc_service.py)
 // dựa trên giờ server, nên server kiểm tra được người chơi có thật sự đứng gần NPC không.
-import { CHIBI_H, CHIBI_SCALE, ensureChibiTexture, idleFrame } from './chibi.js';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, TAG_Y, ensureChibiTexture, idleFrame, lookOf } from './chibi.js';
 import { serverNow } from './serverTime.js';
 
 /** Bản sao của npc_position() phía server. */
@@ -36,8 +36,8 @@ export class NpcLayer {
     this.data = gameData.npcs;
     this.tile = gameData.world.tile_size;
     this.npcs = this.data.npcs.map((npc) => {
-      const key = ensureChibiTexture(scene, npc.hair, npc.shirt);
-      const sprite = scene.add.sprite(0, 0, key, idleFrame('down')).setOrigin(0.5, 47 / CHIBI_H).setScale(CHIBI_SCALE);
+      const key = ensureChibiTexture(scene, { ...lookOf(npc), ...npc.look });
+      const sprite = scene.add.sprite(0, 0, key, idleFrame('down')).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE);
       const tag = scene.add
         .text(0, 0, `${npc.name}\n${npc.title}`, {
           fontFamily: 'Quicksand, "Segoe UI", sans-serif',
@@ -78,8 +78,8 @@ export class NpcLayer {
       n.sprite.setPosition(p.x, p.y).setDepth(p.y);
       const anim = `${n.key}_walk_${p.facing}`;
       if (moved && (n.sprite.anims.currentAnim?.key !== anim || !n.sprite.anims.isPlaying)) n.sprite.play(anim);
-      n.tag.setPosition(p.x, p.y - 42);
-      n.mark.setPosition(p.x, p.y - 66);
+      n.tag.setPosition(p.x, p.y - TAG_Y);
+      n.mark.setPosition(p.x, p.y - TAG_Y - 24);
     }
   }
 

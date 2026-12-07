@@ -166,3 +166,25 @@ def test_wardrobe_update_appearance(client: TestClient) -> None:
     assert bad.status_code == 422 and bad.json()["error_code"] == "INVALID_OUTFIT"
     bad = client.put("/api/v1/characters/me/appearance", json={**look, "hair_color": "#123456"}, headers=_auth(token))
     assert bad.status_code == 422 and bad.json()["error_code"] == "INVALID_HAIR_COLOR"
+
+
+def test_pixel_look(client: TestClient) -> None:
+    """Ngoại hình pixel: chọn lúc tạo, đổi trong tủ đồ, giá trị lạ bị từ chối."""
+    cfg = get_game_data().character
+    token = _register(client, "be_pixel")
+    base = {"name": "Be Pixel", "hair_color": cfg.hair_colors[0].hex, "shirt_color": cfg.shirt_colors[0].hex}
+    for bad in ({"headwear": "vuong_mien_gia"}, {"hack": "none"}):
+        res = client.post("/api/v1/characters", json={**base, "look": bad}, headers=_auth(token))
+        assert res.status_code == 422 and res.json()["error_code"] == "INVALID_LOOK"
+    look = {"headwear": "cat_black", "shoes": "pink", "face": "wink"}
+    res = client.post("/api/v1/characters", headers=_auth(token),
+                      json={**base, "hair_style": "twintails", "outfit": "hoodie_cat", "look": look})
+    assert res.status_code == 201, res.text
+    ch = res.json()["character"]
+    assert (ch["hair_style"], ch["outfit"], ch["look"]) == ("twintails", "hoodie_cat", look)
+
+    wear = {"hair_color": base["hair_color"], "shirt_color": base["shirt_color"], "hair_style": "bob", "outfit": "sailor"}
+    kept = client.put("/api/v1/characters/me/appearance", json=wear, headers=_auth(token)).json()["character"]
+    assert kept["look"] == look  # không gửi look thì giữ nguyên
+    new = client.put("/api/v1/characters/me/appearance", json={**wear, "look": {"headwear": "none"}}, headers=_auth(token))
+    assert new.json()["character"]["look"] == {"headwear": "none"}

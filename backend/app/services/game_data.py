@@ -33,6 +33,16 @@ class ChoiceOption(BaseModel):
     icon: str = ""
 
 
+class LookGroup(BaseModel):
+    """Một nhóm lựa chọn ngoại hình (khuôn mặt, giày, phụ kiện...)."""
+    name: str
+    options: list[ChoiceOption] = Field(min_length=1)
+
+    @property
+    def id_set(self) -> set[str]:
+        return {o.id for o in self.options}
+
+
 class NameRules(BaseModel):
     min_length: int = Field(ge=1)
     max_length: int = Field(le=32)
@@ -55,6 +65,8 @@ class CharacterConfig(BaseModel):
     outfits: list[ChoiceOption] = Field(default_factory=lambda: [ChoiceOption(id="tee", name="Áo thun")])
     starting_items: dict[str, int] = Field(default_factory=dict)
     starting_rod_level: int = Field(default=1, ge=1)
+
+    look_options: dict[str, LookGroup] = Field(default_factory=dict)
 
     @property
     def gender_id_set(self) -> set[str]:
@@ -100,7 +112,7 @@ _REQUIRED_RATE_LIMITS = (
     "api_global", "auth", "character_create", "position_save", "fishing", "farm_action", "shop",
     "housing", "guestbook", "social", "admin", "travel", "island_view",
 )
-_REQUIRED_COOLDOWNS = ("position_save", "fishing_cast", "farm_action", "shop", "housing", "guestbook", "travel")
+_REQUIRED_COOLDOWNS = ("position_save", "fishing_cast", "farm_action", "shop", "housing", "guestbook", "travel", "building_free")
 
 
 class LoginProtection(BaseModel):

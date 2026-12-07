@@ -15,7 +15,8 @@
     "housing": 0.5,
     "guestbook": 8.0,
     "quest": 0.5,
-    "travel": 3.0
+    "travel": 3.0,
+    "building_free": 60.0
   },
   "rate_limits": {
     "api_global": {

@@ -1,9 +1,16 @@
 // Người chơi khác: tạo sprite chibi theo màu, nội suy giữa các snapshot (trễ vài trăm ms cho mượt),
 // tư thế ngồi/nằm/câu, bong bóng chat trên đầu.
-import { CHIBI_H, CHIBI_SCALE, ensureChibiTexture, idleFrame } from './chibi.js';
+import { BUBBLE_Y, CHIBI_ORIGIN_Y, CHIBI_SCALE, EMOTES, SIT_CROP, TAG_Y, ensureChibiTexture, ensureEmoteAnim, idleFrame, lookOf } from './chibi.js';
 import { serverNow } from './serverTime.js';
 
 const BUFFER_MAX = 30;
+
+/** Biểu tượng nhỏ bay lên khi biểu cảm (tim, giọt nước, dấu giận…). */
+export function emoteSymbol(scene, emote, x, y) {
+  if (!emote.symbol) return;
+  const t = scene.add.text(x + 16, y - 40, emote.symbol, { fontSize: '16px' }).setOrigin(0.5).setDepth(1e6 + 3).setResolution(2);
+  scene.tweens.add({ targets: t, y: y - 62, alpha: { from: 1, to: 0 }, duration: 1600, ease: 'Sine.easeOut', onComplete: () => t.destroy() });
+}
 
 export class RemotePlayers {
   /**
@@ -29,10 +36,10 @@ export class RemotePlayers {
   upsert(p, t) {
     let rp = this.players.get(p.id);
     if (!rp) {
-      const key = ensureChibiTexture(this.scene, p.hair, p.shirt, p.gender, p.body_type, p.hair_style, p.outfit);
-      const sprite = this.scene.add.sprite(p.x, p.y, key, idleFrame(p.f)).setOrigin(0.5, 47 / CHIBI_H).setScale(CHIBI_SCALE);
+      const key = ensureChibiTexture(this.scene, lookOf(p));
+      const sprite = this.scene.add.sprite(p.x, p.y, key, idleFrame(p.f)).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE);
       const tag = this.scene.add
-        .text(p.x, p.y - 44, p.name, {
+        .text(p.x, p.y - TAG_Y, p.name, {
           fontFamily: 'Quicksand, "Segoe UI", sans-serif',
           fontSize: '11px',
           fontStyle: 'bold',
@@ -49,12 +56,12 @@ export class RemotePlayers {
       this.scene.tweens.add({ targets: sprite, alpha: 1, duration: 250 });
     }
     // Người chơi vừa thay đồ: đổi sang spritesheet mới, giữ nguyên khung đang hiển thị
-    const lookKey = ensureChibiTexture(this.scene, p.hair, p.shirt, p.gender, p.body_type, p.hair_style, p.outfit);
+    rp.look = lookOf(p);
+    const lookKey = ensureChibiTexture(this.scene, rp.look);
     if (lookKey !== rp.key) {
-      const frame = Number(rp.sprite.frame?.name) || 0;
       rp.key = lookKey;
       rp.sprite.anims.stop();
-      rp.sprite.setTexture(lookKey, frame);
+      rp.sprite.setTexture(lookKey, idleFrame(p.f));
     }
     rp.buffer.push({ t, x: p.x, y: p.y, f: p.f, a: p.a });
     if (rp.buffer.length > BUFFER_MAX) rp.buffer.shift();
@@ -124,7 +131,7 @@ export class RemotePlayers {
     txt.setPosition(0, -bh / 2 - 5);
 
     const container = this.scene.add
-      .container(target.sprite.x, target.sprite.y - 62, [bg, txt])
+      .container(target.sprite.x, target.sprite.y - BUBBLE_Y, [bg, txt])
       .setDepth(1e6 + 2)
       .setScale(0.75)
       .setAlpha(0);
@@ -196,7 +203,7 @@ export class RemotePlayers {
       const state = renderT >= b.t ? b : a;
       this.applyPose(rp, state, x, y);
     }
-    if (this.ownBubble) this.ownBubble.bubble.setPosition(this.ownBubble.sprite.x, this.ownBubble.sprite.y - 62);
+    if (this.ownBubble) this.ownBubble.bubble.setPosition(this.ownBubble.sprite.x, this.ownBubble.sprite.y - BUBBLE_Y);
   }
 
   applyPose(rp, st, x, y) {
@@ -204,18 +211,23 @@ export class RemotePlayers {
     s.setPosition(x, y).setDepth(y);
     if (st.a !== rp.pose) {
       s.setCrop().setAngle(0);
-      if (st.a === 'sit') s.setCrop(0, 0, s.frame.width, s.frame.height * 0.74);
+      if (st.a === 'sit') s.setCrop(0, 0, s.frame.width, s.frame.height * SIT_CROP);
       if (st.a === 'sleep') s.setAngle(-90);
+      const emote = st.a.startsWith('e_') ? EMOTES[st.a.slice(2)] : null;
+      if (emote) emoteSymbol(this.scene, emote, x, y);
       rp.pose = st.a;
     }
-    if (st.a === 'walk') {
+    if (st.a.startsWith('e_') && EMOTES[st.a.slice(2)]) {
+      const anim = ensureEmoteAnim(this.scene, rp.look, st.a.slice(2));
+      if (s.anims.currentAnim?.key !== anim || !s.anims.isPlaying) s.play(anim);
+    } else if (st.a === 'walk') {
       const anim = `${rp.key}_walk_${st.f}`;
       if (s.anims.currentAnim?.key !== anim || !s.anims.isPlaying) s.play(anim);
     } else {
       if (s.anims.isPlaying) s.stop();
-      s.setFrame(idleFrame(st.a === 'sit' || st.a === 'sleep' ? 'down' : st.f));
+      s.setTexture(rp.key, idleFrame(st.a === 'sit' || st.a === 'sleep' ? 'down' : st.f));
     }
-    rp.tag.setPosition(x, y - 44).setVisible(this.opts.showNames());
-    rp.bubble?.setPosition(x, y - 62);
+    rp.tag.setPosition(x, y - TAG_Y).setVisible(this.opts.showNames());
+    rp.bubble?.setPosition(x, y - BUBBLE_Y);
   }
 }

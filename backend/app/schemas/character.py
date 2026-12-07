@@ -14,6 +14,9 @@ class CharacterCreate(BaseModel):
     shirt_color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
     gender: str = Field(default="neutral", min_length=1, max_length=16)
     body_type: str = Field(default="normal", min_length=1, max_length=16)
+    hair_style: str = Field(default="classic", min_length=1, max_length=16)
+    outfit: str = Field(default="tee", min_length=1, max_length=16)
+    look: dict[str, str] = Field(default_factory=dict, max_length=12)
 
 
 class AppearanceUpdate(BaseModel):
@@ -21,6 +24,8 @@ class AppearanceUpdate(BaseModel):
     shirt_color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
     hair_style: str = Field(min_length=1, max_length=16)
     outfit: str = Field(min_length=1, max_length=16)
+    # None = giữ nguyên phần khuôn mặt/quần/giày/phụ kiện đang có
+    look: dict[str, str] | None = Field(default=None, max_length=12)
 
 
 class SkillOut(BaseModel):
@@ -39,6 +44,7 @@ class CharacterOut(BaseModel):
     body_type: str
     hair_style: str = "classic"
     outfit: str = "tee"
+    look: dict[str, str] = Field(default_factory=dict)
     map_id: str
     x: float
     y: float

@@ -1,6 +1,7 @@
 // HUD trong thế giới: tên, cấp độ, exp, tiền, giờ/thời tiết, số người online, các nút cửa sổ, tên khu vực.
 import { h } from './dom.js';
 import { audio } from '../systems/audio.js';
+import { EMOTES, drawChibiPreview, lookOf } from '../systems/chibi.js';
 
 const fmt = new Intl.NumberFormat('vi-VN');
 
@@ -16,8 +17,9 @@ function conditionFor(energy, maxEnergy) {
  * @param {{character: object, onBag?: Function, onBook?: Function, onFriends?: Function, onQuests?: Function,
  *   onLeaderboard?: Function, onSettings?: Function, onOnline?: Function}} opts
  */
-export function createHud({ character, onBag, onBook, onFriends, onQuests, onLeaderboard, onSettings, onOnline }) {
-  const avatar = h('div', { class: 'hud-avatar' });
+export function createHud({ character, onBag, onBook, onFriends, onQuests, onLeaderboard, onSettings, onOnline, onEmote }) {
+  const avatar = h('canvas', { class: 'hud-avatar-px', width: 108, height: 108, 'aria-hidden': 'true' });
+  let avatarLook = '';
   const name = h('div', { class: 'hud-name' });
   const level = h('span', { class: 'hud-level' });
   const expFill = h('div', { class: 'hud-exp-fill' });
@@ -43,7 +45,21 @@ export function createHud({ character, onBag, onBook, onFriends, onQuests, onLea
     btn('📜', 'Nhiệm vụ (Q)', onQuests),
     btn('🏆', 'Bảng xếp hạng', onLeaderboard),
     btn('👥', 'Bạn bè', onFriends),
+    btn('😊', 'Biểu cảm (G)', () => toggleEmotes()),
     btn('⚙️', 'Cài đặt', onSettings));
+  // Thanh biểu cảm: vẫy tay, nhảy mừng, thả tim…
+  const emoteBar = h('div', { class: 'emote-bar', role: 'group', 'aria-label': 'Biểu cảm', hidden: true },
+    Object.entries(EMOTES).map(([id, e]) => {
+      const b = h('button', { type: 'button', class: 'emote-btn', title: e.name, 'aria-label': e.name }, e.icon);
+      b.addEventListener('click', () => {
+        onEmote?.(id);
+        b.blur();
+      });
+      return b;
+    }));
+  const toggleEmotes = () => {
+    emoteBar.hidden = !emoteBar.hidden;
+  };
   // Nút trang quản trị — chỉ hiện với tài khoản admin (server vẫn kiểm tra quyền ở mọi API)
   const adminBtn = btn('🛡️', 'Trang quản trị', () => window.open('/admin', '_blank', 'noopener'));
   adminBtn.hidden = true;
@@ -82,12 +98,16 @@ export function createHud({ character, onBag, onBook, onFriends, onQuests, onLea
       h('div', { class: 'hud-pills' }, envPill, onlinePill),
     ),
     actions,
+    emoteBar,
     zonePill,
   );
 
   const update = (c) => {
-    avatar.style.setProperty('--hair', c.hair_color);
-    avatar.style.setProperty('--shirt', c.shirt_color);
+    const look = lookOf(c);
+    if (JSON.stringify(look) !== avatarLook) {
+      avatarLook = JSON.stringify(look);
+      drawChibiPreview(avatar, look, 'down', { x: 6, y: 4, w: 36, h: 36 });
+    }
     name.textContent = c.name;
     level.textContent = `Cấp ${c.level}`;
     const pct = c.exp_to_next > 0 ? Math.min(100, (c.exp / c.exp_to_next) * 100) : 100;
@@ -131,5 +151,5 @@ export function createHud({ character, onBag, onBook, onFriends, onQuests, onLea
     adminBtn.hidden = !isAdmin;
   };
 
-  return { el, update, showZone, setEnv, setOnline, setAdmin };
+  return { el, update, showZone, setEnv, setOnline, setAdmin, toggleEmotes };
 }

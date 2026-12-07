@@ -73,7 +73,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     now = time.monotonic()
     peer = Peer(
         ws=ws, user_id=user_id, ip=ip, character_id=state["character_id"], name=state["name"], hair=state["hair"], shirt=state["shirt"],
-        gender=state["gender"], body_type=state["body_type"], hair_style=state["hair_style"], outfit=state["outfit"],
+        gender=state["gender"], body_type=state["body_type"], hair_style=state["hair_style"], outfit=state["outfit"], look=state["look"],
         level=state["level"], x=state["x"], y=state["y"], last_move=now - state["age"],
         last_move_wall=state["last_move_wall"], map_id=state["map_id"], chat_tokens=float(get_game_data().realtime.chat.rate_capacity),
         chat_updated=now,

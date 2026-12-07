@@ -38,7 +38,9 @@ from app.services.movement import check_step
 logger = logging.getLogger("game.ws")
 
 FACINGS = {"up", "down", "left", "right"}
-ANIMS = {"idle", "walk", "sit", "sleep", "fish"}
+# e_*: hành động biểu cảm (khớp EMOTES trong frontend/src/systems/pixelChibi.js)
+ANIMS = {"idle", "walk", "sit", "sleep", "fish",
+         "e_wave", "e_cheer", "e_love", "e_laugh", "e_sad", "e_angry", "e_wow"}
 
 
 @dataclass
@@ -59,6 +61,7 @@ class Peer:
     body_type: str = "normal"
     hair_style: str = "classic"
     outfit: str = "tee"
+    look: dict[str, str] = field(default_factory=dict)
     facing: str = "down"
     anim: str = "idle"
     map_id: str = "home"  # bản đồ ngoài trời đang đứng: "hub" (Sảnh chính) hoặc "home" (đảo riêng)
@@ -79,6 +82,7 @@ class Peer:
     def public(self) -> dict[str, Any]:
         return {"id": self.character_id, "name": self.name, "hair": self.hair, "shirt": self.shirt, "level": self.level,
                 "gender": self.gender, "body_type": self.body_type, "hair_style": self.hair_style, "outfit": self.outfit,
+                "look": self.look,
                 "x": round(self.x, 1), "y": round(self.y, 1), "f": self.facing, "a": self.anim}
 
     @property
@@ -259,6 +263,7 @@ class Hub:
             return
         peer.hair, peer.shirt = character.hair_color, character.shirt_color
         peer.hair_style, peer.outfit = character.hair_style, character.outfit
+        peer.look = dict(character.look or {})
         peer.dirty = True
 
     async def leave(self, peer: Peer) -> None:
@@ -498,5 +503,6 @@ def load_peer_state(db: Session, user_id: int, token_version: int = 0) -> dict[s
         c.map_id, c.pos_x, c.pos_y, c.pos_updated_at = "home", data.home.spawn.x, data.home.spawn.y, clock.utcnow()
         db.commit()
     return {"character_id": c.id, "name": c.name, "hair": c.hair_color, "shirt": c.shirt_color,
-            "gender": c.gender, "body_type": c.body_type, "hair_style": c.hair_style, "outfit": c.outfit, "level": c.level,
+            "gender": c.gender, "body_type": c.body_type, "hair_style": c.hair_style, "outfit": c.outfit,
+            "look": c.look or {}, "level": c.level,
             "map_id": c.map_id, "x": c.pos_x, "y": c.pos_y, "age": age, "last_move_wall": c.pos_updated_at or clock.utcnow() - timedelta(seconds=age)}
