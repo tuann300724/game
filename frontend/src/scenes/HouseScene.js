@@ -1,14 +1,16 @@
 // Cảnh bên trong nhà: đi lại, ngồi ghế/nằm giường, ánh sáng, chế độ trang trí (chủ nhà) và tham quan (khách).
 import { api } from '../api/client.js';
 import { audio } from '../systems/audio.js';
-import { CHIBI_ORIGIN_Y, CHIBI_SCALE, SIT_CROP, ensureChibiTexture, idleFrame, lookOf, shade } from '../systems/chibi.js';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, SIT_CROP, ensureChibiTexture, idleFrame, lookOf } from '../systems/chibi.js';
 import { sparkle } from '../systems/effects.js';
 import { EnvironmentClock } from '../systems/environment.js';
 import { FURN_SCALE, furnitureTexture, isTopDown } from '../systems/furnitureArt.js';
 import { cellsOf, doorCell, footprint, validateLayout } from '../systems/houseRules.js';
 import { MoveInput } from '../systems/input.js';
 import { realtime } from '../systems/net.js';
+import { pixTexture } from '../systems/pixelKit.js';
 import { RemotePlayers } from '../systems/remotePlayers.js';
+import { floorPix, framePix, wallpaperPix } from '../systems/roomArt.js';
 import { getSettings } from '../systems/settings.js';
 import { isTouchDevice } from '../systems/joystick.js';
 import { createActionButton } from '../ui/actionButton.js';
@@ -124,16 +126,9 @@ export class HouseScene extends Phaser.Scene {
     this.floorImg = this.add.image(0, this.WALL_PX, '__DEFAULT').setOrigin(0, 0).setDepth(-200);
 
     // Khung tường hai bên + chân tường + cửa
-    const frame = this.add.graphics().setDepth(-150);
-    frame.fillStyle(0xe8d5c4, 1);
-    frame.fillRoundedRect(-12, -10, 12, this.roomH + 22, 4);
-    frame.fillRoundedRect(this.roomW, -10, 12, this.roomH + 22, 4);
-    frame.fillRect(-12, -10, this.roomW + 24, 10);
     const [dx] = doorCell(this.template);
-    frame.fillRect(-12, this.roomH, dx * T + 12, 12);
-    frame.fillRect((dx + 1) * T, this.roomH, this.roomW - (dx + 1) * T + 12, 12);
-    frame.fillStyle(0xffffff, 0.6);
-    frame.fillRect(0, this.WALL_PX - 4, this.roomW, 4);
+    const frameKey = pixTexture(this, `rframe_${W}_${H}_${dx}`, () => framePix(this.roomW, this.roomH, dx * T, T));
+    this.add.image(-12, -12, frameKey).setOrigin(0, 0).setDepth(-150);
     this.doormat = this.add.graphics().setDepth(-120);
 
     this.grid = this.add.graphics().setDepth(-100).setVisible(false);
@@ -153,7 +148,8 @@ export class HouseScene extends Phaser.Scene {
     // Chừa chỗ cho thanh trên (~120px) và thanh công cụ dưới (~100px)
     const topUI = 120;
     const bottomUI = 100;
-    const zoom = Phaser.Math.Clamp(Math.min(width / (this.roomW + 60), (height - topUI - bottomUI) / (this.roomH + 30)), 0.6, 2.4);
+    let zoom = Phaser.Math.Clamp(Math.min(width / (this.roomW + 60), (height - topUI - bottomUI) / (this.roomH + 30)), 0.6, 3);
+    if (zoom >= 1) zoom = Math.floor(zoom * 4) / 4; // chia nấc cho điểm ảnh đều hơn
     this.cameras.main.setZoom(zoom);
     this.cameras.main.removeBounds();
     this.cameras.main.centerOn(this.roomW / 2, this.roomH / 2 - (topUI - bottomUI) / 2 / zoom);
@@ -177,72 +173,9 @@ export class HouseScene extends Phaser.Scene {
     const fs = hs.floor_styles.find((s) => s.id === this.work.interior.floor_style) ?? hs.floor_styles[0];
     const wp = hs.wallpapers.find((s) => s.id === this.work.interior.wallpaper) ?? hs.wallpapers[0];
     const fKey = `rf_${fs.id}_${W}_${H}`;
-    if (!this.textures.exists(fKey)) {
-      const tex = this.textures.createCanvas(fKey, W * T, H * T);
-      const ctx = tex.getContext();
-      ctx.fillStyle = fs.color;
-      ctx.fillRect(0, 0, W * T, H * T);
-      ctx.strokeStyle = fs.accent;
-      ctx.fillStyle = fs.accent;
-      ctx.lineWidth = 1.5;
-      for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
-          const px = x * T;
-          const py = y * T;
-          if (fs.pattern === 'wood') {
-            ctx.strokeRect(px + 0.5, py + 0.5, T, T / 2);
-            ctx.beginPath();
-            ctx.moveTo(px + ((x + y) % 2 ? T / 2 : 0), py + T / 2);
-            ctx.lineTo(px + ((x + y) % 2 ? T / 2 : 0), py + T);
-            ctx.stroke();
-          } else if (fs.pattern === 'checker') {
-            if ((x + y) % 2) ctx.fillRect(px, py, T, T);
-          } else if (fs.pattern === 'tile') {
-            ctx.strokeRect(px + 1, py + 1, T - 2, T - 2);
-          } else if ((x * 7 + y * 3) % 5 === 0) {
-            ctx.beginPath();
-            ctx.arc(px + 16, py + 16, 1.5, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-      }
-      tex.refresh();
-    }
+    pixTexture(this, fKey, () => floorPix(fs, W * T, H * T));
     const wKey = `rw_${wp.id}_${W}`;
-    if (!this.textures.exists(wKey)) {
-      const tex = this.textures.createCanvas(wKey, W * T, this.WALL_PX);
-      const ctx = tex.getContext();
-      ctx.fillStyle = wp.color;
-      ctx.fillRect(0, 0, W * T, this.WALL_PX);
-      ctx.fillStyle = wp.accent;
-      ctx.strokeStyle = wp.accent;
-      for (let x = 0; x < W * T; x += 8) {
-        for (let y = 0; y < this.WALL_PX - 12; y += 8) {
-          if (wp.pattern === 'stripes' && x % 16 === 0) ctx.fillRect(x, y, 6, 8);
-          else if (wp.pattern === 'dots' && (x + y) % 16 === 0) {
-            ctx.beginPath();
-            ctx.arc(x + 4, y + 4, 2, 0, Math.PI * 2);
-            ctx.fill();
-          } else if (wp.pattern === 'flowers' && x % 24 === 0 && y % 24 === 8) {
-            for (let k = 0; k < 5; k++) {
-              ctx.beginPath();
-              ctx.arc(x + 6 + Math.cos(k * 1.26) * 2.5, y + 6 + Math.sin(k * 1.26) * 2.5, 1.6, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          } else if (wp.pattern === 'planks' && y === 0) ctx.fillRect(x * 2 % (W * T), 0, 1.5, this.WALL_PX);
-          else if (wp.pattern === 'stars' && (x * 13 + y * 7) % 37 === 0) {
-            ctx.beginPath();
-            ctx.arc(x + 3, y + 3, 1.2, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-      }
-      ctx.fillStyle = shade(wp.color, -0.18);
-      ctx.fillRect(0, this.WALL_PX - 12, W * T, 12);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, this.WALL_PX - 13, W * T, 2);
-      tex.refresh();
-    }
+    pixTexture(this, wKey, () => wallpaperPix(wp, W * T, this.WALL_PX));
     this.floorImg.setTexture(fKey);
     this.wallImg.setTexture(wKey);
   }

@@ -209,6 +209,12 @@ Chống gian lận và tối ưu:
 - **Dữ liệu người dùng** (chat, lưu bút, tên) luôn hiển thị bằng text node, không dùng `innerHTML`. `/docs` tự tắt khi production.
 - **`/game-data`** có ETag và trả 304 khi không đổi. `/houses/lots` gom truy vấn (không N+1). Hub realtime dùng lưới không gian để tìm người chơi gần.
 
+## Đồ họa pixel của thế giới
+
+- Mọi hình đều vẽ bằng code, 1 điểm ảnh = 1 đơn vị bản đồ. Bộ công cụ chung: `frontend/src/systems/pixelKit.js`.
+- `terrain.js`: mặt đất, biển, vách đá. `pixelProps.js`: cây, đá, núi, đồi, đồ ngoài phố. `houseArt.js`: nhà và cửa tiệm. `yardArt.js`: sân nhà. `roomArt.js`: sàn, giấy dán tường.
+- Ô bản đồ `n` là đồi (các ô liền nhau thành một quả đồi chữ nhật), `P` là cây dừa, `^` là núi; cả ba đều chắn đường.
+
 ## Nhân vật pixel
 
 - Vẽ hoàn toàn bằng code trên lưới 48×56 điểm ảnh (`frontend/src/systems/pixelChibi.js`), ghép lớp theo ảnh mẫu trong `model/`; game không tải ảnh ngoài.

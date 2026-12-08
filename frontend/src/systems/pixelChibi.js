@@ -271,26 +271,35 @@ function hairExtra(dir, extra, by) {
   }
 }
 
-/** Vệt bóng và nét sợi tóc cho có khối. */
-function hairShine(px, cap, dir, r, by) {
-  const cx = dir === 'left' ? CX + 1 : CX;
-  for (let x = cx - 9; x <= cx + 8; x++) {
-    const u = x + 0.5 - cx;
-    const y = Math.round(13.5 + (u * u) / 26) + by;
-    const gap = ((x % 7) + 7) % 7;
-    if (gap === 6) continue;
-    if (at(cap, x, y) && at(cap, x, y + 2)) dot(px, x, y, r.l, 1, gap === 2 || gap === 3 ? 2 : 1);
-  }
-  for (const [dx, y, h] of dir === 'up' ? [[-8, 20, 8], [-3, 22, 9], [3, 21, 10], [8, 19, 8]] : [[-7, 17, 3], [-1, 17, 3], [5, 17, 3]]) {
-    for (let j = 0; j < h; j++) {
-      const x = cx + dx;
-      if (at(cap, x, y + j + by) && at(cap, x, y + j + 1 + by)) dot(px, x, y + j + by, r.d);
+/** Đổ bóng theo lọn: sáng trên đỉnh, tối dần xuống ngọn, xen các lọn đậm nhạt. */
+function strands(px, m, r, top, height) {
+  const deep = mix(r.d, r.o, 0.3);
+  for (let y = 0; y < PH; y++) {
+    for (let x = 0; x < PW; x++) {
+      if (!at(m, x, y) || !at(m, x - 1, y) || !at(m, x + 1, y) || !at(m, x, y - 1) || !at(m, x, y + 1)) continue;
+      const lock = [0.1, 0.02, -0.2, 0.06, 0.12, -0.06, -0.24, 0][(x + Math.floor(y / 9)) % 8];
+      const light = 0.62 - (y - top) / height - (x - CX) * 0.012 + lock;
+      px[idx(x, y)] = light > 0.5 ? r.l : light > 0 ? r.b : light > -0.4 ? r.d : deep;
     }
   }
 }
 
+/** Vòng sáng bóng mượt quanh đỉnh đầu. */
+function hairShine(px, cap, dir, r, by) {
+  const cx = dir === 'left' ? CX + 1 : CX;
+  const gloss = mix(r.l, '#fffaf0', 0.45);
+  for (let x = cx - 10; x <= cx + 9; x++) {
+    const u = x + 0.5 - cx;
+    const y = Math.round(14 + (u * u) / 24) + by + [0, 0, 1, 1, 0, -1, 0][(x + 14) % 7];
+    if ((x + 14) % 7 === 5 || (u > 1 && u < 3)) continue;
+    if (!at(cap, x, y + 3) || !at(cap, x - 1, y) || !at(cap, x + 1, y)) continue;
+    dot(px, x, y, r.l, 1, 2);
+    if (u < 5) dot(px, x, y, gloss);
+  }
+}
+
 /* ------------------------------ Khuôn mặt ------------------------------ */
-const EYE_OPEN = ['.KKK.', 'KKKKK', 'KWDDK', 'KWIDK', 'KIIWK', '.IIL.'];
+const EYE_OPEN = ['.KKKK.', 'KKKKKK', 'KWWDDK', 'KWWDDK', 'KDIIDK', 'KILIWK', '.LLLI.'];
 const EYE_HAPPY = ['.KKK.', 'K...K', 'K...K'];
 const EYE_HEART = ['H.H..', 'HHHHH', 'HLHHH', '.HHH.', '..H..'];
 const EYE_SQUINT = ['K....', '.KK..', '...K.', '.KK..', 'K....'];
@@ -315,18 +324,20 @@ function drawFace(px, dir, look, faceId, by) {
   const f = FACES[faceId] || FACES.smile;
   const side = dir === 'left';
   const iris = EYE_COLORS[look.eyes];
-  const colors = { K, W: '#ffffff', D: mix(iris, '#2a1636', 0.5), I: iris, L: mix(iris, '#ffffff', 0.45), H: '#ee4468' };
+  const colors = { K, W: '#ffffff', D: mix(iris, '#2a1636', 0.5), I: iris, L: mix(iris, '#ffc2d6', 0.6), H: '#ee4468' };
   const bottom = 30 + by;
   // Nghiêng 3/4: mắt phía xa hẹp hơn
   const spots = side ? [{ x: 13, narrow: true }, { x: 21 }] : [{ x: 15 }, { x: 28 }];
-  spots.forEach(({ x, narrow }, i) => {
+  spots.forEach(({ x: x0, narrow }, i) => {
     let rows = f.eyes[i];
-    if (narrow) rows = rows.map((r) => r[0] + r[1] + r[3] + r[4]);
+    if (narrow) rows = rows.map((r) => r[0] + r[1] + r.slice(3));
+    // Mắt mở to 6 điểm, nới ra phía má
+    const x = f.eyes[i] === EYE_OPEN && i === 0 ? x0 - 1 : x0;
     const closed = rows.length <= 3;
     const y = bottom - rows.length - (closed ? 1 : 0);
     // Mắt ">" "<" đối xứng; các mắt khác giữ nguyên hướng ánh sáng
     stamp(px, x, y, rows, colors, f.eyes[i] === EYE_SQUINT && i === 1);
-    if (look.gender === 'female' && f.eyes[i] === EYE_OPEN) dot(px, i === 0 ? x - 1 : x + 5, y + 1, K);
+    if (look.gender === 'female' && f.eyes[i] === EYE_OPEN) dot(px, i === 0 ? x - 1 : x + 6, y + 1, K);
     if (f.brow) {
       // Vạch chéo 5 điểm: giận thì chúi vào giữa, buồn thì vểnh lên giữa
       const n = narrow ? 4 : 5;
@@ -456,7 +467,8 @@ function drawTorso(px, dir, look, by) {
   const print = (name, y) => {
     if (dir === 'up') return;
     const rows = PRINTS[name];
-    stamp(px, side ? CX - 6 : CX - 3, y, side ? rows.map((r) => r.slice(0, 5)) : rows, { W: inkW, K: light ? '#ffffff' : K, P: '#ff8fab' });
+    // Nghiêng: chỉ thấy nửa hình in ở mép trước ngực
+    stamp(px, side ? x0 + 1 : CX - 3, y, side ? rows.map((r) => r.slice(3)) : rows, { W: inkW, K: light ? '#ffffff' : K, P: '#ff8fab' });
   };
 
   if (DRESSES.has(o)) {
@@ -483,10 +495,15 @@ function drawTorso(px, dir, look, by) {
   }
 
   const long = LONG_SLEEVES.has(o);
-  const body = shape((s) => s.box(x0, top, w, 12 - by));
+  // Vai xuôi, gấu hơi bo lại
+  const body = shape((s) => s.box(x0, top, w, 12 - by).cut((_x, _y, ix, iy) => (ix === x0 || ix === x0 + w - 1) && iy < top + 4));
   if (o === 'sailor' || o === 'overalls') paint(px, body, WHITE);
   else paint(px, body, shirt);
 
+  // Nếp vải
+  const fold = o === 'sailor' || o === 'overalls' ? WHITE.d : shirt.d;
+  dot(px, x0 + 2, 42 + by, fold, 2, 1);
+  dot(px, x0 + w - 4, 40 + by, fold, 2, 1);
   if (o === 'overalls') {
     paint(px, shape((s) => s.rect(x0, 43, w, 3)), shirt, { outline: false });
     if (dir === 'up') {
@@ -637,13 +654,13 @@ function drawAccessoryFront(px, dir, id, by) {
   else if (id === 'clip_star') stamp(px, side ? 26 : 31, 15 + by, ['..S..', 'SSSSS', '.SSS.', 'S...S'], { S: '#ffd24f' });
   else if (id === 'glasses') {
     const G = { G: '#4d3b57' };
-    const lens = ['.GGGGG.', 'G.....G', 'G.....G', 'G.....G', 'G.....G', '.GGGGG.'];
+    const lens = ['.GGGGGG.', 'G......G', 'G......G', 'G......G', 'G......G', 'G......G', '.GGGGGG.'];
     if (side) {
-      stamp(px, 11, 25 + by, lens.map((r) => r.slice(0, 1) + r.slice(1, 5) + r.slice(6)), G);
-      stamp(px, 19, 25 + by, lens, G);
-      dot(px, 17, 27 + by, G.G, 2, 1);
+      stamp(px, 11, 24 + by, lens.map((r) => r.slice(0, 6) + r[7]), G);
+      stamp(px, 20, 24 + by, lens, G);
+      dot(px, 18, 26 + by, G.G, 2, 1);
     } else {
-      stamp(px, 14, 24 + by, lens, G);
+      stamp(px, 13, 24 + by, lens, G);
       stamp(px, 27, 24 + by, lens, G);
       dot(px, 21, 26 + by, G.G, 6, 1);
     }
@@ -691,7 +708,11 @@ export function renderPixels(rawLook, dir, pose = {}) {
   const extra = def.extra ? hairExtra(d, def.extra, by) : null;
   const onTop = def.extra === 'buns' || def.extra === 'knot';
 
-  if (extra && (d !== 'up' || onTop)) paint(px, extra, hair);
+  const paintHair = (m, top, height) => {
+    paint(px, m, hair);
+    strands(px, m, hair, top + by, height);
+  };
+  if (extra && (d !== 'up' || onTop)) paintHair(extra, onTop ? 3 : 12, onTop ? 14 : 34);
   drawBackpack(px, d, look, by, 'under');
   drawLegs(px, d, look, frame);
   if (d !== 'left') {
@@ -713,10 +734,12 @@ export function renderPixels(rawLook, dir, pose = {}) {
   // Nhìn từ sau, tóc dài/bob liền một khối với đỉnh đầu (không có đường viền cắt ngang)
   const merged = d === 'up' && ['bobback', 'long', 'wavy'].includes(def.extra);
   if (merged) for (let i = 0; i < cap.length; i++) cap[i] |= extra[i];
-  paint(px, cap, hair);
+  // Tóc mái đổ bóng xuống trán
+  if (d !== 'up') for (let i = PW * 2; i < px.length; i++) if (!cap[i] && (px[i] === SKIN.b) && cap[i - PW]) px[i] = SKIN.d;
+  paintHair(cap, 8, merged ? 40 : 26);
   hairShine(px, cap, d, hair, by);
   if (d === 'left' && def.ear) paint(px, shape((s) => s.ell(30.5, 27 + by, 2.4, 3)), SKIN, { flat: true });
-  if (extra && d === 'up' && !onTop && !merged) paint(px, extra, hair);
+  if (extra && d === 'up' && !onTop && !merged) paintHair(extra, 12, 34);
   // Dây buộc tóc
   if (def.extra === 'pony' || def.extra === 'twin') {
     const ties = d === 'up' ? (def.extra === 'twin' ? [10, 35] : [10]) : def.extra === 'twin' && d === 'down' ? [10, 35] : [35];

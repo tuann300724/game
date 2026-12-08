@@ -1,256 +1,245 @@
 // Vẽ ngoại thất nhà theo mẫu (nhà gỗ, cấp 4, hai tầng, biệt thự) + quầng sáng cửa sổ ban đêm + biển "Bán".
-import { shade } from './chibi.js';
+import { Pix, hash, mix, pixTexture, ramp } from './pixelKit.js';
 
-const RES = 2;
-export const HOUSE_SCALE = 1 / RES;
+/** Bản vẽ theo lưới pixel của bản đồ nên hiển thị đúng cỡ gốc. */
+export const HOUSE_SCALE = 1;
+
+const WOOD = ramp('#c98f62');
+const STONE = ramp('#d8cbd2');
+const TRIM = ramp('#fff4e2');
+const FLOWERS = ['#ff8fab', '#ffd166', '#ffffff', '#cfb4ff'];
 
 /** Kích thước bản vẽ nhà (px) cho lô rộng `lotW` ô; thân nhà luôn cao 2 ô ở mặt đất. */
 export function houseArtSize(style, lotW, tile = 32) {
   const w = lotW * tile + 8;
-  const extra = { cabin: 34, cottage: 40, twostory: 78, villa: 92 }[style] ?? 40;
+  const extra = { cabin: 50, cottage: 56, twostory: 98, villa: 112 }[style] ?? 50;
   return { w, h: 2 * tile + extra };
 }
+
+const upperHeight = (style) => ({ twostory: 42, villa: 48 }[style] ?? 0);
 
 /** Danh sách cửa sổ (x, y, w, h) theo kiểu nhà — dùng chung cho tranh nhà và quầng sáng ban đêm. */
 function windows(style, W, H, tile) {
   const bodyTop = H - 2 * tile;
-  const list = [
-    [12, bodyTop + 14, 16, 14],
-    [W - 28, bodyTop + 14, 16, 14],
-  ];
-  if (style === 'twostory' || style === 'villa') {
-    const upperTop = bodyTop - (style === 'villa' ? 46 : 38);
-    list.push([16, upperTop + 8, 16, 14], [W / 2 - 8, upperTop + 8, 16, 14], [W - 32, upperTop + 8, 16, 14]);
+  const list = [];
+  const perSide = Math.max(1, Math.floor((W / 2 - 22) / 46));
+  const gap = (W / 2 - 22) / perSide;
+  for (let i = 0; i < perSide; i++) {
+    const x = Math.round(4 + gap * (i + 0.5) - 8);
+    for (const wx of [x, W - 16 - x]) {
+      list.push([wx, bodyTop + 22, 16, 16]);
+      if (upperHeight(style)) list.push([wx, bodyTop - upperHeight(style) + 14, 16, 16]);
+    }
   }
+  if (upperHeight(style)) list.push([W / 2 - 8, bodyTop - upperHeight(style) + 14, 16, 16]);
   return list;
 }
 
-/**
- * Vẽ căn nhà vào ctx tại gốc (0,0), kích thước houseArtSize().
- * @param {{wall_color: string, roof_color: string}} colors
- */
-export function drawHouse(ctx, style, lotW, colors, tile = 32) {
+/** Tường: 'logs' thân gỗ ngang, 'plaster' vữa có vài viên gạch lộ. */
+function drawWall(p, x0, y0, w, h, color, kind) {
+  const r = ramp(color);
+  const soft = mix(color, '#a9789c', 0.14);
+  const seam = mix(color, '#8a5a78', 0.26);
+  p.area(x0, y0, w, h, (x, y) => {
+    const l = x - x0;
+    const t = y - y0;
+    if (l === 0 || l === w - 1) return r.o;
+    if (t < 4) return r.d; // bóng mái đổ xuống
+    if (kind === 'logs') return t % 8 === 7 ? r.d : t % 8 === 0 ? r.h : t % 8 === 6 || hash(x >> 3, y, 1) > 0.93 ? soft : r.b;
+    const brick = hash(Math.floor((x + (t >> 2 & 1) * 4) / 8), t >> 2, 2) > 0.93;
+    if (brick) return t % 4 === 3 || (x + (t >> 2 & 1) * 4) % 8 === 7 ? seam : soft;
+    return l < 3 ? r.h : l > w - 5 ? soft : r.b;
+  });
+  // Cột góc
+  for (const x of [x0, x0 + w - 5]) p.area(x, y0 + 4, 5, h - 4, (ix) => (ix === x || ix === x + 4 ? WOOD.o : ix === x + 1 ? WOOD.l : WOOD.b));
+}
+
+/** Mái ngói vảy hình thang: rộng ở dưới, thu vào `inset` px ở nóc. */
+function drawRoof(p, x0, y0, w, h, inset, color) {
+  const r = ramp(color);
+  const deep = mix(color, '#553070', 0.4);
+  p.area(x0, y0, w, h, (x, y) => {
+    const t = (y - y0) / (h - 1);
+    const left = x0 + Math.round(inset * (1 - t));
+    const right = x0 + w - 1 - Math.round(inset * (1 - t));
+    if (x < left || x > right) return null;
+    if (x === left || x === right || y === y0 || y === y0 + h - 1) return r.o;
+    if (y < y0 + 4) return y === y0 + 1 ? r.h : r.l; // nóc
+    if (y > y0 + h - 5) return y === y0 + h - 4 ? '#fffaf0' : TRIM.d; // diềm trắng
+    const row = Math.floor((y - y0) / 6);
+    const a = (y - y0) % 6;
+    const b = (x + (row & 1) * 4) % 8;
+    if (a === 5 || (a === 4 && (b === 0 || b === 7))) return deep;
+    if (b === 7) return r.d;
+    const v = hash(Math.floor((x + (row & 1) * 4) / 8), row, 3);
+    if (a === 0) return r.d;
+    return a === 1 && b > 0 && b < 5 ? r.l : v > 0.85 ? r.l : v < 0.15 || x > right - 6 ? r.d : r.b;
+  });
+}
+
+/** Đầu hồi tam giác nhô ra phía trước, có cửa sổ tròn. */
+function drawGable(p, cx, top, half, h, wall, roof) {
+  const r = ramp(roof);
+  const wr = ramp(wall);
+  p.area(cx - half - 3, top, half * 2 + 6, h, (x, y) => {
+    const d = Math.abs(x + 0.5 - cx) - ((y - top) / h) * half;
+    if (d > 3) return null;
+    if (d > 2) return r.o;
+    if (d > -2) return x < cx ? r.l : r.b;
+    if (d > -3.2) return r.o;
+    return d > -5 ? wr.d : wr.b;
+  });
+  if (h > 20) {
+    p.ball(cx, top + h * 0.66, 5, 5, TRIM);
+    p.area(cx - 3, top + h * 0.66 - 3, 6, 6, (x, y) => (x === Math.floor(cx) || y === Math.floor(top + h * 0.66) ? '#fffaf0' : '#8fd4ee'));
+  }
+}
+
+function drawWindow(p, x, y, w, h, roof, flowers) {
+  const s = ramp(mix(roof, '#ffffff', 0.12));
+  for (const sx of [x - 5, x + w]) p.area(sx, y, 5, h, (ix, iy) => (ix === sx || ix === sx + 4 || iy === y || iy === y + h - 1 ? s.o : (iy - y) % 3 === 0 ? s.d : s.b));
+  p.area(x, y, w, h, (ix, iy) => {
+    const l = ix - x;
+    const t = iy - y;
+    if (l === 0 || t === 0 || l === w - 1 || t === h - 1) return TRIM.o;
+    if (l === 1 || t === 1 || l === w - 2 || t === h - 2 || l === w / 2 || t === h / 2) return '#fffaf0';
+    const g = l + t;
+    return g > 9 && g < 13 ? '#e8fbff' : t < h / 2 ? '#8fd4ee' : '#aee4f5';
+  });
+  if (!flowers) return;
+  p.area(x - 2, y + h - 3, w + 4, 4, (ix, iy) => (hash(ix, iy, 5) > 0.25 ? (hash(ix, iy, 6) > 0.5 ? '#8fd07f' : '#5fa565') : null));
+  for (let i = 0; i < 5; i++) p.area(x - 1 + i * 4, y + h - 4 + (i % 2), 2, 2, FLOWERS[i % 4]);
+  p.box(x - 3, y + h, w + 6, 5, WOOD);
+}
+
+function drawDoor(p, cx, bottom) {
+  p.area(cx - 11, bottom - 32, 22, 32, (x, y) => {
+    const l = Math.abs(x + 0.5 - cx);
+    const t = y - (bottom - 32);
+    const arch = t < 9 ? Math.sqrt(Math.max(0, 121 - ((9 - t) * 1.22) ** 2)) : 11;
+    if (l > arch) return null;
+    if (l > arch - 1 || t === 0) return WOOD.o;
+    if (l > arch - 3 || t < 3) return '#fff0d8';
+    if (l > arch - 4) return WOOD.o;
+    return (x - cx + 20) % 5 === 0 ? WOOD.d : t < 8 ? WOOD.l : WOOD.b;
+  });
+  p.area(cx - 3, bottom - 25, 6, 7, (x, y) => (x === cx - 3 || x === cx + 2 || y === bottom - 25 || y === bottom - 19 ? WOOD.o : '#bfeaf7'));
+  p.area(cx + 4, bottom - 14, 2, 2, '#ffd76a');
+}
+
+/** Mái hiên sọc. */
+function drawAwning(p, x0, y0, w, color) {
+  const r = ramp(color);
+  p.area(x0, y0, w, 11, (x, y) => {
+    const t = y - y0;
+    const stripe = Math.floor((x - x0) / 5) & 1;
+    const b = (x - x0) % 5;
+    if (t > 8 && (t === 10 ? b === 0 || b === 4 : false)) return null;
+    if (t === 0 || t === 10 || x === x0 || x === x0 + w - 1) return r.o;
+    if (t === 7) return stripe ? TRIM.d : r.d;
+    return stripe ? '#fffaf0' : t < 3 ? r.l : r.b;
+  });
+}
+
+function drawChimney(p, x, y, h) {
+  const r = ramp('#e2a08e');
+  p.area(x, y + 4, 12, h, (ix, iy) => (ix === x || ix === x + 11 ? r.o : iy % 4 === 0 || (ix + (iy >> 2 & 1) * 3) % 6 === 0 ? r.d : ix < x + 4 ? r.l : r.b));
+  p.box(x - 2, y, 16, 5, STONE);
+}
+
+function drawFoundation(p, x0, y0, w) {
+  p.area(x0, y0, w, 7, (x, y) => (y === y0 + 6 || x === x0 || x === x0 + w - 1 ? STONE.o : (x + Math.floor(hash(x >> 4, 1, 7) * 3)) % 9 === 0 ? STONE.d : y === y0 ? STONE.h : STONE.b));
+}
+
+function bush(p, cx, cy) {
+  p.ball(cx, cy, 6, 5.5, ramp('#7cc878'));
+  [[-3, -1], [2, -3], [3, 2]].forEach(([dx, dy], i) => p.area(cx + dx, cy + dy, 2, 2, FLOWERS[i]));
+}
+
+/** Căn nhà của người chơi. Trả về Pix kích thước houseArtSize(). */
+function buildHouse(style, lotW, colors, tile = 32) {
   const { w: W, h: H } = houseArtSize(style, lotW, tile);
   const wall = colors.wall_color;
   const roof = colors.roof_color;
-  const wallLine = shade(wall, -0.24);
-  const roofLine = shade(roof, -0.28);
+  const p = new Pix(W, H);
   const bodyTop = H - 2 * tile;
-  const x0 = 4;
-  const bodyW = W - 8;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-
-  const box = (x, y, w, h, fill, stroke, r = 6, lw = 1.8) => {
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    if (stroke) {
-      ctx.lineWidth = lw;
-      ctx.strokeStyle = stroke;
-      ctx.stroke();
-    }
-  };
-
-  const roofTri = (left, right, base, peak) => {
-    // Đổ bóng mái lên tường
-    ctx.fillStyle = 'rgba(91, 74, 104, 0.12)';
-    ctx.fillRect(left + 6, base - 1, right - left - 12, 5);
-
-    ctx.beginPath();
-    ctx.moveTo(left, base);
-    ctx.lineTo((left + right) / 2, peak);
-    ctx.lineTo(right, base);
-    ctx.closePath();
-    ctx.fillStyle = roof;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = roofLine;
-    ctx.stroke();
-
-    // Đường ngói mềm mại
-    ctx.strokeStyle = shade(roof, 0.32);
-    ctx.lineWidth = 2.2;
-    for (let i = 1; i < 4; i++) {
-      const yy = base - (base - peak) * (i / 4);
-      const half = ((right - left) / 2) * (1 - i / 4);
-      ctx.beginPath();
-      ctx.moveTo((left + right) / 2 - half + 8, yy);
-      ctx.lineTo((left + right) / 2 + half - 8, yy);
-      ctx.stroke();
-    }
-
-    // Viền diềm mái sò dễ thương
-    const scallopCount = Math.max(6, Math.floor((right - left) / 14));
-    const step = (right - left) / scallopCount;
-    ctx.fillStyle = shade(roof, 0.18);
-    ctx.strokeStyle = roofLine;
-    ctx.lineWidth = 1.3;
-    for (let i = 0; i < scallopCount; i++) {
-      ctx.beginPath();
-      ctx.arc(left + (i + 0.5) * step, base, step * 0.48, 0, Math.PI);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // Cửa sổ tròn nhỏ trên gác mái
-    const midX = (left + right) / 2;
-    const midY = peak + (base - peak) * 0.52;
-    if (base - peak >= 24) {
-      ctx.fillStyle = '#cdeefc';
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(midX, midY, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-  };
-
-  // Bóng nền dưới chân nhà
-  ctx.fillStyle = 'rgba(70, 50, 90, 0.14)';
-  ctx.beginPath();
-  ctx.roundRect(x0, H - 5, bodyW, 7, 4);
-  ctx.fill();
-
-  if (style === 'cabin') {
-    box(x0 + 4, bodyTop, bodyW - 8, 2 * tile, wall, wallLine);
-    ctx.strokeStyle = shade(wall, -0.1);
-    ctx.lineWidth = 1.4;
-    for (let y = bodyTop + 10; y < H - 8; y += 9) {
-      ctx.beginPath();
-      ctx.moveTo(x0 + 7, y);
-      ctx.lineTo(x0 + bodyW - 7, y);
-      ctx.stroke();
-    }
-    // Ống khói ấm áp
-    box(W - 30, 6, 11, 20, '#e8b4a8', '#b87f74', 3);
-    roofTri(x0 - 2, x0 + bodyW + 2, bodyTop + 6, 2);
-  } else if (style === 'cottage') {
-    box(x0 + 2, bodyTop, bodyW - 4, 2 * tile, wall, wallLine);
-    box(W - 32, 6, 11, 20, shade(roof, -0.15), roofLine, 3);
-    roofTri(x0 - 4, x0 + bodyW + 4, bodyTop + 6, 2);
-  } else {
-    const upperH = style === 'villa' ? 46 : 38;
-    const upperTop = bodyTop - upperH;
-    box(x0 + 2, upperTop, bodyW - 4, upperH + 6, shade(wall, -0.03), wallLine);
-    box(x0 + 2, bodyTop, bodyW - 4, 2 * tile, wall, wallLine);
-    // Phào chỉ ngăn tầng
-    box(x0, bodyTop - 2, bodyW, 5, '#fffaf2', wallLine, 2.5, 1.3);
-    box(W - 32, 6, 11, 20, shade(roof, -0.15), roofLine, 3);
-    roofTri(x0 - 4, x0 + bodyW + 4, upperTop + 6, 2);
-    if (style === 'villa') {
-      box(x0 - 2, upperTop - 8, 18, upperH + 2 * tile + 8, shade(wall, 0.14), wallLine, 4);
-      box(W - 20, upperTop - 8, 18, upperH + 2 * tile + 8, shade(wall, 0.14), wallLine, 4);
-      roofTri(x0 - 4, x0 + 18, upperTop - 6, upperTop - 26);
-      roofTri(W - 22, W, upperTop - 6, upperTop - 26);
-      ctx.fillStyle = '#ffffff';
-      for (let i = 0; i < 7; i++) ctx.fillRect(W / 2 - 24 + i * 8, bodyTop - 8, 3, 8);
-      ctx.fillRect(W / 2 - 26, bodyTop - 10, 54, 3);
+  const up = upperHeight(style);
+  const roofBottom = bodyTop - up + 8;
+  const villa = style === 'villa';
+  const roofTop = villa ? 12 : 8;
+  drawWall(p, 4, bodyTop - up, W - 8, 2 * tile + up, wall, style === 'cabin' ? 'logs' : 'plaster');
+  if (up) p.area(2, bodyTop + 2, W - 4, 5, (x, y) => (y === bodyTop + 2 ? TRIM.h : y === bodyTop + 6 ? TRIM.o : x % 12 < 2 ? TRIM.d : TRIM.b));
+  drawFoundation(p, 4, H - 7, W - 8);
+  drawChimney(p, W - 46, 1, 26);
+  drawRoof(p, 0, roofTop, W, roofBottom - roofTop, 18, roof);
+  for (const [x, y, w, h] of windows(style, W, H, tile)) drawWindow(p, x, y, w, h, roof, true);
+  if (villa) {
+    // Hai tháp hai bên
+    for (const x of [0, W - 34]) {
+      drawWall(p, x, bodyTop - up, 34, 2 * tile + up, mix(wall, '#ffffff', 0.3), 'plaster');
+      drawFoundation(p, x, H - 7, 34);
+      drawRoof(p, x, 2, 34, bodyTop - up + 4, 16, roof);
+      for (const y of [bodyTop - up + 16, bodyTop + 22]) drawWindow(p, x + 9, y, 16, 16, roof, true);
     }
   }
+  const gh = Math.min(roofBottom - roofTop - 2, 42);
+  drawGable(p, W / 2, roofBottom - gh, Math.round(gh * 0.85), gh, wall, roof);
+  p.area(W / 2 - 15, H - 3, 30, 3, (_x, y) => (y === H - 3 ? STONE.h : STONE.d));
+  drawDoor(p, W / 2, H - 2);
+  drawAwning(p, W / 2 - 18, H - 43, 36, roof);
+  bush(p, W / 2 - 20, H - 7);
+  bush(p, W / 2 + 20, H - 7);
+  return p;
+}
 
-  // Chân tường đá ấm
-  ctx.fillStyle = '#ebe2d8';
-  ctx.strokeStyle = wallLine;
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.roundRect(x0 + 3, H - 8, bodyW - 6, 8, [0, 0, 5, 5]);
-  ctx.fill();
-  ctx.stroke();
+/* ------------------------ Cửa tiệm ở Sảnh chính ------------------------ */
+/** Biểu tượng 9×9 trên biển hiệu; chữ cái tra ở SIGN_COLORS. */
+const SIGNS = {
+  'Nhà Trưởng Làng': ['..r...r..', '.rrr.rrr.', 'rrrrrrrrr', 'rrrrrrrrr', '.rrrrrrr.', '..rrrrr..', '...rrr...', '....r....'],
+  'Tiệm Tạp Hóa': ['..bbbbb..', '..b...b..', '.yyyyyyy.', '.yoyoyoy.', '.yyyyyyy.', '.yoyoyoy.', '..yyyyy..'],
+  'Tiệm Cá': ['...uuu...', 'u.uuuuuu.', 'uuuuuuwku', 'uuuuuuuuu', 'u.uuuuuu.', '...uuu...'],
+  'Xưởng Mộc': ['.kkkkkk..', '.kkkkkkk.', '.kkkkkk..', '...bb....', '...bb....', '...bb....', '...bb....', '...bb....'],
+  'Lò Rèn': ['kkkkkkkkk', '.kkkkkkk.', '...kkk...', '...kkk...', '..kkkkk..', '.kkkkkkk.'],
+  'Tiệm Sách': ['.........', 'uuuu.uuuu', 'uwwwuwwwu', 'uwwwuwwwu', 'uwwwuwwwu', 'uuuuuuuuu'],
+  'Tiệm Thú Cưng': ['..b...b..', '.bb...bb.', 'b.......b', 'bb.bbb.bb', '..bbbbb..', '.bbbbbbb.', '.bbb.bbb.'],
+  'Tiệm Bánh Ngọt': ['....r....', '...pwp...', '..ppppp..', '.ppwpppp.', '.ppppwpp.', '..ooooo..', '..oyoyo..', '...ooo...'],
+  'Quán Trà Sữa': ['.....r...', '....r....', '.wwwwwww.', '..ooooo..', '..ooooo..', '..okoko..', '...kok...'],
+  'Bưu Điện': ['.........', 'kkkkkkkkk', 'kwkwwwkwk', 'kwwkwkwwk', 'kwwwrwwwk', 'kwwwwwwwk', 'kkkkkkkkk'],
+  'Thư Viện': ['rr.uu.gg.', 'rr.uu.gg.', 'rryuuygg.', 'rryuuyggo', 'rryuuyggo', 'rryuuyggo', 'bbbbbbbbb'],
+  'Tiệm Đồ Chơi': ['.bb...bb.', '.bbbbbbb.', '.bkbbbkb.', '.bbbkbbb.', '..bbbbb..', '.bbwwwbb.', '.bbwwwbb.', '.bb...bb.'],
+  'Quán Mì': ['...b..b..', '...b.b...', '.yyyyyyy.', 'rrrrrrrrr', 'rwrwrwrwr', '.rrrrrrr.', '..rrrrr..'],
+  'Tiệm Hoa': ['..pp.pp..', '.pppyppp.', '..pyyyp..', '.pppyppp.', '..ppgpp..', '.g..g..g.', '..ggggg..', '....g....'],
+  'Quán Kem': ['...ppp...', '..pwppp..', '..ppppp..', '..ooooo..', '..oyoyo..', '...ooo...', '...oyo...', '....o....'],
+  'Khách Sạn Mây': ['...uuu...', '..uwwwu..', '.uwwwwuu.', 'uwwwwwwwu', 'uwwwwwwwu', '.uuuuuuu.'],
+  'Nhà Hàng Biển': ['r.......r', 'rr.k.k.rr', '.r.r.r.r.', '.rrrrrrr.', '..rrrrr..', '.r.rrr.r.', 'r..r.r..r'],
+};
+const SIGN_COLORS = { r: '#ee6a7c', p: '#ff9fc0', y: '#ffd76a', o: '#e0a064', b: '#a8704c', u: '#6fb4e4', g: '#72bd78', k: '#5c4b78', w: '#ffffff' };
 
-  // Cửa sổ kèm chớp màu pastel + bồn hoa tầng trệt
-  const groundFloor = bodyTop + 4;
-  for (const [wx, wy, ww, wh] of windows(style, W, H, tile)) {
-    // Cánh chớp hai bên
-    box(wx - 4, wy + 1, 4, wh - 2, shade(roof, 0.15), roofLine, 2, 1);
-    box(wx + ww, wy + 1, 4, wh - 2, shade(roof, 0.15), roofLine, 2, 1);
-    // Khung kính
-    box(wx, wy, ww, wh, '#cdeefc', '#ffffff', 4, 1.8);
-    // Ánh phản chiếu kính
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(wx + 3, wy + wh - 4);
-    ctx.lineTo(wx + 7, wy + 3);
-    ctx.stroke();
-    // Song cửa chữ thập
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(wx + ww / 2, wy + 1);
-    ctx.lineTo(wx + ww / 2, wy + wh - 1);
-    ctx.moveTo(wx + 1, wy + wh / 2);
-    ctx.lineTo(wx + ww - 1, wy + wh / 2);
-    ctx.stroke();
-
-    // Bồn hoa dưới cửa sổ tầng trệt
-    if (wy >= groundFloor) {
-      box(wx - 2, wy + wh - 1, ww + 4, 5, '#c9966b', '#8e6240', 2, 1);
-      for (const [fx, fc] of [[wx + 3, '#ff8fab'], [wx + ww / 2, '#ffd166'], [wx + ww - 3, '#a8e6cf']]) {
-        ctx.fillStyle = fc;
-        ctx.beginPath();
-        ctx.arc(fx, wy + wh - 2, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
-
-  // Bậc thềm đá + thảm chùi chân pastel trước cửa
-  const doorW = 20;
-  ctx.fillStyle = '#dfd5cb';
-  ctx.beginPath();
-  ctx.roundRect(W / 2 - doorW / 2 - 4, H - 3, doorW + 8, 4, 2);
-  ctx.fill();
-  ctx.fillStyle = '#ffb3c7';
-  ctx.beginPath();
-  ctx.roundRect(W / 2 - 8, H - 2, 16, 3, 1.5);
-  ctx.fill();
-
-  // Cửa ra vào vòm gỗ ấm
-  ctx.beginPath();
-  ctx.roundRect(W / 2 - doorW / 2, H - 30, doorW, 28, [10, 10, 2, 2]);
-  ctx.fillStyle = '#c9976d';
-  ctx.fill();
-  ctx.lineWidth = 1.8;
-  ctx.strokeStyle = '#8e6240';
-  ctx.stroke();
-  // Ô kính nhỏ trên cửa
-  box(W / 2 - 4, H - 24, 8, 7, '#dff4ff', '#8e6240', 3, 1.2);
-  // Tay nắm vàng
-  ctx.fillStyle = '#ffe08a';
-  ctx.beginPath();
-  ctx.arc(W / 2 + 5.5, H - 14, 1.8, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Mái hiên sọc nhỏ xinh trên cửa
-  const awX = W / 2 - doorW / 2 - 5;
-  const awY = H - 35;
-  const awW = doorW + 10;
-  for (let i = 0; i < 5; i++) {
-    ctx.fillStyle = i % 2 === 0 ? roof : '#fffaf2';
-    ctx.beginPath();
-    ctx.roundRect(awX + i * (awW / 5), awY, awW / 5 + 0.5, 6, [2, 2, 3, 3]);
-    ctx.fill();
-  }
-  ctx.strokeStyle = roofLine;
-  ctx.lineWidth = 1.2;
-  ctx.strokeRect(awX, awY, awW, 6);
-
-  // Hai chậu cây nhỏ hai bên cửa
-  for (const px of [W / 2 - doorW / 2 - 9, W / 2 + doorW / 2 + 9]) {
-    box(px - 3.5, H - 7, 7, 6, '#e29d7b', '#a46447', 2, 1);
-    ctx.fillStyle = '#88d498';
-    ctx.beginPath();
-    ctx.arc(px, H - 10, 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ff9ebb';
-    ctx.beginPath();
-    ctx.arc(px - 1.5, H - 11, 1.5, 0, Math.PI * 2);
-    ctx.arc(px + 2, H - 9.5, 1.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
+/** Nhà/tiệm trong làng: mặt tiền gỗ hoặc vữa, mái ngói, mái hiên sọc và biển hiệu vẽ biểu tượng nghề. */
+export function shopTexture(scene, b, tile) {
+  return pixTexture(scene, `shop_${b.name}`, () => {
+    const W = b.w * tile + 8;
+    const wallH = b.h * tile;
+    const roofH = 46;
+    const H = wallH + roofH - 4;
+    const p = new Pix(W, H);
+    const kind = hash(b.x, b.y, 8) > 0.5 ? 'logs' : 'plaster';
+    drawWall(p, 5, H - wallH, W - 10, wallH, b.wall, kind);
+    drawFoundation(p, 5, H - 7, W - 10);
+    drawChimney(p, hash(b.x, b.y, 9) > 0.5 ? W - 30 : 18, 0, 20);
+    drawRoof(p, 0, 6, W, roofH, 14, b.roof);
+    for (const x of [13, W - 29]) drawWindow(p, x, H - wallH + 24, 16, 16, b.roof, true);
+    drawDoor(p, W / 2, H - 1);
+    drawAwning(p, W / 2 - 18, H - 42, 36, b.roof);
+    // Biển hiệu tròn giữa mái
+    p.ball(W / 2, 27, 11, 11, ramp('#fff4e2'));
+    p.area(W / 2 - 8, 19, 16, 16, (x, y) => ((x + 0.5 - W / 2) ** 2 + (y + 0.5 - 27) ** 2 < 72 ? '#fffaf0' : null));
+    const sign = SIGNS[b.name] ?? SIGNS['Nhà Trưởng Làng'];
+    p.stamp(W / 2 - 4, 27 - Math.floor(sign.length / 2), sign, SIGN_COLORS);
+    bush(p, W / 2 - 18, H - 6);
+    bush(p, W / 2 + 18, H - 6);
+    return p;
+  });
 }
 
 /** Quầng sáng vàng ở các cửa sổ (đặt chồng lên nhà với blend ADD vào ban đêm). */
@@ -272,62 +261,38 @@ export function drawHouseGlow(ctx, style, lotW, tile = 32) {
 
 /** Texture nhà theo kiểu + màu (cache theo key). */
 export function houseTexture(scene, style, lotW, colors) {
-  const key = `hx_${style}_${lotW}_${colors.wall_color}_${colors.roof_color}`;
-  if (scene.textures.exists(key)) return key;
-  const { w, h } = houseArtSize(style, lotW);
-  const tex = scene.textures.createCanvas(key, w * RES, h * RES);
-  const ctx = tex.getContext();
-  ctx.scale(RES, RES);
-  drawHouse(ctx, style, lotW, colors);
-  tex.refresh();
-  return key;
+  return pixTexture(scene, `hx_${style}_${lotW}_${colors.wall_color}_${colors.roof_color}`, () => buildHouse(style, lotW, colors));
 }
 
 export function houseGlowTexture(scene, style, lotW) {
   const key = `hglow_${style}_${lotW}`;
   if (scene.textures.exists(key)) return key;
   const { w, h } = houseArtSize(style, lotW);
-  const tex = scene.textures.createCanvas(key, w * RES, h * RES);
-  const ctx = tex.getContext();
-  ctx.scale(RES, RES);
-  drawHouseGlow(ctx, style, lotW);
+  const tex = scene.textures.createCanvas(key, w, h);
+  drawHouseGlow(tex.getContext(), style, lotW);
   tex.refresh();
   return key;
 }
 
 /** dataURL xem trước căn nhà (dùng trong bảng mua nhà / ngoại thất). */
 export function housePreview(style, lotW, colors, maxW = 150) {
-  const { w, h } = houseArtSize(style, lotW);
-  const k = maxW / w;
+  const src = buildHouse(style, lotW, colors).canvas();
+  // Giữ đủ điểm ảnh cho màn hình nét cao, trình duyệt tự thu về đúng cỡ
+  const k = Math.max(1, Math.round((maxW * 2) / src.width));
   const c = document.createElement('canvas');
-  c.width = Math.round(w * k);
-  c.height = Math.round(h * k);
+  c.width = src.width * k;
+  c.height = src.height * k;
   const ctx = c.getContext('2d');
-  ctx.scale(k, k);
-  drawHouse(ctx, style, lotW, colors);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(src, 0, 0, c.width, c.height);
   return c.toDataURL();
 }
 
 export function saleSignTexture(scene) {
-  const key = 'sale_sign';
-  if (scene.textures.exists(key)) return key;
-  const tex = scene.textures.createCanvas(key, 40 * RES, 40 * RES);
-  const ctx = tex.getContext();
-  ctx.scale(RES, RES);
-  ctx.fillStyle = '#b98a62';
-  ctx.fillRect(18, 18, 4, 22);
-  ctx.beginPath();
-  ctx.roundRect(3, 3, 34, 20, 5);
-  ctx.fillStyle = '#fffaf2';
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#c99f7a';
-  ctx.stroke();
-  ctx.fillStyle = '#e2627f';
-  ctx.font = 'bold 11px Quicksand, "Segoe UI", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('BÁN', 20, 13.5);
-  tex.refresh();
-  return key;
+  return pixTexture(scene, 'sale_sign', () => {
+    const p = new Pix(40, 40);
+    p.box(18, 20, 5, 19, WOOD).box(3, 4, 34, 18, TRIM);
+    p.stamp(9, 9, ['rrr..rr..r..r', 'r..r.r.r.rr.r', 'rrr..rrr.r.rr', 'r..r.r.r.r..r', 'rrr..r.r.r..r'], { r: '#e2627f' });
+    return p.shadow(20, 37, 8, 2.4);
+  });
 }

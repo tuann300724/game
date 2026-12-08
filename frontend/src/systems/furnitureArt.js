@@ -1,9 +1,9 @@
 // Vẽ nội thất bằng canvas: đồ nhìn từ trên xuống (xoay được), đồ nhìn chính diện (tủ, cây, đèn...),
 // đồ treo tường, đồ để bàn và đồ sân vườn. Mỗi món một texture, dùng chung cho phòng và icon DOM.
+import { fitIcon, pixelize } from './pixelKit.js';
 import { shade } from './chibi.js';
 
 export const CELL = 32;
-const RES = 2;
 
 // Đồ nhìn từ trên xuống: xoay bằng cách quay ảnh
 const TOPDOWN = new Set(['bed', 'table', 'table_round', 'chair', 'armchair', 'sofa', 'rug_round', 'rug_rect', 'rug_cloud']);
@@ -553,41 +553,24 @@ export function drawFurniture(ctx, def) {
   }
 }
 
-/** Texture Phaser cho món đồ (vẽ gấp đôi để nét khi phóng to). */
+const pixelArt = (def) => {
+  const { w, h } = artSize(def);
+  return pixelize(w, h, (ctx) => drawFurniture(ctx, def));
+};
+
+/** Texture Phaser (pixel, cỡ gốc) cho món đồ. */
 export function furnitureTexture(scene, def) {
   const key = `furn_${def.id}`;
-  if (scene.textures.exists(key)) return key;
-  const { w, h } = artSize(def);
-  const tex = scene.textures.createCanvas(key, w * RES, h * RES);
-  const ctx = tex.getContext();
-  ctx.scale(RES, RES);
-  drawFurniture(ctx, def);
-  tex.refresh();
+  if (!scene.textures.exists(key)) scene.textures.addCanvas(key, pixelArt(def)).setFilter(Phaser.Textures.FilterMode.NEAREST);
   return key;
 }
 
-export const FURN_SCALE = 1 / RES;
+export const FURN_SCALE = 1;
 
 const iconCache = new Map();
 /** dataURL icon cho DOM, vừa khung size×size. */
 export function furnitureIcon(def, size = 56) {
   const key = `${def.id}@${size}`;
-  if (iconCache.has(key)) return iconCache.get(key);
-  const { w, h } = artSize(def);
-  const src = document.createElement('canvas');
-  src.width = w * RES;
-  src.height = h * RES;
-  const sctx = src.getContext('2d');
-  sctx.scale(RES, RES);
-  drawFurniture(sctx, def);
-  const out = document.createElement('canvas');
-  out.width = size;
-  out.height = size;
-  const k = Math.min((size - 6) / (w * RES), (size - 6) / (h * RES));
-  const dw = w * RES * k;
-  const dh = h * RES * k;
-  out.getContext('2d').drawImage(src, (size - dw) / 2, (size - dh) / 2, dw, dh);
-  const url = out.toDataURL();
-  iconCache.set(key, url);
-  return url;
+  if (!iconCache.has(key)) iconCache.set(key, fitIcon(pixelArt(def), size * 2));
+  return iconCache.get(key);
 }

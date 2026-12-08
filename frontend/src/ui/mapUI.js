@@ -99,7 +99,7 @@ function renderBaseMap(world, scale, showLabels) {
       const tile = world.tiles[ch];
       ctx.fillStyle = tile?.color || '#bfe8b0';
       ctx.fillRect(x * scale, y * scale, Math.ceil(scale), Math.ceil(scale));
-      if (ch === 'T') {
+      if (ch === 'T' || ch === 'P') {
         ctx.fillStyle = '#7fc68e';
         ctx.beginPath();
         ctx.arc((x + 0.5) * scale, (y + 0.5) * scale, Math.max(1.5, scale * 0.42), 0, Math.PI * 2);

@@ -1,18 +1,14 @@
 // Texture ruộng: đất đã cuốc / đất ướt và từng giai đoạn của từng loại cây (vẽ bằng canvas).
 import { shade } from './chibi.js';
 import { drawProduce } from './icons.js';
+import { pixelize, upscale } from './pixelKit.js';
 
 export const CROP_W = 32;
 export const CROP_H = 44;
-const RES = 2; // vẽ gấp đôi cho nét khi camera zoom
 
+/** Vẽ pixel cỡ gốc rồi phóng đôi (nơi dùng hiển thị ở tỉ lệ 0.5). */
 function canvasTexture(scene, key, w, h, draw) {
-  if (scene.textures.exists(key)) return key;
-  const tex = scene.textures.createCanvas(key, w * RES, h * RES);
-  const ctx = tex.getContext();
-  ctx.scale(RES, RES);
-  draw(ctx);
-  tex.refresh();
+  if (!scene.textures.exists(key)) scene.textures.addCanvas(key, upscale(pixelize(w, h, draw, { outline: w > 8 }))).setFilter(Phaser.Textures.FilterMode.NEAREST);
   return key;
 }
 

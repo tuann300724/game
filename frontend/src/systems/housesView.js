@@ -1,9 +1,10 @@
 // Hiển thị căn nhà trên đảo riêng (ngoại thất, vườn, hàng rào, hộp thư, biển tên, đèn đêm).
 // Đảo của mình: tải từ /houses/me. Xem đảo người khác: dùng ảnh chụp có sẵn (opts.staticHouse).
 import { api } from '../api/client.js';
-import { shade } from './chibi.js';
 import { FURN_SCALE, furnitureTexture } from './furnitureArt.js';
 import { HOUSE_SCALE, houseGlowTexture, houseTexture, saleSignTexture } from './houseArt.js';
+import { mailboxPix, pathPix, yardFencePix } from './yardArt.js';
+import { pixTexture } from './pixelKit.js';
 
 const REFRESH_MS = 30000;
 const GLOW_DEPTH = 9.6e5; // trên lớp phủ ngày/đêm
@@ -119,19 +120,16 @@ export class HousesView {
     }
 
     if (!house) {
-      objs.push(scene.add.image(r.x + r.w / 2, r.y + r.h / 2 + 6, 'sale_sign').setScale(0.5).setOrigin(0.5, 1).setDepth(r.y + r.h / 2 + 6));
+      objs.push(scene.add.image(r.x + r.w / 2, r.y + r.h / 2 + 6, 'sale_sign').setOrigin(0.5, 1).setDepth(r.y + r.h / 2 + 6));
       return;
     }
 
     const tpl = this.templates[house.template_id];
-    // Nền cỏ che viền lô trống + lối đi lát đá trước cửa
-    const ground = scene.add.graphics().setDepth(-48);
-    ground.fillStyle(0xbfe8b0, 1);
-    ground.fillRect(r.x, r.y, r.w, r.h);
-    ground.fillStyle(0xefd6b0, 1);
     const door = this.doorOf(lot);
-    for (let y = door.y + 4; y < r.y + r.h; y += 9) ground.fillRoundedRect(door.x - 7, y, 14, 6, 3);
-    objs.push(ground);
+    const yard = r.h - 2 * this.s;
+    const addPix = (key, x, y, depth, build) => objs.push(scene.add.image(x, y, pixTexture(scene, key, build)).setOrigin(0, 0).setDepth(depth));
+    // Lối đá lát trước cửa
+    addPix(`hpath_${yard}`, door.x - 10, door.y + 2, -48, () => pathPix(yard));
 
     // Căn nhà
     const bodyBottom = r.y + 2 * this.s;
@@ -167,67 +165,15 @@ export class HousesView {
       );
     }
 
-    const toColorInt = (c) => {
-      if (c.startsWith('#')) return Phaser.Display.Color.HexStringToColor(c).color;
-      const m = c.match(/\d+/g);
-      return m ? Phaser.Display.Color.GetColor(+m[0], +m[1], +m[2]) : 0x9b8698;
-    };
-
     // Hàng rào quanh vườn (chừa lối vào giữa)
     const fence = this.data.housing.fence_styles.find((f) => f.id === house.fence_style);
     if (fence && fence.id !== 'none') {
-      const g = scene.add.graphics().setDepth(r.y + r.h);
-      const col = toColorInt(fence.color);
-      const dark = toColorInt(shade(fence.color, -0.25));
-      const top = bodyBottom + 4;
-      const bottom = r.y + r.h - 2;
-      const post = (x, y) => {
-        g.fillStyle(col, 1);
-        g.lineStyle(1.2, dark, 1);
-        g.fillRoundedRect(x - 2, y - 9, 4, 11, 2);
-        g.strokeRoundedRect(x - 2, y - 9, 4, 11, 2);
-      };
-      g.fillStyle(col, 1);
-      g.lineStyle(1, dark, 0.7);
-      g.fillRect(r.x + 1, bottom - 6, door.x - 12 - r.x, 2.5);
-      g.fillRect(door.x + 11, bottom - 6, r.x + r.w - door.x - 12, 2.5);
-      g.fillRect(r.x + 1, top, 2.5, bottom - top);
-      g.fillRect(r.x + r.w - 3.5, top, 2.5, bottom - top);
-      for (let x = r.x + 2; x <= door.x - 10; x += 10) post(x, bottom);
-      for (let x = r.x + r.w - 2; x >= door.x + 10; x -= 10) post(x, bottom);
-      for (let y = top + 8; y < bottom - 4; y += 12) {
-        post(r.x + 2, y);
-        post(r.x + r.w - 2, y);
-      }
-      if (fence.id === 'rao_hoa') {
-        g.fillStyle(0xff8fb8, 1);
-        for (let x = r.x + 6; x < r.x + r.w - 4; x += 12) if (Math.abs(x - door.x) > 12) g.fillCircle(x, bottom - 7, 2.2);
-      }
-      objs.push(g);
+      addPix(`hfence_${fence.id}_${r.w}_${yard}`, r.x, bodyBottom - 8, r.y + r.h, () => yardFencePix(r.w, yard + 8, fence));
     }
 
     // Hộp thư bên trái cửa
     const mb = this.data.housing.mailbox_styles.find((m) => m.id === house.mailbox_style);
-    if (mb) {
-      const mx = door.x - 22;
-      const my = bodyBottom + 20;
-      const g = scene.add.graphics().setDepth(my);
-      const col = toColorInt(mb.color);
-      g.fillStyle(0xa57650, 1);
-      g.fillRect(mx - 1.5, my - 10, 3, 10);
-      g.fillStyle(col, 1);
-      g.lineStyle(1.2, toColorInt(shade(mb.color, -0.28)), 1);
-      if (mb.id === 'bird') {
-        g.fillTriangle(mx - 7, my - 14, mx + 7, my - 14, mx, my - 21);
-        g.fillRect(mx - 6, my - 14, 12, 6);
-      } else {
-        g.fillRoundedRect(mx - 6, my - 17, 12, 8, 3);
-        g.strokeRoundedRect(mx - 6, my - 17, 12, 8, 3);
-      }
-      g.fillStyle(0xff5c5c, 1);
-      g.fillRect(mx + 5, my - 20, 1.5, 5);
-      objs.push(g);
-    }
+    if (mb) addPix(`hmail_${mb.id}`, door.x - 40, bodyBottom - 2, bodyBottom + 22, () => mailboxPix(mb));
 
     // Vườn
     const slots = tpl.garden_slots;
@@ -237,7 +183,7 @@ export class HousesView {
       const def = this.catalog[g.furniture_id];
       if (!def || g.slot >= slots) continue;
       objs.push(
-        scene.add.image(r.x + offs[g.slot], gardenBottom, furnitureTexture(scene, def)).setOrigin(0.5, 1).setScale(FURN_SCALE * 0.8).setDepth(gardenBottom),
+        scene.add.image(r.x + offs[g.slot], gardenBottom, furnitureTexture(scene, def)).setOrigin(0.5, 1).setScale(FURN_SCALE).setDepth(gardenBottom),
       );
     }
   }

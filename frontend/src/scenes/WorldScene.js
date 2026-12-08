@@ -227,8 +227,9 @@ export class WorldScene extends Phaser.Scene {
 
   applyZoom() {
     const { width, height } = this.scale;
-    const zoom = Phaser.Math.Clamp(Math.min(width / 720, height / 480), 1, 2);
-    this.cameras.main.setZoom(zoom);
+    // Zoom nguyên lần để mọi điểm ảnh to bằng nhau
+    const fit = Math.min(width / 720, height / 480);
+    this.cameras.main.setZoom(fit >= 2.75 ? 3 : fit >= 1.25 ? 2 : 1).setRoundPixels(true);
   }
 
   syncSprite() {

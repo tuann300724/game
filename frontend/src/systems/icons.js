@@ -1,5 +1,6 @@
 // Icon vật phẩm tự vẽ bằng canvas (cá, nông sản, hạt giống) — dùng cho DOM (túi đồ, cửa hàng, sổ cá).
 import { shade } from './chibi.js';
+import { pixelIcon } from './pixelKit.js';
 
 const cache = new Map();
 
@@ -195,21 +196,20 @@ export function itemIcon(itemCode, gameData, size = 48) {
   const key = `${itemCode}@${size}`;
   if (cache.has(key)) return cache.get(key);
   const item = gameData.items[itemCode];
-  const c = makeCanvas(size);
-  const ctx = c.getContext('2d');
-  if (item?.category === 'fish') {
-    drawFish(ctx, size / 2, size / 2, size * 0.9, item.color);
-  } else if (item?.category === 'crop' || item?.category === 'seed') {
-    const crop = gameData.crops.crops.find((x) => x.id === item.ref_id);
-    if (item.category === 'crop') drawProduce(ctx, size / 2, size / 2, size * 0.32, crop);
-    else drawSeedBag(ctx, size, crop);
-  } else {
-    ctx.fillStyle = '#ddd';
-    ctx.beginPath();
-    ctx.arc(size / 2, size / 2, size / 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const url = c.toDataURL();
+  const url = pixelIcon(size, (ctx) => {
+    if (item?.category === 'fish') {
+      drawFish(ctx, size / 2, size / 2, size * 0.9, item.color);
+    } else if (item?.category === 'crop' || item?.category === 'seed') {
+      const crop = gameData.crops.crops.find((x) => x.id === item.ref_id);
+      if (item.category === 'crop') drawProduce(ctx, size / 2, size / 2, size * 0.32, crop);
+      else drawSeedBag(ctx, size, crop);
+    } else {
+      ctx.fillStyle = '#ddd';
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, size / 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }).toDataURL();
   cache.set(key, url);
   return url;
 }
@@ -218,9 +218,7 @@ export function itemIcon(itemCode, gameData, size = 48) {
 export function fishIcon(color, size = 56, silhouette = false) {
   const key = `fish:${color}:${size}:${silhouette}`;
   if (cache.has(key)) return cache.get(key);
-  const c = makeCanvas(size);
-  drawFish(c.getContext('2d'), size / 2, size / 2, size * 0.9, color, { silhouette });
-  const url = c.toDataURL();
+  const url = pixelIcon(size, (ctx) => drawFish(ctx, size / 2, size / 2, size * 0.9, color, { silhouette })).toDataURL();
   cache.set(key, url);
   return url;
 }
@@ -329,7 +327,7 @@ export function rodIcon(level, size = 72) {
     }
   }
 
-  const url = c.toDataURL();
+  const url = pixelIcon(size, (pctx) => pctx.drawImage(c, 0, 0)).toDataURL();
   cache.set(key, url);
   return url;
 }
