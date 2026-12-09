@@ -54,6 +54,16 @@ def _load_house_blocks() -> None:
         logger.warning("Chưa đọc được danh sách nhà để chặn ô thân nhà", exc_info=True)
 
 
+def _convert_houses() -> None:
+    from app.database import SessionLocal
+    from app.services.house_service import convert_legacy_houses
+
+    with SessionLocal() as db:
+        done, stored = convert_legacy_houses(db)
+    if done:
+        logger.info("Đã chuyển %s nhà sang nhà chia phòng, %s món không vừa được cất vào kho", done, stored)
+
+
 def _bootstrap_admin() -> None:
     """ADMIN_USERNAME/ADMIN_PASSWORD trong .env → tạo sẵn tài khoản quản trị (nếu chưa có)."""
     settings = get_settings()
@@ -77,6 +87,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     if settings.auto_migrate:
         run_migrations()
         logger.info("Database đã ở phiên bản migration mới nhất")
+        await asyncio.to_thread(_convert_houses)
     await asyncio.to_thread(_bootstrap_admin)
     await asyncio.to_thread(_load_house_blocks)  # thân nhà là vật cản cho luật di chuyển phía server
     hub.start()  # vòng tick realtime (WebSocket)

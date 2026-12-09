@@ -15,7 +15,7 @@ T = 32
 LAKE_SHORE = {"x": 47 * T + 16, "y": 18 * T + 16}   # Sảnh: đầu cầu cá, sát mép hồ
 FARM_PATH = {"x": 25 * T + 16, "y": 17 * T + 16}    # đảo riêng: lối đi giữa hai luống
 FARM_TILE = {"tile_x": 25, "tile_y": 16}
-GENERAL_SHOP = {"x": 1040, "y": 670}                # trước cửa Tiệm Tạp Hóa
+GENERAL_SHOP = {"x": 1040, "y": 670}                # trước cửa Tạp Hóa Làng
 FISH_SHOP = {"x": 1168, "y": 670}                   # trước cửa Tiệm Cá
 
 
@@ -121,7 +121,7 @@ def test_fishing_flow(client: TestClient, clock: FakeClock, player: dict[str, st
     late = client.post("/api/v1/fishing/reel", headers=player, json={"session_id": body["session_id"], "toggles": []})
     assert late.json()["caught"] is False and late.json()["reason"] == "expired"
 
-    # Bán cá ở Tiệm Tạp Hóa bị từ chối (tiệm không thu cá), ở Tiệm Cá thì được
+    # Bán cá ở Tạp Hóa Làng bị từ chối (tiệm không thu cá), ở Tiệm Cá thì được
     clock.advance(5)
     wrong = client.post("/api/v1/shop/sell", headers=player,
                         json={**GENERAL_SHOP, "shop_id": "general", "item_code": f"fish_{fish.id}", "quantity": 1})
@@ -194,7 +194,7 @@ def test_farming_flow(client: TestClient, clock: FakeClock, player: dict[str, st
     assert got["plot"]["state"] == "tilled"
     assert got["character"]["skills"]["farming"]["exp"] == 8
 
-    # Bán cà rốt và mua hạt ở Tiệm Tạp Hóa (Sảnh chính); xu do server tính
+    # Bán cà rốt và mua hạt ở Tạp Hóa Làng (Sảnh chính); xu do server tính
     place(client, int(player["X-Test-Cid"]), "hub", GENERAL_SHOP["x"], GENERAL_SHOP["y"])
     clock.advance(5)
     coins = got["character"]["coins"]
@@ -210,3 +210,30 @@ def test_farming_flow(client: TestClient, clock: FakeClock, player: dict[str, st
     none = client.post("/api/v1/shop/sell", headers=player,
                        json={**GENERAL_SHOP, "shop_id": "general", "item_code": "crop_pumpkin", "quantity": 1})
     assert none.json()["error_code"] == "NOT_ENOUGH_ITEMS"
+
+
+def test_sell_many_at_once(client: TestClient, clock: FakeClock, player: dict[str, str]) -> None:
+    """Chọn tất cả rồi bán: mọi loại bán trong một lần, quá 99 món cũng được; thiếu một món thì không bán gì."""
+    from app.models import InventoryItem
+    from app.services.inventory_service import quantity_of
+
+    me, items = int(player["X-Test-Cid"]), {"crop_carrot": 120, "crop_sunflower": 4, "crop_rice": 2}
+    place(client, me, "hub", **GENERAL_SHOP)
+    with client.session_factory() as db:
+        for code, qty in items.items():
+            db.add(InventoryItem(character_id=me, item_code=code, quantity=qty))
+        db.commit()
+
+    def sell(want: dict[str, int]):
+        clock.advance(1)
+        return client.post("/api/v1/shop/sell-many", headers=player, json={**GENERAL_SHOP, "shop_id": "general", "items": want})
+
+    coins = client.get("/api/v1/characters/me", headers=player).json()["character"]["coins"]
+    assert sell({**items, "crop_rice": 3}).json()["error_code"] == "NOT_ENOUGH_ITEMS"
+    assert sell({"crop_carrot": -5}).json()["error_code"] == "INVALID_QUANTITY"
+    res = sell(items)
+    assert res.status_code == 200, res.text
+    prices = get_game_data().items
+    assert res.json()["character"]["coins"] == coins + sum(prices[c].sell_price * q for c, q in items.items())
+    with client.session_factory() as db:
+        assert all(quantity_of(db, me, code) == 0 for code in items)

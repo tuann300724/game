@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import User
 from app.routers.deps import get_current_user, rate_limit_user
+from app.schemas.actions import PositionedAction
 from app.schemas.character import (
-    AppearanceUpdate,
     BuildingActionRequest,
     CharacterCreate,
     CharacterResponse,
@@ -18,8 +18,9 @@ from app.schemas.character import (
     PositionResult,
     PositionUpdate,
     RestRequest,
+    VitalsSettings,
 )
-from app.services import character_service
+from app.services import character_service, vitals_service
 
 router = APIRouter(prefix="/characters", tags=["Nhân vật"])
 
@@ -48,21 +49,6 @@ def get_my_character(user: User = Depends(get_current_user), db: Session = Depen
     return CharacterResponse(character=character_service.to_out(db, character))
 
 
-@router.put("/me/appearance", response_model=CharacterResponse)
-def update_appearance(
-    body: AppearanceUpdate,
-    user: User = Depends(rate_limit_user("social")),
-    db: Session = Depends(get_db),
-) -> CharacterResponse:
-    character = character_service.update_appearance(
-        db, user, body.hair_color, body.shirt_color, body.hair_style, body.outfit, body.look
-    )
-    from app.websocket.hub import hub
-
-    hub.update_look(character)  # người chơi xung quanh thấy bộ đồ mới ở snapshot kế tiếp
-    return CharacterResponse(character=character_service.to_out(db, character))
-
-
 @router.put("/me/position", response_model=PositionResult)
 def save_position(
     body: PositionUpdate,
@@ -72,15 +58,50 @@ def save_position(
     return character_service.save_position(db, user, body.x, body.y)
 
 
+@router.get("/me/vitals")
+def get_vitals(user: User = Depends(rate_limit_user("vitals")), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Chỉ số sức khỏe hiện tại, do server tính từ timestamp."""
+    return {"ok": True, "vitals": vitals_service.snapshot(db, character_service.get_character(db, user))}
+
+
+@router.put("/me/vitals/settings")
+def set_vitals_settings(
+    body: VitalsSettings,
+    user: User = Depends(rate_limit_user("vitals")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Bật/tắt chế độ thư giãn (giảm mạnh mức phạt)."""
+    return {"ok": True, "vitals": vitals_service.set_relaxed(db, character_service.get_character(db, user), body.relaxed)}
+
+
 @router.post("/me/rest")
 def rest(
     body: RestRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(rate_limit_user("vitals")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    character, gained = character_service.rest_character(db, user, body.mode)
-    msg = "Ngủ một giấc thật ngon, thể lực đã hồi đầy!" if body.mode == "sleep" else f"Nghỉ ngơi thư giãn (+{gained} thể lực)."
-    return {"ok": True, "gained": gained, "message": msg, "character": character_service.to_out(db, character)}
+    messages = {"sleep": "Ngủ ngon nhé! Thể lực và sức khỏe đang hồi nhanh.", "sit": "Ngồi nghỉ một lát, thể lực đang hồi dần.", "idle": ""}
+    return {"ok": True, "message": messages[body.mode], "vitals": character_service.rest_character(db, user, body.mode)}
+
+
+@router.post("/me/medicine")
+def use_medicine(
+    body: EatRequest,
+    user: User = Depends(rate_limit_user("medicine")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    result = vitals_service.use_medicine(db, user, body.item_code)
+    return {"ok": True, **result, "character": character_service.to_out(db, character_service.get_character(db, user))}
+
+
+@router.post("/me/examine")
+def examine(
+    body: PositionedAction,
+    user: User = Depends(rate_limit_user("medicine")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    result = vitals_service.examine(db, user, body.x, body.y)
+    return {"ok": True, **result, "character": character_service.to_out(db, character_service.get_character(db, user))}
 
 
 @router.post("/me/eat")

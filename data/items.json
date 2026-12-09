@@ -1,0 +1,28 @@
+{
+  "stack_size": 50,
+  "load": {
+    "heavy_from": 0.7,
+    "speed_mult": 0.75,
+    "stamina_mult": 1.5
+  },
+  "backpacks": [
+    {"level": 1, "name": "Balo nhỏ", "slots": 16, "max_kg": 20, "price": 0},
+    {"level": 2, "name": "Balo vừa", "slots": 24, "max_kg": 40, "price": 600},
+    {"level": 3, "name": "Balo lớn", "slots": 36, "max_kg": 80, "price": 2500}
+  ],
+  "delivery": {"base_fee": 10, "fee_per_kg": 2},
+  "weights_kg": {
+    "fish_ro_phi_hong": 0.6, "fish_diec_bac": 0.4, "fish_chep_keo": 1.2, "fish_bong_sua": 0.3, "fish_trau_xanh": 0.9,
+    "fish_sac_buom": 0.3, "fish_com_lap_lanh": 0.1, "fish_thu_may": 1.5, "fish_noc_bong": 0.8, "fish_trich_bac": 0.3,
+    "fish_chuon_bien": 0.5, "fish_so_hong": 0.4, "fish_koi_dao": 1.8, "fish_tre_dem": 2, "fish_tai_tuong": 2.5,
+    "fish_luon_vang": 1, "fish_he_cam": 0.3, "fish_muc_dau": 1.2, "fish_kiem_bac": 5, "fish_ngua_bien": 0.2,
+    "fish_duoi_lam": 6, "fish_cau_vong": 3, "fish_rong_ngoc": 5, "fish_thien_nga": 4, "fish_mat_trang": 7,
+    "fish_nang_tien": 6, "fish_voi_bong": 9,
+    "crop_carrot": 0.2, "crop_rice": 0.3, "crop_sunflower": 0.4, "crop_tulip": 0.1, "crop_tomato": 0.2,
+    "crop_strawberry": 0.1, "crop_pumpkin": 3,
+    "seed_carrot": 0.02, "seed_rice": 0.02, "seed_sunflower": 0.02, "seed_tulip": 0.03, "seed_tomato": 0.02,
+    "seed_strawberry": 0.02, "seed_pumpkin": 0.03,
+    "med_cough_syrup": 0.2, "med_fever_reducer": 0.05, "med_cold_medicine": 0.05, "med_vitamin": 0.1,
+    "med_face_mask": 0.02, "med_heat_patch": 0.05, "med_ginger_tea": 0.3
+  }
+}

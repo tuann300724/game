@@ -66,11 +66,23 @@ class PlacedFurniture(Base):
     house_id: Mapped[int] = mapped_column(ForeignKey("houses.id", ondelete="CASCADE"), nullable=False)
     furniture_id: Mapped[str] = mapped_column(String(64), nullable=False)
     floor: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Phòng chứa món đồ (house_templates.json); trống với đồ vườn và đồ của bản chưa chia phòng, chờ chuyển lúc khởi động
+    room_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     layer: Mapped[str] = mapped_column(String(8), nullable=False)
     x: Mapped[int] = mapped_column(Integer, nullable=False)
     y: Mapped[int] = mapped_column(Integer, nullable=False)
     rotation: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+
+
+class HouseFixtureSkin(Base):
+    """Kiểu dáng đã chọn cho một thiết bị cố định; không có dòng = kiểu mặc định. Vị trí thiết bị nằm ở mẫu nhà."""
+
+    __tablename__ = "house_fixtures"
+
+    house_id: Mapped[int] = mapped_column(ForeignKey("houses.id", ondelete="CASCADE"), primary_key=True)
+    fixture_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    skin: Mapped[str] = mapped_column(String(32), nullable=False)
 
 
 class HouseLayout(Base):

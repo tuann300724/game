@@ -1,0 +1,32 @@
+{
+  "season_temp": {"spring": 23, "summer": 30, "autumn": 21, "winter": 8},
+  "hour_offsets": [[0, -4], [5, -5], [9, 0], [13, 3], [17, 0], [21, -3], [24, -4]],
+  "weather_offset": {"sunny": 1, "rain": -4, "snow": -5, "cold_wind": -6},
+  "zone_offset": {"mountain": -6, "cave": -8, "forest": -1, "lake": -1, "city_station": 2, "city_plaza": 2, "city_mall": 2, "city_west": 2, "city_park": 1},
+  "indoor_temp": 24,
+  "body": {
+    "normal": 37.0,
+    "min": 35.0,
+    "max": 39.0,
+    "cold_below": 36.2,
+    "hot_above": 37.9,
+    "comfort_low": 19,
+    "comfort_high": 31,
+    "cold_gain": 0.15,
+    "hot_gain": 0.12,
+    "insulation_heat_ratio": 0.3,
+    "tau_minutes": 6,
+    "warm_up_tau_minutes": 3,
+    "still_in_cold_rate": 1.6,
+    "wet_cooling_rate": 1.5,
+    "wet_chill_degrees": 8,
+    "heat_move": 3,
+    "heat_work": 5,
+    "hot_stamina_mult": 1.3
+  },
+  "wetness": {
+    "gain_per_minute": {"rain": 16, "snow": 5},
+    "dry_per_minute": {"outdoor": 6, "sunny": 10, "shelter": 12, "indoor": 25},
+    "warn_above": 50
+  }
+}

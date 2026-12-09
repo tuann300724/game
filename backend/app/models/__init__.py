@@ -8,14 +8,19 @@ from app.models.house import (
     Friendship,
     GuestbookEntry,
     House,
+    HouseFixtureSkin,
     HouseLayout,
     HouseLike,
     PlacedFurniture,
 )
 from app.models.inventory import CurrencyTransaction, InventoryItem
 from app.models.progress import Achievement, Quest, QuestProgress
+from app.models.shopping import OutfitPreset, ShoppingBasket, ShopStock, WardrobeItem
 from app.models.skill import CharacterSkill
+from app.models.storage import StorageContainer, StorageItem
+from app.models.travel import TravelTicket
 from app.models.user import User
+from app.models.vitals import CharacterVitals, StatusEffect
 
 __all__ = [
     "AdminAudit",
@@ -32,9 +37,19 @@ __all__ = [
     "FurnitureInventory",
     "GuestbookEntry",
     "House",
+    "HouseFixtureSkin",
     "HouseLayout",
     "HouseLike",
     "PlacedFurniture",
     "InventoryItem",
     "User",
+    "CharacterVitals",
+    "StatusEffect",
+    "OutfitPreset",
+    "ShoppingBasket",
+    "ShopStock",
+    "WardrobeItem",
+    "StorageContainer",
+    "StorageItem",
+    "TravelTicket",
 ]

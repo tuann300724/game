@@ -2,8 +2,10 @@
 import { audio } from '../systems/audio.js';
 import { drawChibiPreview, lookOf } from '../systems/chibi.js';
 import { fishIcon, itemIcon, rodIcon } from '../systems/icons.js';
+import { vitals } from '../systems/vitals.js';
 import { h } from './dom.js';
-import { createLookPicker } from './lookPicker.js';
+import { kg, loadBar } from './loadBar.js';
+import { createWardrobeView } from './wardrobePanel.js';
 import { closePanel, openPanel } from './panel.js';
 
 const fmt = new Intl.NumberFormat('vi-VN');
@@ -35,37 +37,37 @@ function itemCard(gameData, entry, extra) {
   return h(
     'div',
     { class: 'item-card', title: entry.name },
-    h('img', { src: itemIcon(entry.item_code, gameData, 48), alt: '' }),
+    h('img', { src: itemIcon(entry.item_code, gameData), alt: '' }),
     h('span', { class: 'item-qty' }, `×${entry.quantity}`),
     h('span', { class: 'item-name' }, entry.name),
+    h('span', { class: 'item-sub' }, kg(gameData.items[entry.item_code].weight * entry.quantity)),
     extra,
   );
 }
 
 const BAG_TABS = [
   { id: 'all', icon: '🎒', label: 'Tất cả' },
+  { id: 'clothes', icon: '👕', label: 'Quần áo' },
   { id: 'seed', icon: '🌱', label: 'Hạt giống' },
   { id: 'crop', icon: '🥕', label: 'Nông sản' },
   { id: 'fish', icon: '🐟', label: 'Cá' },
+  { id: 'medicine', icon: '💊', label: 'Thuốc' },
 ];
 const PREVIEW_DIRS = ['down', 'left', 'up', 'right'];
 // Nhớ tab và hướng xoay giữa các lần mở túi (vd. sau khi ăn, túi được mở lại)
 const bagView = { tab: 'all', dir: 0 };
 
 /**
- * Túi đồ: nhân vật xem trước bên trái, kỹ năng + đồ phân loại theo tab bên phải, và tủ đồ thay tóc/trang phục.
- * @param {(look: object) => Promise<object>} [onSaveLook]
- *   lưu diện mạo, trả về nhân vật mới từ server
+ * Túi đồ: nhân vật xem trước bên trái, kỹ năng + đồ phân loại theo tab bên phải (có cả quần áo để mặc).
+ * @param {(itemCode: string) => Promise<void>} [onUse] ăn nông sản hoặc dùng thuốc
+ * @param {(ch: object) => void} onWorn báo cảnh chơi khi vừa thay đồ
  */
-export function openInventoryPanel(gameData, character, items, onEat, onSaveLook) {
-  const palette = gameData.character;
+export function openInventoryPanel(gameData, character, items, onUse, onWorn) {
   let ch = character;
-  let mode = 'bag';
-  let draft = lookOf(ch);
   const panel = openPanel({ title: '🎒 Túi đồ', content: h('div'), wide: true });
 
   const canvas = h('canvas', { class: 'bag-avatar-canvas', width: 288, height: 336, role: 'img', 'aria-label': `Nhân vật ${ch.name}` });
-  const drawPreview = () => drawChibiPreview(canvas, mode === 'wardrobe' ? draft : lookOf(ch), PREVIEW_DIRS[bagView.dir]);
+  const drawPreview = () => drawChibiPreview(canvas, lookOf(ch), PREVIEW_DIRS[bagView.dir]);
   const rotateBtn = (label, icon, delta) => {
     const b = h('button', { type: 'button', class: 'btn btn-round bag-rotate-btn', 'aria-label': label }, icon);
     b.addEventListener('click', () => {
@@ -75,13 +77,6 @@ export function openInventoryPanel(gameData, character, items, onEat, onSaveLook
     });
     return b;
   };
-  const modeBtn = h('button', { type: 'button', class: 'btn btn-primary btn-block bag-mode-btn' });
-  modeBtn.addEventListener('click', () => {
-    audio.click();
-    mode = mode === 'bag' ? 'wardrobe' : 'bag';
-    draft = lookOf(ch);
-    render();
-  });
   const nameEl = h('div', { class: 'bag-avatar-name' });
   const subEl = h('div', { class: 'bag-avatar-sub' });
   const aside = h(
@@ -91,11 +86,20 @@ export function openInventoryPanel(gameData, character, items, onEat, onSaveLook
     nameEl,
     subEl,
     h('div', { class: 'bag-rotate' }, rotateBtn('Xoay trái', '↺', -1), rotateBtn('Xoay phải', '↻', 1)),
-    onSaveLook ? modeBtn : null,
   );
   const main = h('section', { class: 'bag-main' });
 
+  const clothes = () => createWardrobeView(gameData, {
+    character: () => ch,
+    onWorn: (next) => {
+      ch = next;
+      onWorn(next);
+      drawPreview();
+    },
+  });
+
   const bagMain = () => {
+    const { load } = vitals.current;
     const counts = { all: items.length };
     for (const e of items) counts[e.category] = (counts[e.category] || 0) + 1;
     const tabs = h(
@@ -106,7 +110,7 @@ export function openInventoryPanel(gameData, character, items, onEat, onSaveLook
           'button',
           { type: 'button', class: 'bag-tab', role: 'tab', 'aria-selected': String(bagView.tab === t.id) },
           `${t.icon} ${t.label}`,
-          h('span', { class: 'bag-tab-count' }, String(counts[t.id] || 0)),
+          t.id === 'clothes' ? null : h('span', { class: 'bag-tab-count' }, String(counts[t.id] || 0)),
         );
         b.addEventListener('click', () => {
           audio.click();
@@ -119,14 +123,17 @@ export function openInventoryPanel(gameData, character, items, onEat, onSaveLook
     const shown = bagView.tab === 'all' ? items : items.filter((e) => e.category === bagView.tab);
     const cards = shown.map((e) => {
       let extra = null;
-      if (onEat && e.category === 'crop') {
-        const gain = Math.min(45, 15 + Math.floor((e.sell_price || 0) / 2));
-        const eatBtn = h('button', { type: 'button', class: 'btn btn-small item-eat-btn' }, `🍽️ Ăn (+${gain}⚡)`);
-        eatBtn.addEventListener('click', async () => {
-          eatBtn.disabled = true;
-          await onEat(e.item_code);
+      if (onUse && (e.category === 'crop' || e.category === 'medicine')) {
+        const { base, per_price: perPrice, max } = gameData.food;
+        const gain = Math.floor(Math.min(max, base + (e.sell_price || 0) * perPrice));
+        const med = gameData.medicines.medicines.find((m) => `med_${m.id}` === e.item_code);
+        const useBtn = h('button', { type: 'button', class: 'btn btn-small item-eat-btn', title: med?.desc }, med ? 'Dùng' : `🍽️ Ăn (+${gain}⚡)`);
+        useBtn.addEventListener('click', async () => {
+          useBtn.disabled = true;
+          await onUse(e.item_code);
+          useBtn.disabled = false;
         });
-        extra = eatBtn;
+        extra = useBtn;
       }
       return itemCard(gameData, e, extra);
     });
@@ -137,51 +144,18 @@ export function openInventoryPanel(gameData, character, items, onEat, onSaveLook
       {},
       h('div', { class: 'section-title' }, `Kỹ năng · Cần câu: ${ch.rod_name}`),
       skillBars(ch),
-      h('div', { class: 'section-title' }, `Túi đồ (${items.length} loại)`),
+      h('div', { class: 'section-title' }, `${load.name} (${items.length} loại)`),
+      loadBar(load, 'Khối lượng mang theo', gameData.carry.load.heavy_from),
+      load.heavy ? h('p', { class: 'shop-desc' }, 'Túi đang nặng nên bạn đi chậm và tốn thể lực hơn. Cất bớt vào tủ ở nhà nhé.') : null,
       tabs,
-      shown.length ? h('div', { class: 'item-grid' }, cards) : h('p', { class: 'empty' }, emptyText),
-    );
-  };
-
-  const wardrobeMain = () => {
-    const picker = createLookPicker(palette, draft, { onChange: drawPreview });
-    const error = h('p', { class: 'form-error', role: 'alert' });
-    const reset = h('button', { type: 'button', class: 'btn' }, 'Hoàn tác');
-    const save = h('button', { type: 'button', class: 'btn btn-primary' }, '💾 Lưu trang phục');
-    reset.addEventListener('click', () => {
-      audio.click();
-      draft = lookOf(ch);
-      render();
-    });
-    save.addEventListener('click', async () => {
-      save.disabled = true;
-      error.textContent = '';
-      try {
-        ch = await onSaveLook({ ...draft });
-        draft = lookOf(ch);
-        mode = 'bag';
-        render();
-      } catch (err) {
-        error.textContent = err?.message || 'Không lưu được, thử lại nhé.';
-        audio.error();
-        save.disabled = false;
-      }
-    });
-    return h(
-      'div',
-      { class: 'wardrobe' },
-      h('p', { class: 'wardrobe-hint' }, '👗 Tủ đồ miễn phí — chọn thử, xem trước bên trái rồi bấm Lưu.'),
-      picker.el,
-      error,
-      h('div', { class: 'wardrobe-actions' }, reset, save),
+      bagView.tab === 'clothes' ? clothes() : shown.length ? h('div', { class: 'item-grid' }, cards) : h('p', { class: 'empty' }, emptyText),
     );
   };
 
   function render() {
     nameEl.textContent = ch.name;
     subEl.textContent = `Cấp ${ch.level} · ${fmt.format(ch.coins)} xu`;
-    modeBtn.textContent = mode === 'bag' ? '👗 Thay đồ' : '🎒 Về túi đồ';
-    main.replaceChildren(mode === 'bag' ? bagMain() : wardrobeMain());
+    main.replaceChildren(bagMain());
     drawPreview();
   }
 
@@ -195,11 +169,11 @@ export function openCollectionPanel(gameData, book) {
   const locNames = Object.fromEntries(Object.entries(gameData.fish.locations).map(([k, v]) => [k, v.name]));
   const cards = book.fish.map((f) => {
     const r = rarities[f.rarity];
-    const weather = f.weather.length ? f.weather.map((w) => (w === 'rain' ? '🌧️ mưa' : '☀️ nắng')).join(', ') : 'mọi thời tiết';
+    const weather = f.weather.length ? f.weather.map((w) => ({ rain: '🌧️ mưa', snow: '🌨️ tuyết', cold_wind: '🌬️ gió lạnh' }[w] ?? '☀️ nắng')).join(', ') : 'mọi thời tiết';
     return h(
       'div',
       { class: `fish-card${f.caught ? '' : ' fish-unknown'}` },
-      h('img', { src: fishIcon(f.color, 64, !f.caught), alt: '' }),
+      h('img', { src: fishIcon(f.id, f.color, !f.caught), alt: '' }),
       h('div', { class: 'fish-name' }, f.name),
       h('span', { class: 'rarity-tag', style: { background: r.color } }, r.name),
       f.caught
@@ -231,7 +205,7 @@ export function openCollectionPanel(gameData, book) {
  * @param {{character: () => object, items: () => object[], buy: Function, sell: Function, upgradeRod: Function}} ctx
  */
 export function openShopPanel(gameData, shop, ctx) {
-  let tab = shop.sells_seeds ? 'buy' : 'sell';
+  let tab = 'sell';
   const panel = openPanel({ title: `🛍️ ${shop.name}`, content: h('div'), wide: true });
 
   const run = async (btn, fn) => {
@@ -245,7 +219,6 @@ export function openShopPanel(gameData, shop, ctx) {
 
   const tabs = () => {
     const list = [];
-    if (shop.sells_seeds) list.push(['buy', 'Mua hạt giống']);
     list.push(['sell', 'Bán']);
     if (shop.sells_rods) list.push(['rod', 'Cần câu']);
     return h(
@@ -263,53 +236,6 @@ export function openShopPanel(gameData, shop, ctx) {
     );
   };
 
-  const buyView = () => {
-    const ch = ctx.character();
-    const farming = ch.skills.farming.level;
-    const rows = gameData.crops.crops.map((crop) => {
-      const code = `seed_${crop.id}`;
-      const item = gameData.items[code];
-      const locked = farming < crop.min_farming_level;
-      let qty = 1;
-      const qtyEl = h('span', { class: 'qty' }, '1');
-      const minus = h('button', { type: 'button', class: 'btn btn-round btn-mini', 'aria-label': 'Bớt' }, '−');
-      const plus = h('button', { type: 'button', class: 'btn btn-round btn-mini', 'aria-label': 'Thêm' }, '+');
-      const buyBtn = h('button', { type: 'button', class: 'btn btn-primary btn-small' }, `Mua · ${item.buy_price} xu`);
-      const sync = () => {
-        qtyEl.textContent = String(qty);
-        buyBtn.textContent = `Mua · ${fmt.format(item.buy_price * qty)} xu`;
-        buyBtn.disabled = locked || item.buy_price * qty > ch.coins;
-      };
-      minus.addEventListener('click', () => {
-        qty = Math.max(1, qty - 1);
-        sync();
-      });
-      plus.addEventListener('click', () => {
-        qty = Math.min(99, qty + 1);
-        sync();
-      });
-      buyBtn.addEventListener('click', () => run(buyBtn, () => ctx.buy(code, qty)));
-      sync();
-      return h(
-        'div',
-        { class: `shop-row${locked ? ' locked' : ''}` },
-        h('img', { src: itemIcon(code, gameData, 40), alt: '' }),
-        h(
-          'div',
-          { class: 'shop-info' },
-          h('div', { class: 'shop-name' }, item.name),
-          h('div', { class: 'shop-desc' },
-            locked
-              ? `🔒 Cần Làm nông cấp ${crop.min_farming_level}`
-              : `Lớn trong ${crop.grow_minutes} phút · bán ${crop.sell_price} xu/quả`),
-        ),
-        locked ? null : h('div', { class: 'qty-box' }, minus, qtyEl, plus),
-        buyBtn,
-      );
-    });
-    return h('div', { class: 'shop-list' }, rows);
-  };
-
   const sellView = () => {
     const sellable = ctx.items().filter((i) => shop.buys_categories.includes(i.category));
     if (!sellable.length) {
@@ -320,8 +246,8 @@ export function openShopPanel(gameData, shop, ctx) {
     const rowStates = sellable.map((e) => ({
       item: e,
       checked: false,
-      qty: Math.min(99, e.quantity),
-      maxQty: Math.min(99, e.quantity),
+      qty: e.quantity,
+      maxQty: e.quantity,
     }));
 
     const selectAllInput = h('input', { type: 'checkbox', class: 'sell-checkbox' });
@@ -377,7 +303,7 @@ export function openShopPanel(gameData, shop, ctx) {
         st.qty = Math.min(st.maxQty, st.qty + 1);
         syncRow();
       });
-      sellBtn.addEventListener('click', () => run(sellBtn, () => ctx.sell(e.item_code, st.qty)));
+      sellBtn.addEventListener('click', () => run(sellBtn, () => ctx.sell({ [e.item_code]: st.qty })));
       syncRow();
 
       return {
@@ -386,7 +312,7 @@ export function openShopPanel(gameData, shop, ctx) {
           'div',
           { class: 'shop-row sell-row' },
           check,
-          h('img', { src: itemIcon(e.item_code, gameData, 40), alt: '' }),
+          h('img', { src: itemIcon(e.item_code, gameData), alt: '' }),
           h(
             'div',
             { class: 'shop-info' },
@@ -407,12 +333,7 @@ export function openShopPanel(gameData, shop, ctx) {
     });
 
     sellSelectedBtn.addEventListener('click', () =>
-      run(sellSelectedBtn, async () => {
-        const picked = rowStates.filter((r) => r.checked);
-        for (const r of picked) {
-          await ctx.sell(r.item.item_code, r.qty);
-        }
-      }),
+      run(sellSelectedBtn, () => ctx.sell(Object.fromEntries(rowStates.filter((r) => r.checked).map((r) => [r.item.item_code, r.qty])))),
     );
 
     syncToolbar();
@@ -487,7 +408,7 @@ export function openShopPanel(gameData, shop, ctx) {
         'div',
         { class: `rod-card${isCurrent ? ' current' : ''}${isOwned ? ' owned' : ''}${isNext ? ' next' : ''}` },
         h('div', { class: 'rod-card-top' }, h('span', { class: 'rod-tier' }, `Cấp ${r.level}`), h('span', { class: badgeClass }, badgeText)),
-        h('div', { class: 'rod-art-wrap' }, h('img', { class: 'rod-art', src: rodIcon(r.level, 76), alt: r.name })),
+        h('div', { class: 'rod-art-wrap' }, h('img', { class: 'rod-art', src: rodIcon(r.level), alt: r.name })),
         h('div', { class: 'rod-name' }, r.name),
         h(
           'div',
@@ -534,7 +455,7 @@ export function openSeedPicker(gameData, items, character, onPick) {
           const crop = gameData.crops.crops.find((c) => `seed_${c.id}` === e.item_code);
           const locked = crop && farming < crop.min_farming_level;
           const btn = h('button', { type: 'button', class: 'item-card item-pick', disabled: locked },
-            h('img', { src: itemIcon(e.item_code, gameData, 48), alt: '' }),
+            h('img', { src: itemIcon(e.item_code, gameData), alt: '' }),
             h('span', { class: 'item-qty' }, `×${e.quantity}`),
             h('span', { class: 'item-name' }, crop ? crop.name : e.name),
             h('span', { class: 'item-sub' }, locked ? `🔒 Cấp ${crop.min_farming_level}` : `${crop?.grow_minutes} phút`),
@@ -546,6 +467,6 @@ export function openSeedPicker(gameData, items, character, onPick) {
           return btn;
         }),
       )
-    : h('p', { class: 'empty' }, 'Bạn hết hạt giống rồi. Ghé Tiệm Tạp Hóa ở làng để mua nhé!');
+    : h('p', { class: 'empty' }, 'Bạn hết hạt giống rồi. Ghé Tạp Hóa Làng ở làng để mua nhé!');
   openPanel({ title: '🌱 Chọn hạt giống', content });
 }

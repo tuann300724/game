@@ -2,8 +2,10 @@
 import { api } from '../api/client.js';
 import { audio } from '../systems/audio.js';
 import { furnitureIcon } from '../systems/furnitureArt.js';
+import { itemIcon } from '../systems/icons.js';
 import { housePreview } from '../systems/houseArt.js';
 import { h } from './dom.js';
+import { planView } from './housePlan.js';
 import { closePanel, openPanel } from './panel.js';
 import { toast } from './toast.js';
 
@@ -31,7 +33,7 @@ function templateCard(gameData, tpl, lotW, colors, footer) {
     h('div', { class: 'shop-name' }, tpl.name),
     h('div', { class: 'shop-desc' }, tpl.description),
     h('div', { class: 'house-specs' },
-      h('span', {}, `📐 ${tpl.room[0]}×${tpl.room[1]} ô${tpl.floors > 1 ? ` · ${tpl.floors} tầng` : ''}`),
+      h('span', {}, `📐 ${tpl.floors.reduce((n, f) => n + f.rooms.length, 0)} phòng${tpl.floors.length > 1 ? ` · ${tpl.floors.length} tầng` : ''}`),
       h('span', {}, `🛋️ ${tpl.furniture_limit} món`),
       h('span', {}, `🌷 ${tpl.garden_slots} ô vườn`),
       h('span', {}, `⭐ Cấp ${tpl.required_level}+`),
@@ -100,6 +102,60 @@ export function openHouseMenu(gameData, lot, actions) {
   });
 }
 
+/** Xem trước nâng cấp: sơ đồ nhà mới, món nào về phòng nào, món nào vào kho; bấm xác nhận mới đổi. */
+function openUpgradePreview(gameData, tpl, plan, lacks, back, onUpgrade) {
+  const catalog = Object.fromEntries(gameData.furniture.items.map((f) => [f.id, f]));
+  const rooms = new Map();
+  for (const k of plan.kept) rooms.set(k.to, [...(rooms.get(k.to) ?? []), k]);
+  const chips = (list) => h('div', { class: 'preview-items' }, list.map((k) => h('span', { title: `${catalog[k.furniture_id].name}: ${k.from}${k.to ? ` → ${k.to}` : ' → kho'}` },
+    h('img', { src: furnitureIcon(catalog[k.furniture_id], 32), alt: catalog[k.furniture_id].name }))));
+  const ok = btn(`Nâng cấp · ${fmt.format(plan.cost)} xu`, 'btn-primary', (el) => {
+    el.disabled = true;
+    onUpgrade(tpl.id).finally(() => {
+      el.disabled = false;
+    });
+  });
+  ok.disabled = Boolean(lacks);
+  openPanel({
+    title: `Xem trước: ${tpl.name}`,
+    wide: true,
+    content: h('div', { class: 'upgrade-preview' },
+      h('div', { class: 'preview-plans' }, tpl.floors.map((f, i) => h('figure', {}, planView(gameData.housing, tpl, i, { width: 120 }), h('figcaption', {}, f.name)))),
+      h('p', { class: 'subtitle' }, `Giữ lại ${plan.kept.length} món, ${plan.stored.length ? `${plan.stored.length} món hết chỗ sẽ vào kho` : 'không món nào phải cất kho'}. Tối đa ${plan.furniture_limit} món.`),
+      [...rooms].map(([name, list]) => h('div', { class: 'preview-room' }, h('b', {}, `${name} (${list.length})`), chips(list))),
+      plan.stored.length ? h('div', { class: 'preview-room preview-stored' }, h('b', {}, `Vào kho (${plan.stored.length})`), chips(plan.stored)) : null,
+      lacks ? h('p', { class: 'form-error' }, lacks) : null,
+      h('div', { class: 'menu-row preview-actions' }, btn('Quay lại', '', back), ok)),
+  });
+}
+
+/** Chọn nông sản hoặc cá trong túi để nấu ở bếp. */
+export async function openCookPanel(gameData, onCook) {
+  let items;
+  try {
+    items = (await api.inventory()).items.filter((i) => i.quantity > 0 && ['crop', 'fish'].includes(gameData.items[i.item_code]?.category));
+  } catch (err) {
+    toast(err.message, 'error');
+    return;
+  }
+  openPanel({
+    title: '🍲 Nấu món ấm',
+    content: h('div', {},
+      h('p', { class: 'subtitle' }, 'Món nóng hồi thể lực nhiều hơn ăn sống và làm ấm người. Mỗi lần nấu dùng một món.'),
+      items.length ? h('div', { class: 'sheet-grid' }, items.map((i) => {
+        const b = h('button', { type: 'button', class: 'item-card item-pick', dataset: { id: i.item_code } },
+          h('img', { src: itemIcon(i.item_code, gameData), alt: '' }),
+          h('span', { class: 'item-qty' }, `×${i.quantity}`),
+          h('span', { class: 'item-name' }, gameData.items[i.item_code].name));
+        b.addEventListener('click', () => {
+          closePanel();
+          onCook(i.item_code);
+        });
+        return b;
+      })) : h('p', { class: 'empty' }, 'Túi chưa có nông sản hay cá. Đi trồng rau hoặc câu cá rồi quay lại nhé!')),
+  });
+}
+
 export function openUpgradePanel(gameData, lot, character, onUpgrade) {
   const house = lot.house;
   const cur = gameData.housing.templates.find((t) => t.id === house.template_id);
@@ -109,13 +165,15 @@ export function openUpgradePanel(gameData, lot, character, onUpgrade) {
     ? h('div', { class: 'house-grid' }, options.map((tpl) => {
         const cost = Math.max(0, tpl.price - Math.floor(cur.price * ratio));
         const lacks = character.level < tpl.required_level ? `Cần cấp ${tpl.required_level}` : character.coins < cost ? 'Chưa đủ xu' : null;
-        const b = btn(`Nâng cấp · ${fmt.format(cost)} xu`, 'btn-primary btn-small', (el) => {
+        const b = btn(`Xem trước · ${fmt.format(cost)} xu`, 'btn-primary btn-small', async (el) => {
           el.disabled = true;
-          onUpgrade(tpl.id).finally(() => {
+          try {
+            openUpgradePreview(gameData, tpl, await api.upgradePreview(tpl.id), lacks, () => openUpgradePanel(gameData, lot, character, onUpgrade), onUpgrade);
+          } catch (err) {
+            toast(err.message, 'error');
             el.disabled = false;
-          });
+          }
         });
-        b.disabled = Boolean(lacks);
         return templateCard(gameData, tpl, lot.w, house, h('div', { class: 'house-buy' }, b, lacks ? h('span', { class: 'form-error' }, lacks) : null));
       }))
     : h('p', { class: 'empty' }, 'Nhà của bạn đã là loại lớn nhất rồi!');
@@ -123,7 +181,7 @@ export function openUpgradePanel(gameData, lot, character, onUpgrade) {
     title: '⬆️ Nâng cấp nhà',
     wide: true,
     content: h('div', {},
-      h('p', { class: 'subtitle' }, `Được trừ ${Math.round(ratio * 100)}% giá nhà cũ. Nội thất giữ nguyên, món nào không vừa sẽ vào kho.`),
+      h('p', { class: 'subtitle' }, `Được trừ ${Math.round(ratio * 100)}% giá nhà cũ. Đồ được dời sang phòng cùng loại, món nào hết chỗ thì vào kho. Bấm Xem trước để xem từng món.`),
       content),
   });
 }
@@ -284,7 +342,7 @@ export function openFurnitureShop(gameData, ctx) {
         h('img', { src: furnitureIcon(f, 64), alt: '' }),
         h('div', { class: 'shop-name' }, f.name),
         h('div', { class: 'furn-tags' }, rarityTag(gameData, f.rarity), h('span', { class: 'style-tag' }, fc.styles[f.style])),
-        h('div', { class: 'shop-desc' }, `${f.size[0]}×${f.size[1]} ô · ${placementName(f.placement)}${storage[f.id] ? ` · kho: ${storage[f.id]}` : ''}`),
+        h('div', { class: 'shop-desc' }, `${f.size[0]}×${f.size[1]} ô · ${placementName(f.placement)}${f.storage ? ` · chứa ${f.storage.max_kg} kg` : ''}${storage[f.id] ? ` · đang có ${storage[f.id]}` : ''}`),
         b);
     }) : [h('p', { class: 'empty' }, 'Không có món nào khớp bộ lọc.')]));
   }

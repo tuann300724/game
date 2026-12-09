@@ -16,7 +16,8 @@
     "guestbook": 8.0,
     "quest": 0.5,
     "travel": 3.0,
-    "building_free": 60.0
+    "building_free": 60.0,
+    "medicine": 1.0
   },
   "rate_limits": {
     "api_global": {
@@ -78,6 +79,26 @@
     "admin": {
       "capacity": 30,
       "refill_per_second": 2.0
+    },
+    "medicine": {
+      "capacity": 6,
+      "refill_per_second": 0.5
+    },
+    "vitals": {
+      "capacity": 10,
+      "refill_per_second": 1.0
+    },
+    "basket": {
+      "capacity": 20,
+      "refill_per_second": 4.0
+    },
+    "storage": {
+      "capacity": 20,
+      "refill_per_second": 4.0
+    },
+    "wardrobe": {
+      "capacity": 10,
+      "refill_per_second": 1.0
     }
   },
   "login_protection": {

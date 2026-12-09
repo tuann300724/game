@@ -17,7 +17,18 @@
     "forecast_slots": 4,
     "types": [
       {"id": "sunny", "name": "Nắng", "chance": 0.7},
-      {"id": "rain", "name": "Mưa", "chance": 0.3}
+      {"id": "rain", "name": "Mưa", "chance": 0.3},
+      {"id": "snow", "name": "Tuyết", "chance": 0},
+      {"id": "cold_wind", "name": "Gió lạnh", "chance": 0}
+    ]
+  },
+  "seasons": {
+    "length_days": 7,
+    "order": [
+      {"id": "spring", "name": "Xuân", "weather": {"sunny": 0.65, "rain": 0.35}},
+      {"id": "summer", "name": "Hạ", "weather": {"sunny": 0.65, "rain": 0.35}},
+      {"id": "autumn", "name": "Thu", "weather": {"sunny": 0.65, "rain": 0.35}},
+      {"id": "winter", "name": "Đông", "weather": {"sunny": 0.45, "rain": 0.1, "snow": 0.25, "cold_wind": 0.2}}
     ]
   }
 }

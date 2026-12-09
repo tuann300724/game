@@ -1,5 +1,6 @@
 // Dựng bản đồ lên scene: mặt đất (terrain.js) + vật thể có chiều sâu (pixelProps.js, houseArt.js).
-import { shopTexture } from './houseArt.js';
+import { cityShopTexture, towerTexture } from './cityArt.js';
+import { SIGNS, SIGN_COLORS, shopTexture } from './houseArt.js';
 import { hash } from './pixelKit.js';
 import { HILL_RISE, TREES, boatTexture, fenceTexture, fountainTexture, hillTexture, peakTexture, propTexture, rockTexture, treeTextures, waveAnim } from './pixelProps.js';
 import { isWater, paintGround } from './terrain.js';
@@ -124,10 +125,14 @@ export function buildWorld(scene, world, groundKey = `ground_${world.map_id}`) {
     stand(cx + (hash(b.x, b.y, 96) > 0.5 ? 1 : -1) * b.w * 7, bottom - HILL_RISE - 16, TREES[hash(b.x, b.y, 95) > 0.5 ? 4 : 1], bottom + 1);
   }
 
-  // 5) Nhà trong làng + biển tên
+  // 5) Nhà trong làng, cửa hàng ở phố + biển tên
+  for (const t of world.towers ?? []) {
+    const bottom = (t.y + t.h) * s;
+    scene.add.image(t.x * s, bottom, towerTexture(scene, t, s)).setOrigin(0, 1).setDepth(bottom);
+  }
   for (const b of world.buildings ?? []) {
     const bottom = (b.y + b.h) * s;
-    const img = scene.add.image(b.x * s - 4, bottom, shopTexture(scene, b, s)).setOrigin(0, 1).setDepth(bottom);
+    const img = scene.add.image(b.x * s - 4, bottom, b.style === 'city' ? cityShopTexture(scene, b, s, SIGNS[b.name], SIGN_COLORS) : shopTexture(scene, b, s)).setOrigin(0, 1).setDepth(bottom);
     scene.add
       .text(b.x * s + (b.w * s) / 2, bottom - img.height - 2, b.name, {
         fontFamily: 'Quicksand, "Segoe UI", sans-serif',

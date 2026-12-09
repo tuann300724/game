@@ -1,0 +1,12 @@
+{
+  "exam_fee": 0,
+  "medicines": [
+    {"id": "cough_syrup", "name": "Thuốc ho", "price": 25, "color": "#c98a5a", "shape": "bottle", "desc": "Dịu cơn ho khi cảm lạnh hoặc viêm phổi.", "treats": {"cold": 25, "pneumonia": 30}, "interval_minutes": 10, "max_per_day": 6},
+    {"id": "fever_reducer", "name": "Thuốc hạ sốt", "price": 35, "color": "#ee6a7c", "shape": "pills", "desc": "Hạ sốt; hỗ trợ khi viêm phổi.", "treats": {"fever": 50, "pneumonia": 30}, "interval_minutes": 15, "max_per_day": 4},
+    {"id": "cold_medicine", "name": "Thuốc cảm", "price": 30, "color": "#6fb4e4", "shape": "pills", "desc": "Trị cảm lạnh, sổ mũi.", "treats": {"cold": 50}, "interval_minutes": 15, "max_per_day": 4},
+    {"id": "vitamin", "name": "Vitamin C", "price": 20, "color": "#ffb15e", "shape": "bottle", "desc": "Giảm một nửa khả năng mắc bệnh trong 60 phút, thêm 10 thể lực.", "treats": {}, "stamina": 10, "buff": {"minutes": 60, "illness_chance_mult": 0.5}, "interval_minutes": 60, "max_per_day": 3},
+    {"id": "face_mask", "name": "Khẩu trang", "price": 10, "color": "#8fd3e6", "shape": "mask", "desc": "Giữ ấm mũi họng, giảm khả năng mắc bệnh trong 30 phút.", "treats": {}, "buff": {"minutes": 30, "illness_chance_mult": 0.6, "insulation": 1}, "interval_minutes": 30, "max_per_day": 20},
+    {"id": "heat_patch", "name": "Miếng dán giữ nhiệt", "price": 15, "color": "#f2d8a8", "shape": "patch", "desc": "Ấm thêm 8 độ trong 20 phút.", "treats": {}, "buff": {"minutes": 20, "insulation": 8}, "interval_minutes": 20, "max_per_day": 20},
+    {"id": "ginger_tea", "name": "Trà gừng", "price": 15, "color": "#e0a064", "shape": "cup", "desc": "Làm ấm người, đỡ cảm lạnh một chút, thêm 8 thể lực.", "treats": {"cold": 10}, "always_usable": true, "stamina": 8, "warmth": 0.8, "interval_minutes": 5, "max_per_day": 12}
+  ]
+}

@@ -109,5 +109,12 @@ class CooldownTracker:
                 self._ready = {k: v for k, v in self._ready.items() if v > now}
             self._ready[key] = now + seconds
 
+    def extend(self, action: str, character_id: int, ratio: float) -> None:
+        """Kéo dài cooldown vừa bấm thêm ratio lần (nhân vật mệt nên thao tác chậm)."""
+        seconds = get_game_data().actions.cooldowns_seconds[action]
+        key = f"{action}:{character_id}"
+        with self._lock:
+            self._ready[key] = max(self._ready.get(key, 0.0), _monotonic()) + seconds * ratio
+
 
 cooldowns = CooldownTracker()

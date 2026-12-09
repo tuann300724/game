@@ -1,0 +1,12 @@
+{
+  "station_reach_px": 72,
+  "ticket_minutes": 10,
+  "stations": [
+    {"map": "hub", "building": "Trạm Xe Làng"},
+    {"map": "city", "building": "Ga Mây Xanh"}
+  ],
+  "lines": [
+    {"id": "bus", "name": "Xe buýt Kẹo Bông", "icon": "🚌", "price": 15, "ride_seconds": 6},
+    {"id": "train", "name": "Tàu nhanh Mây Xanh", "icon": "🚆", "price": 35, "ride_seconds": 3}
+  ]
+}

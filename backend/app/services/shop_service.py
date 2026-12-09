@@ -1,4 +1,4 @@
-"""Cửa hàng NPC: mua hạt giống, bán cá và nông sản. Phải đứng gần cửa tiệm."""
+"""Mua bán nhanh với NPC: mua hạt giống và thuốc, bán cá và nông sản. Phải đứng gần cửa tiệm."""
 from __future__ import annotations
 
 import math
@@ -9,21 +9,25 @@ from sqlalchemy.orm import Session
 
 from app.models import Character, User
 from app.services.errors import GameError
-from app.services.game_data import HUB_MAP, ShopDef, get_game_data
+from app.services.game_data import ShopDef, get_game_data
 from app.services.interaction import begin_action
 from app.services.inventory_service import add_item, change_coins, remove_item
 from app.services.progress_service import record
 from app.services.progression import get_skills
+from app.services.rate_limit import rate_limiter
+from app.services.stock_service import take_stock, unit_price
 
 MAX_QTY_PER_ORDER = 99
 
 
 def nearby_shop(character: Character, predicate: Callable[[ShopDef], bool] | None = None) -> ShopDef | None:
+    """Tiệm có cửa trong tầm, trên bản đồ nhân vật đang đứng."""
     data = get_game_data()
+    world = data.map(character.map_id) or data.home
     for shop in data.shops.shops:
         if predicate and not predicate(shop):
             continue
-        door = data.world.building_door(shop.building)
+        door = world.building_door(shop.building)
         if door and math.hypot(character.pos_x - door[0], character.pos_y - door[1]) <= data.shops.interact_reach_px:
             return shop
     return None
@@ -36,7 +40,7 @@ def require_shop_nearby(character: Character, predicate: Callable[[ShopDef], boo
     return shop
 
 
-def _get_shop(shop_id: str) -> ShopDef:
+def get_shop(shop_id: str) -> ShopDef:
     for shop in get_game_data().shops.shops:
         if shop.id == shop_id:
             return shop
@@ -48,49 +52,77 @@ def _check_qty(qty: int) -> None:
         raise GameError("INVALID_QUANTITY", f"Số lượng mỗi lần từ 1 đến {MAX_QTY_PER_ORDER}.", 422)
 
 
-def buy(db: Session, user: User, x: float, y: float, shop_id: str, item_code: str, qty: int) -> dict[str, Any]:
+def locked_reason(db: Session, character: Character, item_code: str) -> str | None:
+    """Lý do chưa mua được vì thiếu kỹ năng (hạt giống)."""
+    data = get_game_data()
+    item = data.items.get(item_code)
+    if item is None or item.category != "seed":
+        return None
+    crop = data.crops.crop_by_id()[item.ref_id]
+    if get_skills(db, character.id)["farming"].level >= crop.min_farming_level:
+        return None
+    return f"Cần kỹ năng Làm nông cấp {crop.min_farming_level} để mua hạt {crop.name}."
+
+
+def buy(db: Session, user: User, x: float, y: float, shop_id: str, item_code: str, qty: int,
+        deliver: bool = False) -> dict[str, Any]:
+    from app.services import storage_service
+
     _check_qty(qty)
     data = get_game_data()
-    shop = _get_shop(shop_id)
+    shop = get_shop(shop_id)
     item = data.items.get(item_code)
-    if item is None or item.buy_price is None or not (shop.sells_seeds and item.category == "seed"):
+    entry = shop.entry(item_code)
+    if item is None or not (entry or (item.category == "medicine" and shop.sells_medicine)):
         raise GameError("NOT_FOR_SALE", "Tiệm này không bán món đó.", 409)
-    ctx = begin_action(db, user, x, y, cooldown="shop", map_id=HUB_MAP)
+    if item.category == "medicine":
+        rate_limiter.hit("medicine", f"u{user.id}")
+    ctx = begin_action(db, user, x, y, cooldown="shop", map_id=data.shop_map(shop))
     character = ctx.character
     if nearby_shop(character, lambda s: s.id == shop.id) is None:
         raise GameError("NOT_NEAR_SHOP", f"Hãy đứng trước cửa {shop.name} để mua.", 409)
-    crop = data.crops.crop_by_id()[item.ref_id]
-    if get_skills(db, character.id)["farming"].level < crop.min_farming_level:
-        raise GameError("SKILL_TOO_LOW", f"Cần kỹ năng Làm nông cấp {crop.min_farming_level} để mua hạt {crop.name}.", 409)
-    total = item.buy_price * qty
+    if reason := locked_reason(db, character, item_code):
+        raise GameError("SKILL_TOO_LOW", reason, 409)
+    total = (unit_price(shop, entry, ctx.now)[0] if entry else item.buy_price) * qty
+    if entry:
+        take_stock(db, shop, entry, qty, ctx.now)
+    if deliver:
+        total += storage_service.delivery_fee({item_code: qty})
     change_coins(db, character, -total, "shop_buy", ref=f"{item_code}x{qty}")
-    quantity = add_item(db, character.id, item_code, qty)
+    inventory = []
+    if deliver:
+        storage_service.deliver(db, character, {item_code: qty})
+    else:
+        inventory = [{"item_code": item_code, "quantity": add_item(db, character.id, item_code, qty)}]
     db.commit()
     return {
-        "message": f"Đã mua {qty} {item.name} với giá {total} xu.",
-        "inventory": [{"item_code": item_code, "quantity": quantity}],
+        "message": f"Đã mua {qty} {item.name}, hết {total} xu." + (" Hàng đã về kho ở nhà." if deliver else ""),
+        "inventory": inventory,
     }
 
 
-def sell(db: Session, user: User, x: float, y: float, shop_id: str, item_code: str, qty: int) -> dict[str, Any]:
-    _check_qty(qty)
+def sell(db: Session, user: User, x: float, y: float, shop_id: str, items: dict[str, int]) -> dict[str, Any]:
+    """Bán một hay nhiều loại trong một lần: thiếu món nào thì không bán gì cả."""
     data = get_game_data()
-    shop = _get_shop(shop_id)
-    item = data.items.get(item_code)
-    if item is None or item.category not in shop.buys_categories:
+    shop = get_shop(shop_id)
+    if any(code not in data.items or data.items[code].category not in shop.buys_categories for code in items):
         raise GameError("NOT_BUYING", f"{shop.name} không thu mua món này.", 409)
-    ctx = begin_action(db, user, x, y, cooldown="shop", map_id=HUB_MAP)
+    ctx = begin_action(db, user, x, y, cooldown="shop", map_id=data.shop_map(shop))
     character = ctx.character
     if nearby_shop(character, lambda s: s.id == shop.id) is None:
         raise GameError("NOT_NEAR_SHOP", f"Hãy đứng trước cửa {shop.name} để bán.", 409)
-    remaining = remove_item(db, character.id, item_code, qty)
-    total = item.sell_price * qty
-    change_coins(db, character, total, "shop_sell", ref=f"{item_code}x{qty}")
-    notices = record(db, character.id, "item_sold", qty, tags={"category": item.category, "item": item_code})
+    inventory, notices, total = [], [], 0
+    for code, qty in items.items():
+        item = data.items[code]
+        inventory.append({"item_code": code, "quantity": remove_item(db, character.id, code, qty)})
+        change_coins(db, character, item.sell_price * qty, "shop_sell", ref=f"{code}x{qty}")
+        notices += record(db, character.id, "item_sold", qty, tags={"category": item.category, "item": code})
+        total += item.sell_price * qty
     notices += record(db, character.id, "coins_earned", total)
     db.commit()
+    what = f"{qty} {item.name}" if len(items) == 1 else f"{sum(items.values())} món ({len(items)} loại)"
     return {
-        "message": f"Đã bán {qty} {item.name}, nhận {total} xu.",
-        "inventory": [{"item_code": item_code, "quantity": remaining}],
+        "message": f"Đã bán {what}, nhận {total} xu.",
+        "inventory": inventory,
         "notifications": notices,
     }

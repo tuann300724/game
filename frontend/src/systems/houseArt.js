@@ -194,9 +194,9 @@ function buildHouse(style, lotW, colors, tile = 32) {
 
 /* ------------------------ Cửa tiệm ở Sảnh chính ------------------------ */
 /** Biểu tượng 9×9 trên biển hiệu; chữ cái tra ở SIGN_COLORS. */
-const SIGNS = {
+export const SIGNS = {
   'Nhà Trưởng Làng': ['..r...r..', '.rrr.rrr.', 'rrrrrrrrr', 'rrrrrrrrr', '.rrrrrrr.', '..rrrrr..', '...rrr...', '....r....'],
-  'Tiệm Tạp Hóa': ['..bbbbb..', '..b...b..', '.yyyyyyy.', '.yoyoyoy.', '.yyyyyyy.', '.yoyoyoy.', '..yyyyy..'],
+  'Tạp Hóa Làng': ['..bbbbb..', '..b...b..', '.yyyyyyy.', '.yoyoyoy.', '.yyyyyyy.', '.yoyoyoy.', '..yyyyy..'],
   'Tiệm Cá': ['...uuu...', 'u.uuuuuu.', 'uuuuuuwku', 'uuuuuuuuu', 'u.uuuuuu.', '...uuu...'],
   'Xưởng Mộc': ['.kkkkkk..', '.kkkkkkk.', '.kkkkkk..', '...bb....', '...bb....', '...bb....', '...bb....', '...bb....'],
   'Lò Rèn': ['kkkkkkkkk', '.kkkkkkk.', '...kkk...', '...kkk...', '..kkkkk..', '.kkkkkkk.'],
@@ -211,9 +211,18 @@ const SIGNS = {
   'Tiệm Hoa': ['..pp.pp..', '.pppyppp.', '..pyyyp..', '.pppyppp.', '..ppgpp..', '.g..g..g.', '..ggggg..', '....g....'],
   'Quán Kem': ['...ppp...', '..pwppp..', '..ppppp..', '..ooooo..', '..oyoyo..', '...ooo...', '...oyo...', '....o....'],
   'Khách Sạn Mây': ['...uuu...', '..uwwwu..', '.uwwwwuu.', 'uwwwwwwwu', 'uwwwwwwwu', '.uuuuuuu.'],
+  'Nhà Thuốc': ['...ggg...', '...ggg...', '...ggg...', 'ggggggggg', 'ggggggggg', 'ggggggggg', '...ggg...', '...ggg...', '...ggg...'],
+  'Trạm Xe Làng': ['.yyyyyyy.', 'yuuyuuyuu', 'yuuyuuyuu', 'yyyyyyyyy', 'ywwwwwwwy', 'yyyyyyyyy', '.kk...kk.', '.kk...kk.'],
+  'Ga Mây Xanh': ['..uuuuu..', '.uwwwwwu.', '.uwwwwwu.', '.uuuuuuu.', '.uyuuuyu.', '.uuuuuuu.', '..k...k..', '.k.....k.'],
+  'Lumi Basic': ['....y....', '.y..y..y.', '..yyyyy..', '.yyywyyy.', 'yyywwwyyy', '.yyywyyy.', '..yyyyy..', '.y..y..y.', '....y....'],
+  'Nova Street': ['....o....', '...ooo...', '...ooo...', 'ooooooooo', '.ooooooo.', '..ooooo..', '.ooo.ooo.', '.o.....o.'],
+  'Hana Mode': ['..pp.pp..', '.pppyppp.', '..pyyyp..', '.pppyppp.', '..pp.pp..', '....g....', '..g.g.g..', '...ggg...'],
+  'Atlas Outdoor': ['....w....', '...www...', '...gwg.w.', '..ggggwww', '..gggggwg', '.gggggggg', 'ggggggggg'],
+  'Kéo Vàng Salon': ['.k.....k.', '..k...k..', '...k.k...', '....y....', '..yyyyy..', '.yy...yy.', 'y.y...y.y', '.yy...yy.'],
+  'Nhà Thuốc Mây Xanh': ['...uuu...', '...uuu...', '...uuu...', 'uuuuuuuuu', 'uuuuuuuuu', 'uuuuuuuuu', '...uuu...', '...uuu...', '...uuu...'],
   'Nhà Hàng Biển': ['r.......r', 'rr.k.k.rr', '.r.r.r.r.', '.rrrrrrr.', '..rrrrr..', '.r.rrr.r.', 'r..r.r..r'],
 };
-const SIGN_COLORS = { r: '#ee6a7c', p: '#ff9fc0', y: '#ffd76a', o: '#e0a064', b: '#a8704c', u: '#6fb4e4', g: '#72bd78', k: '#5c4b78', w: '#ffffff' };
+export const SIGN_COLORS = { r: '#ee6a7c', p: '#ff9fc0', y: '#ffd76a', o: '#e0a064', b: '#a8704c', u: '#6fb4e4', g: '#72bd78', k: '#5c4b78', w: '#ffffff' };
 
 /** Nhà/tiệm trong làng: mặt tiền gỗ hoặc vữa, mái ngói, mái hiên sọc và biển hiệu vẽ biểu tượng nghề. */
 export function shopTexture(scene, b, tile) {

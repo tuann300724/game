@@ -20,7 +20,6 @@ class Character(Base):
         CheckConstraint("coins >= 0", name="ck_characters_coins_non_negative"),
         CheckConstraint("level >= 1", name="ck_characters_level_positive"),
         CheckConstraint("exp >= 0", name="ck_characters_exp_non_negative"),
-        CheckConstraint("energy >= 0 AND energy <= 100", name="ck_characters_energy_range"),
         # Giai đoạn 5: phục vụ bảng xếp hạng
         Index("ix_characters_coins", "coins"),
         Index("ix_characters_level_exp", "level", "exp"),
@@ -52,10 +51,9 @@ class Character(Base):
     level: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     exp: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     # Giai đoạn 3: cấp cần câu hiện tại
+    # Cấp balo (data/items.json → backpacks)
+    bag_level: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     rod_level: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
-    # Thể lực / thể trạng nhân vật (0..100)
-    energy: Mapped[int] = mapped_column(Integer, nullable=False, default=100, server_default="100")
-    energy_updated_at: Mapped[datetime | None] = mapped_column(DateTime, default=utcnow, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(

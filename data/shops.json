@@ -1,36 +1,260 @@
 {
   "interact_reach_px": 72,
+  "basket": {
+    "expires_minutes": 15,
+    "max_items": 30,
+    "carry": [
+      {"held": "basket", "min_items": 1},
+      {"held": "bag_small", "min_items": 4},
+      {"held": "bag_large", "min_items": 9}
+    ]
+  },
   "shops": [
     {
       "id": "general",
-      "name": "Tiệm Tạp Hóa",
-      "building": "Tiệm Tạp Hóa",
-      "sells_seeds": true,
+      "name": "Tạp Hóa Làng",
+      "building": "Tạp Hóa Làng",
       "buys_categories": [
         "crop"
       ],
-      "sells_rods": false,
-      "sells_furniture": false
-    },
-    {
-      "id": "fish",
-      "name": "Tiệm Cá",
-      "building": "Tiệm Cá",
-      "sells_seeds": false,
-      "buys_categories": [
-        "fish"
+      "fitting_room": true,
+      "sells_bags": true,
+      "categories": [
+        {"id": "seeds", "name": "Hạt giống"},
+        {"id": "tops", "name": "Áo & đồ liền"},
+        {"id": "bottoms", "name": "Quần & giày"},
+        {"id": "extras", "name": "Mũ & phụ kiện"}
       ],
-      "sells_rods": true,
-      "sells_furniture": false
+      "catalog": [
+        {"code": "seed_carrot", "category": "seeds"},
+        {"code": "seed_rice", "category": "seeds"},
+        {"code": "seed_sunflower", "category": "seeds"},
+        {"code": "seed_tulip", "category": "seeds"},
+        {"code": "seed_tomato", "category": "seeds"},
+        {"code": "seed_strawberry", "category": "seeds"},
+        {"code": "seed_pumpkin", "category": "seeds"},
+        {"code": "outfit:tee", "category": "tops", "price": 40},
+        {"code": "outfit:polo", "category": "tops", "price": 60},
+        {"code": "outfit:shirt", "category": "tops", "price": 70},
+        {"code": "outfit:blouse", "category": "tops", "price": 70},
+        {"code": "outfit:hoodie", "category": "tops", "price": 90},
+        {"code": "outfit:dress", "category": "tops", "price": 95},
+        {"code": "outfit:overalls", "category": "tops", "price": 100},
+        {"code": "outfit:raincoat", "category": "tops", "price": 120, "daily_stock": 10},
+        {"code": "outfit:puffer", "category": "tops", "price": 260, "daily_stock": 6},
+        {"code": "outfit:jacket", "category": "tops", "price": 150, "daily_stock": 8},
+        {"code": "outfit:sailor", "category": "tops", "price": 90, "daily_stock": 8},
+        {"code": "outfit:jumpsuit", "category": "tops", "price": 140, "daily_stock": 6},
+        {"code": "bottom:jeans", "category": "bottoms", "price": 55},
+        {"code": "bottom:shorts_denim", "category": "bottoms", "price": 45},
+        {"code": "bottom:track_navy", "category": "bottoms", "price": 50},
+        {"code": "bottom:track_black", "category": "bottoms", "price": 50},
+        {"code": "bottom:trousers", "category": "bottoms", "price": 60},
+        {"code": "bottom:cargo", "category": "bottoms", "price": 60},
+        {"code": "bottom:leggings", "category": "bottoms", "price": 45},
+        {"code": "bottom:skirt_pink", "category": "bottoms", "price": 55},
+        {"code": "shoes:white", "category": "bottoms", "price": 35},
+        {"code": "shoes:black", "category": "bottoms", "price": 35},
+        {"code": "shoes:pink", "category": "bottoms", "price": 35},
+        {"code": "shoes:lilac", "category": "bottoms", "price": 35},
+        {"code": "shoes:brown", "category": "bottoms", "price": 50},
+        {"code": "bottom:shorts_khaki", "category": "bottoms", "price": 50, "daily_stock": 10},
+        {"code": "bottom:skirt_plaid", "category": "bottoms", "price": 70, "daily_stock": 8},
+        {"code": "shoes:red", "category": "bottoms", "price": 45, "daily_stock": 10},
+        {"code": "shoes:blue", "category": "bottoms", "price": 45, "daily_stock": 10},
+        {"code": "headwear:cap_black", "category": "extras", "price": 60, "daily_stock": 6},
+        {"code": "headwear:cap_pink", "category": "extras", "price": 60, "daily_stock": 6},
+        {"code": "accessory:clip_bow", "category": "extras", "price": 30},
+        {"code": "headwear:bear", "category": "extras", "price": 60},
+        {"code": "headwear:cat_black", "category": "extras", "price": 60},
+        {"code": "headwear:cat_pink", "category": "extras", "price": 60},
+        {"code": "headwear:bunny", "category": "extras", "price": 60},
+        {"code": "accessory:backpack_cat", "category": "extras", "price": 100},
+        {"code": "headwear:bow_pink", "category": "extras", "price": 40, "daily_stock": 8},
+        {"code": "accessory:glasses", "category": "extras", "price": 50, "daily_stock": 8},
+        {"code": "accessory:backpack_black", "category": "extras", "price": 90, "daily_stock": 4}
+      ],
+      "discounts": [
+        {"name": "Xuân dạo phố", "season": "spring", "percent": 15, "categories": ["bottoms"]},
+        {"name": "Xả đồ đông", "season": "summer", "percent": 30, "codes": ["outfit:puffer", "outfit:jacket"]},
+        {"name": "Đón mưa thu", "season": "autumn", "percent": 20, "codes": ["outfit:raincoat"]},
+        {"name": "Xả đồ hè", "season": "winter", "percent": 30, "codes": ["outfit:sailor", "bottom:shorts_khaki"]}
+      ]
+    },
+    {"id": "fish", "name": "Tiệm Cá", "building": "Tiệm Cá", "buys_categories": ["fish"], "sells_rods": true, "sells_furniture": false},
+    {"id": "furniture", "name": "Xưởng Mộc", "building": "Xưởng Mộc", "buys_categories": [], "sells_rods": false, "sells_furniture": true},
+    {"id": "pharmacy", "name": "Nhà Thuốc", "building": "Nhà Thuốc", "buys_categories": [], "sells_rods": false, "sells_furniture": false, "sells_medicine": true},
+    {
+      "id": "lumi",
+      "name": "Lumi Basic",
+      "building": "Lumi Basic",
+      "fitting_room": true,
+      "seasonal": true,
+      "daily_items": 6,
+      "categories": [
+        {"id": "tops", "name": "Áo & váy liền"},
+        {"id": "bottoms", "name": "Quần & chân váy"},
+        {"id": "shoes", "name": "Giày"}
+      ],
+      "catalog": [
+        {"code": "outfit:tee_cat", "category": "tops", "price": 55, "daily_stock": 8},
+        {"code": "outfit:tee_bunny", "category": "tops", "price": 55, "daily_stock": 8},
+        {"code": "outfit:tank", "category": "tops", "price": 40, "daily_stock": 8},
+        {"code": "bottom:shorts_khaki", "category": "bottoms", "price": 48, "daily_stock": 8},
+        {"code": "bottom:shorts_pink", "category": "bottoms", "price": 48, "daily_stock": 8},
+        {"code": "bottom:shorts_sport", "category": "bottoms", "price": 45, "daily_stock": 8},
+        {"code": "shoes:red", "category": "shoes", "price": 42, "daily_stock": 8},
+        {"code": "shoes:blue", "category": "shoes", "price": 42, "daily_stock": 8}
+      ],
+      "discounts": [
+        {"name": "Xuân nhẹ tênh", "season": "spring", "percent": 10, "categories": ["bottoms"]},
+        {"name": "Hè giá mềm", "season": "summer", "percent": 20, "categories": ["tops"]},
+        {"name": "Tựu trường", "season": "autumn", "percent": 15, "categories": ["bottoms", "shoes"]},
+        {"name": "Ấm cả nhà", "season": "winter", "percent": 15, "categories": ["tops"]}
+      ]
     },
     {
-      "id": "furniture",
-      "name": "Xưởng Mộc",
-      "building": "Xưởng Mộc",
-      "sells_seeds": false,
-      "buys_categories": [],
-      "sells_rods": false,
-      "sells_furniture": true
+      "id": "nova",
+      "name": "Nova Street",
+      "building": "Nova Street",
+      "fitting_room": true,
+      "seasonal": true,
+      "daily_items": 6,
+      "categories": [
+        {"id": "tops", "name": "Áo & váy liền"},
+        {"id": "bottoms", "name": "Quần & chân váy"},
+        {"id": "shoes", "name": "Giày"},
+        {"id": "extras", "name": "Phụ kiện"}
+      ],
+      "catalog": [
+        {"code": "outfit:tee_crown", "category": "tops", "price": 75, "daily_stock": 8},
+        {"code": "outfit:hoodie_crown", "category": "tops", "price": 140, "daily_stock": 8},
+        {"code": "outfit:hoodie_cat", "category": "tops", "price": 140, "daily_stock": 8},
+        {"code": "outfit:varsity", "category": "tops", "price": 180, "daily_stock": 6},
+        {"code": "outfit:jersey", "category": "tops", "price": 80, "daily_stock": 8},
+        {"code": "outfit:flannel", "category": "tops", "price": 120, "daily_stock": 8},
+        {"code": "outfit:suit", "category": "tops", "price": 220, "daily_stock": 4},
+        {"code": "headwear:headphones", "category": "extras", "price": 120, "daily_stock": 6},
+        {"code": "headwear:cap_black", "category": "extras", "price": 65, "daily_stock": 8}
+      ],
+      "discounts": [
+        {"name": "Phố lên đèn", "season": "summer", "percent": 15, "categories": ["extras"]},
+        {"name": "Thu xuống phố", "season": "autumn", "percent": 20, "categories": ["tops"]},
+        {"name": "Đông cá tính", "season": "winter", "percent": 10, "categories": ["tops", "shoes"]}
+      ]
+    },
+    {
+      "id": "hana",
+      "name": "Hana Mode",
+      "building": "Hana Mode",
+      "fitting_room": true,
+      "seasonal": true,
+      "daily_items": 6,
+      "categories": [
+        {"id": "tops", "name": "Áo & váy liền"},
+        {"id": "bottoms", "name": "Quần & chân váy"},
+        {"id": "extras", "name": "Phụ kiện"}
+      ],
+      "catalog": [
+        {"code": "outfit:dress_bow", "category": "tops", "price": 150, "daily_stock": 6},
+        {"code": "outfit:pinafore", "category": "tops", "price": 140, "daily_stock": 6},
+        {"code": "outfit:cardigan", "category": "tops", "price": 130, "daily_stock": 6},
+        {"code": "bottom:skirt_blue", "category": "bottoms", "price": 75, "daily_stock": 8},
+        {"code": "bottom:skirt_plaid", "category": "bottoms", "price": 75, "daily_stock": 8},
+        {"code": "bottom:skirt_lilac", "category": "bottoms", "price": 75, "daily_stock": 8},
+        {"code": "headwear:bow_purple", "category": "extras", "price": 45, "daily_stock": 8},
+        {"code": "headwear:bow_black", "category": "extras", "price": 45, "daily_stock": 8},
+        {"code": "accessory:clip_star", "category": "extras", "price": 40, "daily_stock": 8}
+      ],
+      "discounts": [
+        {"name": "Hoa xuân", "season": "spring", "percent": 20, "categories": ["tops"]},
+        {"name": "Dạo biển", "season": "summer", "percent": 15, "categories": ["bottoms"]},
+        {"name": "Tiệc cuối năm", "season": "winter", "percent": 20, "categories": ["extras", "tops"]}
+      ]
+    },
+    {
+      "id": "atlas",
+      "name": "Atlas Outdoor",
+      "building": "Atlas Outdoor",
+      "fitting_room": true,
+      "seasonal": true,
+      "daily_items": 5,
+      "categories": [
+        {"id": "tops", "name": "Áo & váy liền"},
+        {"id": "shoes", "name": "Giày"},
+        {"id": "extras", "name": "Phụ kiện"}
+      ],
+      "catalog": [
+        {"code": "outfit:jacket", "category": "tops", "price": 155, "daily_stock": 8},
+        {"code": "outfit:jumpsuit", "category": "tops", "price": 145, "daily_stock": 6},
+        {"code": "accessory:backpack_black", "category": "extras", "price": 95, "daily_stock": 6}
+      ],
+      "discounts": [
+        {"name": "Mùa mưa khô ráo", "season": "summer", "percent": 15, "categories": ["tops", "shoes"]},
+        {"name": "Chuẩn bị đông", "season": "autumn", "percent": 20, "categories": ["tops"]},
+        {"name": "Lên núi ngắm tuyết", "season": "winter", "percent": 10, "categories": ["extras"]}
+      ]
+    },
+    {
+      "id": "salon",
+      "name": "Kéo Vàng Salon",
+      "building": "Kéo Vàng Salon",
+      "fitting_room": true,
+      "salon": true,
+      "categories": [
+        {"id": "cut", "name": "Cắt & tạo kiểu"},
+        {"id": "dye", "name": "Nhuộm tóc"}
+      ],
+      "catalog": [
+        {"code": "hair_style:classic", "category": "cut", "price": 50},
+        {"code": "hair_style:short", "category": "cut", "price": 50},
+        {"code": "hair_style:bob", "category": "cut", "price": 55},
+        {"code": "hair_style:ponytail", "category": "cut", "price": 60},
+        {"code": "hair_style:pixie", "category": "cut", "price": 60},
+        {"code": "hair_style:messy", "category": "cut", "price": 55},
+        {"code": "hair_style:sidepart", "category": "cut", "price": 55},
+        {"code": "hair_style:middlepart", "category": "cut", "price": 55},
+        {"code": "hair_style:mushroom", "category": "cut", "price": 55},
+        {"code": "hair_style:undercut", "category": "cut", "price": 60},
+        {"code": "hair_style:buzz", "category": "cut", "price": 40},
+        {"code": "hair_style:long", "category": "cut", "price": 85},
+        {"code": "hair_style:twintails", "category": "cut", "price": 85},
+        {"code": "hair_style:buns", "category": "cut", "price": 85},
+        {"code": "hair_style:curtain", "category": "cut", "price": 90},
+        {"code": "hair_style:topknot", "category": "cut", "price": 90},
+        {"code": "hair_style:spiky", "category": "cut", "price": 90},
+        {"code": "hair_style:wavy", "category": "cut", "price": 120},
+        {"code": "hair_style:slick", "category": "cut", "price": 90},
+        {"code": "hair_style:curly", "category": "cut", "price": 110},
+        {"code": "hair_style:mullet", "category": "cut", "price": 100},
+        {"code": "hair_style:mohawk", "category": "cut", "price": 120},
+        {"code": "hair_color:chestnut", "category": "dye", "price": 50},
+        {"code": "hair_color:black", "category": "dye", "price": 50},
+        {"code": "hair_color:honey", "category": "dye", "price": 50},
+        {"code": "hair_color:pink", "category": "dye", "price": 50},
+        {"code": "hair_color:sky", "category": "dye", "price": 50},
+        {"code": "hair_color:lavender", "category": "dye", "price": 50},
+        {"code": "hair_color:orange", "category": "dye", "price": 50},
+        {"code": "hair_color:white", "category": "dye", "price": 50},
+        {"code": "hair_color:auburn", "category": "dye", "price": 50},
+        {"code": "hair_color:brown", "category": "dye", "price": 50},
+        {"code": "hair_color:rose", "category": "dye", "price": 70},
+        {"code": "hair_color:mint", "category": "dye", "price": 70},
+        {"code": "hair_color:navy", "category": "dye", "price": 70},
+        {"code": "hair_color:wine", "category": "dye", "price": 70},
+        {"code": "hair_color:silver", "category": "dye", "price": 110},
+        {"code": "hair_color:lime", "category": "dye", "price": 110}
+      ],
+      "discounts": [
+        {"name": "Tóc mới đón xuân", "season": "spring", "percent": 20, "categories": ["cut"]},
+        {"name": "Nhuộm màu hè", "season": "summer", "percent": 20, "categories": ["dye"]}
+      ]
+    },
+    {
+      "id": "pharmacy_city",
+      "name": "Nhà Thuốc Mây Xanh",
+      "building": "Nhà Thuốc Mây Xanh",
+      "sells_medicine": true
     }
   ]
 }

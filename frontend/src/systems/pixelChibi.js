@@ -2,6 +2,8 @@
 // Thuần JavaScript, không đụng DOM/Phaser: renderPixels(look, dir, pose) → mảng RGBA.
 // Thiết kế dựa theo ảnh mẫu trong thư mục model/: đầu to, mắt long lanh, áo in hình mèo/vương miện, tai mèo, nơ, mũ…
 
+import { CLOTHING, LAYER } from './manifest.js';
+
 export const PW = 48;
 export const PH = 56;
 /** Hàng điểm ảnh của bàn chân (điểm neo của sprite). */
@@ -116,11 +118,19 @@ const BOTTOMS = {
   shorts_pink: { kind: 'shorts', color: '#f58ab8', cuff: '#ffd0e2' },
   skirt_pink: { kind: 'skirt', color: '#f58ab8' },
   skirt_blue: { kind: 'skirt', color: '#4a72bd' },
+  trousers: { kind: 'pants', color: '#454358' },
+  cargo: { kind: 'pants', color: '#848a62', cuff: '#666c48', pocket: '#666c48' },
+  shorts_sport: { kind: 'shorts', color: '#3f5fae', cuff: '#fbf8ff' },
+  leggings: { kind: 'pants', color: '#77639c' },
+  skirt_lilac: { kind: 'skirt', color: '#b9a3ee' },
   skirt_plaid: { kind: 'skirt', color: '#454362', plaid: '#8c86b8' },
 };
-const SHOES = { pink: '#f58ab8', black: '#3a3646', white: '#f4f0fb', red: '#d8434f', blue: '#5a94d6' };
+const SHOES = { pink: '#f58ab8', black: '#3a3646', white: '#f4f0fb', red: '#d8434f', blue: '#5a94d6', brown: '#8f5c3e', lilac: '#b9a3ee' };
+/** Món vẽ bằng code hoặc món trong clothing.json (art thiếu gì thì dùng nét cơ bản). */
+const bottomOf = (id) => BOTTOMS[id] ?? { kind: 'pants', color: '#77728c', ...CLOTHING.get(`bottom:${id}`)?.art };
+const shoesOf = (id) => (SHOES[id] ? { color: SHOES[id] } : { color: SHOES.white, ...CLOTHING.get(`shoes:${id}`)?.art });
 const BODY_W = { slim: 12, normal: 14, athletic: 16, chubby: 18 };
-const LONG_SLEEVES = new Set(['hoodie', 'hoodie_cat', 'hoodie_crown', 'jacket', 'varsity']);
+const LONG_SLEEVES = new Set(['hoodie', 'hoodie_cat', 'hoodie_crown', 'jacket', 'varsity', 'puffer', 'raincoat', 'jumpsuit', 'knit', 'shirt', 'flannel', 'suit', 'blouse', 'cardigan']);
 const DRESSES = new Set(['dress', 'dress_bow', 'pinafore']);
 
 const PRINTS = {
@@ -135,6 +145,16 @@ const HAIR = {
   messy: { fringe: 'messy', lock: 28, extra: 'tufts', ear: true },
   spiky: { fringe: 'messy', lock: 26, extra: 'spikes', ear: true },
   sidepart: { fringe: 'side', lock: 30, ear: true },
+  // Tóc nam: fade = hai bên cạo sát (màu nhạt lẫn da), tight = ôm sát đầu
+  middlepart: { fringe: 'curtain', lock: 28, extra: 'lift', ear: true },
+  mushroom: { fringe: 'bowl', lock: 25, extra: 'bowl', ear: true },
+  undercut: { fringe: 'swept', lock: 24, extra: 'quiff', ear: true, fade: true, tight: true },
+  buzz: { fringe: 'buzz', lock: 23, ear: true, fade: true, tight: true },
+  slick: { fringe: 'slick', lock: 25, extra: 'slick', ear: true, tight: true },
+  curly: { fringe: 'curl', lock: 26, extra: 'curls', ear: true },
+  mullet: { fringe: 'messy', lock: 29, extra: 'mullet', ear: true },
+  mohawk: { fringe: 'buzz', lock: 23, extra: 'crest', ear: true, fade: true, tight: true },
+  pixie: { fringe: 'side', lock: 29, extra: 'flick' },
   curtain: { fringe: 'curtain', lock: 32, extra: 'bobback' },
   bob: { fringe: 'straight', lock: 34, extra: 'bobback' },
   wavy: { fringe: 'curtain', lock: 36, extra: 'wavy' },
@@ -162,13 +182,15 @@ export function normalizeLook(look) {
   return {
     ...parts,
     gender,
+    held: HELD[look.held] ? look.held : '',
     hair: (look.hair || '#5b4636').toLowerCase(),
     shirt: (look.shirt || '#ffb3c7').toLowerCase(),
     bodyType: BODY_W[look.bodyType] ? look.bodyType : 'normal',
     hairStyle: HAIR[style] ? style : 'short',
     outfit: look.outfit || 'tee',
-    bottom: BOTTOMS[parts.bottom] ? parts.bottom : LOOK_DEFAULTS[gender].bottom,
-    shoes: SHOES[parts.shoes] ? parts.shoes : 'white',
+    mannequin: Boolean(look.mannequin),
+    bottom: BOTTOMS[parts.bottom] || CLOTHING.has(`bottom:${parts.bottom}`) ? parts.bottom : LOOK_DEFAULTS[gender].bottom,
+    shoes: SHOES[parts.shoes] || CLOTHING.has(`shoes:${parts.shoes}`) ? parts.shoes : 'white',
     eyes: EYE_COLORS[parts.eyes] ? parts.eyes : 'brown',
   };
 }
@@ -184,6 +206,16 @@ function fringeY(kind, u, x) {
       return Math.round(14 + a * 0.85);
     case 'messy':
       return 20 + [1, 2, 3, 1, -1, 0][x % 6];
+    case 'bowl':
+      return 22 + (a > 8 ? 1 : 0);
+    case 'buzz':
+      return Math.round(16 + (a > 8 ? (a - 8) * 1.6 : 0));
+    case 'slick':
+      return Math.round(15.5 + a * 0.28);
+    case 'swept':
+      return Math.round(20 - (u + 11) * 0.22);
+    case 'curl':
+      return 20 + [0, 1, 2, 1, 0][(x + 1) % 5];
     default:
       return 21 + [0, 1, 1, 1, 0, -1][x % 6];
   }
@@ -193,7 +225,7 @@ function hairCap(dir, def, by) {
   const side = dir === 'left';
   const cx = side ? CX + 1 : CX;
   return shape((s) => {
-    s.ell(cx, 22 + by, 14.6, 13.2);
+    s.ell(cx, 22 + by, def.tight ? 13.8 : 14.6, def.tight ? 11.6 : 13.2);
     if (dir === 'up') {
       const short = def.lock <= 30;
       s.add((_x, _y, ix, iy) => ix >= 11 && ix < 37 && iy >= 22 + by && iy < (short ? 31 + [0, 2, 3, 1][ix % 4] - Math.max(0, Math.abs(ix - 23.5) - 8) : 34) + by);
@@ -211,10 +243,25 @@ function hairCap(dir, def, by) {
       // nhìn từ sau: không có tóc mai
     } else if (side) {
       s.poly([[28, 20 + by], [34, 20 + by], [33, 20 + h + by], [29.5, 20 + h + by]]);
-      s.ell(34, 26 + by, 5.2, 6.5);
+      if (def.tight) s.ell(33, 24 + by, 5, 6);
+      else s.ell(34, 26 + by, 5.2, 6.5);
     } else {
       const lock = [[9.5, 20 + by], [14, 20 + by], [13, 18 + h + by], [11, 20 + h + by], [9.5, 17 + h + by]];
       s.poly(lock).poly(mirrorPts(lock));
+    }
+    const tri = (pts) => s.poly(pts.map(([x, y]) => [x + cx - CX, y + by]));
+    if (def.extra === 'quiff') tri([[13, 15], [11, 9], [17, 5], [27, 3], [36, 5], [35, 10], [36, 16]]);
+    if (def.extra === 'slick') tri([[12, 15], [13, 9], [19, 6], [29, 6], [35, 9], [36, 15]]);
+    if (def.extra === 'lift') tri([[11, 15], [13, 10.5], [17, 8], [21, 7.4], [24, 9], [27, 7.4], [31, 8], [35, 10.5], [37, 15], [24, 13]]);
+    if (def.extra === 'crest') {
+      if (side) tri([[12, 15], [10, 7], [15, 8], [16, 2], [21, 5], [25, 0.5], [28, 5], [34, 2], [34, 8], [40, 9], [37, 17]]);
+      else tri([[19, 17], [18, 7], [20.5, 7], [21, 2], [23, 4], [24.5, 0.5], [26, 4], [28, 2], [28, 7], [30, 7], [29, 17]]);
+    }
+    if (def.extra === 'curls') for (const [x, y] of [[11, 19], [12.5, 13.5], [17, 9.5], [23, 8], [29, 8.8], [34, 12], [37, 17.5]]) s.ell(x + cx - CX, y + by, 3.9, 3.9);
+    if (def.extra === 'bowl' && !side && !back) s.rect(9, 18 + by, 3, 7).rect(36, 18 + by, 3, 7);
+    if (def.extra === 'flick' && !back) {
+      tri([[33, 25], [40.5, 30], [35, 31]]);
+      if (!side) tri([[15, 25], [7.5, 30], [13, 31]]);
     }
     if (def.extra === 'tufts' || def.extra === 'spikes') {
       const spiky = def.extra === 'spikes';
@@ -260,6 +307,13 @@ function hairExtra(dir, extra, by) {
           return ix >= x0 - wob + end + 1 && ix < x0 + w + wob - end - 1;
         });
       });
+    case 'mullet':
+      return shape((s) => s.add((_x, _y, ix, iy) => {
+        const y = iy - by;
+        const [x0, x1] = side ? [27, 38] : [12, 36];
+        const trim = y > 34 ? Math.floor((y - 34) / 2) : 0;
+        return y >= 22 && y < 39 + [0, 1, 2, 1][ix % 4] && ix >= x0 + trim && ix < x1 - trim;
+      }));
     case 'bobback':
       return shape((s) => (side ? s.box(26, 20 + by, 14, 16) : s.box(9, 20 + by, 30, 16)));
     case 'buns':
@@ -300,10 +354,15 @@ function hairShine(px, cap, dir, r, by) {
 
 /* ------------------------------ Khuôn mặt ------------------------------ */
 const EYE_OPEN = ['.KKKK.', 'KKKKKK', 'KWWDDK', 'KWWDDK', 'KDIIDK', 'KILIWK', '.LLLI.'];
+/** Mắt nam: thấp và phẳng hơn, không cong mi. */
+const EYE_MALE = ['KKKKKK', 'KWWDDK', 'KWDIDK', 'KILIWK', '.LLLI.'];
+const EYE_CALM = ['KKKKKK', 'KWDIDK', '.LIIL.'];
+const EYE_STAR = ['.KKKK.', 'KKYYKK', 'KYYYYK', 'KIYYIK', 'KYIIYK', 'KILIWK', '.LLLI.'];
 const EYE_HAPPY = ['.KKK.', 'K...K', 'K...K'];
 const EYE_HEART = ['H.H..', 'HHHHH', 'HLHHH', '.HHH.', '..H..'];
 const EYE_SQUINT = ['K....', '.KK..', '...K.', '.KK..', 'K....'];
 const EYE_SLEEPY = ['KKKKK', 'KIIDK', '.IIL.'];
+const EYE_CLOSED = ['K...K', '.KKK.'];
 const EYE_WIDE = ['.KKK.', 'KWWWK', 'KWKWK', 'KWWWK', '.KKK.'];
 
 const FACES = {
@@ -312,32 +371,49 @@ const FACES = {
   wink: { eyes: [EYE_OPEN, EYE_HAPPY], mouth: 'open' },
   love: { eyes: [EYE_HEART, EYE_HEART], mouth: 'open' },
   squint: { eyes: [EYE_SQUINT, EYE_SQUINT], mouth: 'smile' },
+  asleep: { eyes: [EYE_CLOSED, EYE_CLOSED], mouth: 'flat', blush: 2 },
   sleepy: { eyes: [EYE_SLEEPY, EYE_SLEEPY], mouth: 'flat' },
   shy: { eyes: [EYE_OPEN, EYE_OPEN], mouth: 'flat', blush: 2 },
   cool: { eyes: [EYE_OPEN, EYE_OPEN], mouth: 'flat', brow: 'angry' },
+  smirk: { eyes: [EYE_OPEN, EYE_OPEN], mouth: 'smirk' },
+  grin: { eyes: [EYE_OPEN, EYE_OPEN], mouth: 'grin' },
+  calm: { eyes: [EYE_CALM, EYE_CALM], mouth: 'flat' },
+  sparkle: { eyes: [EYE_STAR, EYE_STAR], mouth: 'open' },
+  pout: { eyes: [EYE_OPEN, EYE_OPEN], mouth: 'pout', blush: 2 },
   surprised: { eyes: [EYE_WIDE, EYE_WIDE], mouth: 'o' },
   sad: { eyes: [EYE_OPEN, EYE_OPEN], mouth: 'frown', brow: 'sad', tears: true },
   angry: { eyes: [EYE_OPEN, EYE_OPEN], mouth: 'frown', brow: 'angry' },
+  // Sức khỏe (Giai đoạn 6A)
+  sick: { eyes: [EYE_SLEEPY, EYE_SLEEPY], mouth: 'frown', blush: 2, runny: true },
+  cough: { eyes: [EYE_SQUINT, EYE_SQUINT], mouth: 'o', blush: 2 },
+  fever: { eyes: [EYE_SLEEPY, EYE_SLEEPY], mouth: 'wavy', blush: 3 },
+  cold: { eyes: [EYE_OPEN, EYE_OPEN], mouth: 'teeth', brow: 'sad', blush: 'cold' },
+  tired: { eyes: [EYE_SLEEPY, EYE_SLEEPY], mouth: 'o', brow: 'sad' },
 };
+const BLUSH = { 2: ['#ff9fa8', 4], 3: ['#f2626e', 5], cold: ['#9fc4f2', 4] };
 
 function drawFace(px, dir, look, faceId, by) {
   const f = FACES[faceId] || FACES.smile;
   const side = dir === 'left';
   const iris = EYE_COLORS[look.eyes];
-  const colors = { K, W: '#ffffff', D: mix(iris, '#2a1636', 0.5), I: iris, L: mix(iris, '#ffc2d6', 0.6), H: '#ee4468' };
+  const colors = { K, W: '#ffffff', D: mix(iris, '#2a1636', 0.5), I: iris, L: mix(iris, '#ffc2d6', 0.6), H: '#ee4468', Y: '#ffd24f' };
+  const male = look.gender === 'male';
   const bottom = 30 + by;
   // Nghiêng 3/4: mắt phía xa hẹp hơn
   const spots = side ? [{ x: 13, narrow: true }, { x: 21 }] : [{ x: 15 }, { x: 28 }];
   spots.forEach(({ x: x0, narrow }, i) => {
-    let rows = f.eyes[i];
+    const open = f.eyes[i] === EYE_OPEN;
+    let rows = open && male ? EYE_MALE : f.eyes[i];
+    const wide = rows[0].length === 6;
     if (narrow) rows = rows.map((r) => r[0] + r[1] + r.slice(3));
     // Mắt mở to 6 điểm, nới ra phía má
-    const x = f.eyes[i] === EYE_OPEN && i === 0 ? x0 - 1 : x0;
-    const closed = rows.length <= 3;
+    const x = wide && i === 0 ? x0 - 1 : x0;
+    const closed = rows.length <= 3 && !wide;
     const y = bottom - rows.length - (closed ? 1 : 0);
     // Mắt ">" "<" đối xứng; các mắt khác giữ nguyên hướng ánh sáng
     stamp(px, x, y, rows, colors, f.eyes[i] === EYE_SQUINT && i === 1);
-    if (look.gender === 'female' && f.eyes[i] === EYE_OPEN) dot(px, i === 0 ? x - 1 : x + 6, y + 1, K);
+    if (look.gender === 'female' && wide) dot(px, i === 0 ? x - 1 : x + 6, y + 1, K);
+    if (male && !f.brow && wide) dot(px, x + (i === 0 ? 0 : 1), y - 2, mix(look.hair, '#2a1636', 0.5), narrow ? 4 : 5, 1); // lông mày ngang
     if (f.brow) {
       // Vạch chéo 5 điểm: giận thì chúi vào giữa, buồn thì vểnh lên giữa
       const n = narrow ? 4 : 5;
@@ -353,7 +429,7 @@ function drawFace(px, dir, look, faceId, by) {
     }
   });
   // Má hồng
-  const bl = f.blush === 2 ? ['#ff9fa8', 4] : ['#ffb9b4', 3];
+  const bl = BLUSH[f.blush] ?? ['#ffb9b4', 3];
   if (side) {
     dot(px, 13, 30 + by, bl[0], 2, 2);
     dot(px, 24, 30 + by, bl[0], bl[1], 2);
@@ -364,13 +440,19 @@ function drawFace(px, dir, look, faceId, by) {
   // Miệng
   const mx = side ? 17 : 22;
   const my = 31 + by;
-  const M = { K: '#8d3b44', R: '#d9485f', P: '#ff9aa8' };
+  if (f.runny) dot(px, side ? 18 : 23, 29 + by, '#9fd8f0', 1, 3);
+  const M = { W: '#ffffff', K: '#8d3b44', R: '#d9485f', P: '#ff9aa8' };
   const mouths = {
     smile: ['K..K', '.KK.'],
     flat: ['....', '.KK.'],
+    smirk: ['...K', 'KKK.'],
+    grin: ['KKKK', 'KWWK', '.KK.'],
+    pout: ['.KK.', '.PP.'],
     open: ['KKKK', 'KRRK', '.PP.'],
     o: ['.KK.', 'KRRK', '.KK.'],
     frown: ['....', '.KK.', 'K..K'],
+    wavy: ['....', 'K.K.', '.K.K'],
+    teeth: ['KKKK', 'KWWK', 'KKKK'],
   };
   stamp(px, mx, my, mouths[f.mouth], M);
 }
@@ -379,11 +461,12 @@ function drawFace(px, dir, look, faceId, by) {
 function drawLegs(px, dir, look, frame) {
   const w = BODY_W[look.bodyType];
   const dress = DRESSES.has(look.outfit);
-  const bt = BOTTOMS[look.bottom];
-  const overalls = look.outfit === 'overalls';
+  const bt = bottomOf(look.bottom);
+  const overalls = look.outfit === 'overalls' || look.outfit === 'jumpsuit'; // liền quần cùng màu áo
   const pants = overalls ? ramp(look.shirt) : ramp(bt.color);
   const kind = overalls ? 'pants' : dress ? 'skirt' : bt.kind;
-  const shoe = ramp(SHOES[look.shoes]);
+  const boots = shoesOf(look.shoes);
+  const shoe = ramp(boots.color);
   const legW = w >= 16 ? 6 : 5;
   const swing = frame === 1 ? 1 : frame === 2 ? -1 : 0;
   const legs =
@@ -403,9 +486,10 @@ function drawLegs(px, dir, look, frame) {
     paint(px, shape((s) => s.rect(leg.x, top, legW, bottomY - top)), skinLeg ? SKIN : pants);
     if (kind === 'shorts') {
       paint(px, shape((s) => s.rect(leg.x, top, legW, 4 + leg.y)), pants);
-      dot(px, leg.x, top + 3 + leg.y, bt.cuff, legW, 1);
+      dot(px, leg.x, top + 3 + leg.y, bt.cuff ?? bt.color, legW, 1);
     } else if (kind === 'pants' && !overalls) {
       if (bt.stripe) dot(px, dir === 'left' ? leg.x + 2 : leg.x === CX ? leg.x + legW - 2 : leg.x + 1, top + 1, bt.stripe, 1, bottomY - top - 3);
+      if (bt.pocket) dot(px, dir === 'left' ? leg.x + 1 : leg.x === CX ? leg.x + legW - 3 : leg.x + 1, top + 2, bt.pocket, 2, 2);
       if (bt.cuff) dot(px, leg.x, bottomY - 4, bt.cuff, legW, 1);
     } else if (kind === 'skirt') {
       dot(px, leg.x + 1, bottomY - 4, '#ffffff', legW - 2, 1); // tất trắng
@@ -413,7 +497,9 @@ function drawLegs(px, dir, look, frame) {
     // Giày: mũi nhô ra theo hướng đi, đế trắng
     const sx = dir === 'left' ? leg.x - 2 : leg.x - (leg.x === CX ? 0 : 1);
     const sw = dir === 'left' ? legW + 2 : legW + 1;
+    if (boots.tall) paint(px, shape((s) => s.rect(leg.x, bottomY - 6, legW, 5)), shoe);
     paint(px, shape((s) => s.box(sx, bottomY - 3, sw, 4)), shoe);
+    if (boots.accent) dot(px, sx + 2, bottomY - 2, boots.accent, 2, 1);
     if (look.shoes !== 'white') dot(px, sx + 1, bottomY, '#ffffff', sw - 2, 1);
     if (leg.far) {
       for (let y = top; y < bottomY; y++) for (let x = leg.x; x < leg.x + legW; x++) if (px[idx(x, y)]) px[idx(x, y)] = mix(px[idx(x, y)], '#4b2a5e', 0.18);
@@ -431,13 +517,56 @@ function drawLegs(px, dir, look, frame) {
   }
 }
 
+/** Chân khi ngồi: nhìn trước là hai đầu gối và bàn chân chìa ra, nhìn nghiêng đùi duỗi ngang rồi gập xuống, nhìn sau thì khuất. */
+function drawSitLegs(px, dir, look) {
+  if (dir === 'up') return;
+  const overalls = look.outfit === 'overalls' || look.outfit === 'jumpsuit';
+  const bt = bottomOf(look.bottom);
+  const bare = !overalls && (DRESSES.has(look.outfit) || bt.kind === 'skirt');
+  const thigh = ramp(overalls || DRESSES.has(look.outfit) ? look.shirt : bt.color);
+  const shin = bare || (!overalls && bt.kind === 'shorts') ? SKIN : thigh;
+  const shoe = ramp(shoesOf(look.shoes).color);
+  const sole = look.shoes !== 'white';
+  if (dir === 'left') {
+    paint(px, shape((s) => s.box(CX - 10, 42, 13, 6)), thigh);
+    paint(px, shape((s) => s.rect(CX - 10, 46, 5, 4)), shin);
+    paint(px, shape((s) => s.box(CX - 12, 48, 7, 4)), shoe);
+    if (sole) dot(px, CX - 11, 51, '#ffffff', 5);
+    return;
+  }
+  for (const x of [CX - 7, CX + 1]) {
+    paint(px, shape((s) => s.box(x, 42, 6, 6)), thigh);
+    paint(px, shape((s) => s.rect(x, 46, 6, 3)), shin);
+    paint(px, shape((s) => s.box(x - (x < CX ? 1 : 0), 48, 7, 4)), shoe);
+    if (sole) dot(px, x + (x < CX ? 0 : 1), 51, '#ffffff', 5);
+  }
+}
+
 function sleeveColors(look) {
   const shirt = ramp(look.shirt);
   if (look.outfit === 'varsity' || look.outfit === 'overalls' || look.outfit === 'sailor' || look.outfit === 'pinafore') return WHITE;
+  if (look.outfit === 'tank') return SKIN;
   return shirt;
 }
 
-/** arm: 'down' | 'up' (giơ tay). */
+/**
+ * Vật cầm tay: treo dưới bàn tay phải của bộ vẽ (armR) nên đi theo tay khi bước, và nghiêng ra ngoài khi giơ tay.
+ * Mỗi hàng là một dãy điểm ảnh, hàng đầu là quai nằm trong lòng bàn tay.
+ */
+const HELD = {
+  basket: { rows: ['...hhhh...', '..h....h..', '.h......h.', 'oooooooooo', 'owbwbwbwbo', 'obwbwbwbwo', '.oooooooo.'], colors: { h: '#8a5a3c', o: '#7a4a30', b: '#c98a5a', w: '#e8b884' } },
+  bag_small: { rows: ['..hhh..', '.h...h.', 'ooooooo', 'olbbbdo', 'olbwbdo', 'olbbbdo', 'ooooooo'], colors: { h: '#b5648a', o: '#a04c74', b: '#f7a1c4', l: '#ffd0e2', d: '#e57fab', w: '#ffffff' } },
+  bag_large: { rows: ['...hhhh...', '..h....h..', 'oooooooooo', 'olbbbbbbdo', 'olbwbbwbdo', 'olbwwwwbdo', 'olbbwwbbdo', 'olbbbbbbdo', 'oooooooooo'], colors: { h: '#5a7fb5', o: '#4a6a9c', b: '#9cc4f5', l: '#d4e8ff', d: '#7aa6dc', w: '#ffffff' } },
+};
+
+/** hx, hy: tâm bàn tay; tilt: số điểm ảnh mỗi hàng lệch ra theo góc cánh tay. */
+function drawHeld(px, id, hx, hy, tilt = 0) {
+  const { rows, colors } = HELD[id];
+  const x = Math.round(hx - rows[0].length / 2);
+  rows.forEach((row, j) => stamp(px, x + Math.round(tilt * j), Math.round(hy) + j, [row], colors));
+}
+
+/** arm: 'down' | 'up' (giơ tay) | 'mouth' (che miệng). */
 function drawArm(px, x, look, state, dy, outward) {
   const sleeve = sleeveColors(look);
   const long = LONG_SLEEVES.has(look.outfit);
@@ -447,6 +576,11 @@ function drawArm(px, x, look, state, dy, outward) {
     paint(px, shape((s) => s.poly(pts)), long ? sleeve : SKIN);
     if (!long) paint(px, shape((s) => s.poly([[x, 42], [x + 4, 42], [x + outward * 1.6 + 4, 36], [x + outward * 1.6, 36]])), sleeve);
     paint(px, shape((s) => s.ell(hx + 2, 27.5 + dy, 2.6, 2.6)), SKIN);
+    return;
+  }
+  if (state === 'mouth') {
+    paint(px, shape((s) => s.poly([[x, 43 + dy], [x + 4, 43 + dy], [CX + outward * 3 + 1.5, 33 + dy], [CX + outward * 3 - 2, 35 + dy]])), long ? sleeve : SKIN);
+    paint(px, shape((s) => s.ell(CX + outward * 0.5, 33 + dy, 3.4, 2.8)), SKIN);
     return;
   }
   paint(px, shape((s) => s.box(x, 36 + dy, 4, 10)), SKIN);
@@ -529,6 +663,83 @@ function drawTorso(px, dir, look, by) {
       stamp(px, c - 2, 39 + by, ['BBBB', '.BB.', 'B..B'], { B: shirt.d });
     }
     dot(px, x0 + 1, 44, shirt.b, w - 2, 1);
+  } else if (o === 'jumpsuit') {
+    // Đồ liền quần: khóa kéo, túi ngực, thắt lưng; màu chạy thẳng xuống quần
+    dot(px, x0 + 1, 44, shirt.b, w - 2, 2);
+    dot(px, x0 + 1, 42 + by, mix(look.shirt, '#2a1636', 0.4), w - 2, 1);
+    if (front) {
+      dot(px, CX, 36 + by, shirt.o, 1, 9 - by);
+      dot(px, CX + 2, 38 + by, shirt.o, 3, 1);
+      dot(px, CX - 1, 42 + by, '#ffd76a', 2, 1);
+    }
+  } else if (o === 'knit') {
+    // Áo len: cổ lọ, vân dệt, gấu bo
+    dot(px, CX - 4, 35 + by, shirt.l, 8, 2);
+    for (let y = 38; y < 43; y++) for (let x = x0 + 2; x < x0 + w - 2; x++) if ((x + (y >> 1)) % 4 === 0) dot(px, x, y + by, y % 2 ? shirt.d : shirt.l);
+    for (let x = x0 + 1; x < x0 + w - 1; x++) dot(px, x, 44, x % 2 ? shirt.d : shirt.o);
+  } else if (o === 'puffer') {
+    // Áo phao: cổ dày, các múi phồng ngang, khóa kéo
+    for (const y of [38, 41]) dot(px, x0 + 1, y + by, shirt.o, w - 2, 1);
+    for (const y of [36, 39, 42]) dot(px, x0 + 2, y + by, shirt.l, w - 5, 1);
+    if (front) dot(px, CX - 1, 36 + by, '#fbf8ff', 1, 9 - by);
+    dot(px, x0 + 1, 44, shirt.o, w - 2, 1);
+  } else if (o === 'raincoat') {
+    // Áo mưa: mũ trùm sau lưng, hàng cúc, viền phản quang
+    if (dir === 'up') paint(px, shape((s) => s.ell(CX, 36.5 + by, 6, 4.2)), shirt);
+    if (front) {
+      dot(px, CX, 36 + by, shirt.o, 1, 9 - by);
+      for (const y of [37, 40]) dot(px, CX - 3, y + by, '#ffffff', 2, 1);
+    }
+    dot(px, x0 + 1, 43, '#fbf8ff', w - 2, 1);
+  } else if (o === 'shirt' || o === 'polo' || o === 'blouse') {
+    // Cổ bẻ, nẹp cúc; blouse thêm nơ cổ
+    const collar = light ? shirt.d : '#ffffff';
+    const c = side ? CX - 4 : CX;
+    if (dir !== 'up') {
+      dot(px, c - 4, 36 + by, collar, 3, 2);
+      dot(px, c + 1, 36 + by, collar, 3, 2);
+      dot(px, c - 1, 37 + by, shirt.o, 1, o === 'polo' ? 3 : 8 - by);
+      if (o !== 'polo') for (const y of [39, 41, 43]) dot(px, c, y + by, collar);
+      if (o === 'shirt' && !side) dot(px, c + 2, 39 + by, shirt.d, 3, 2);
+      if (o === 'blouse') stamp(px, c - 4, 37 + by, ['BB...BB', 'BBBKBBB', '.B.K.B.'], { B: light ? '#f58ab8' : '#ffd9e8', K: '#d9578f' });
+    } else dot(px, CX - 4, 35 + by, collar, 8, 2);
+    if (o === 'polo') dot(px, x0 + 1, 43, collar, w - 2, 1);
+  } else if (o === 'tank') {
+    // Ba lỗ: hở vai, viền cổ
+    for (const x of [x0, x0 + w - 2]) dot(px, x, 35 + by, SKIN.b, 2, 4);
+    if (dir !== 'up') dot(px, CX - (side ? 5 : 3), 36 + by, SKIN.b, 6, 1);
+    dot(px, x0 + 2, 44, shirt.d, w - 4, 1);
+  } else if (o === 'jersey') {
+    const trim = light ? '#4a72bd' : '#ffffff';
+    dot(px, x0 + 1, 38 + by, trim, 1, 7 - by);
+    dot(px, x0 + w - 2, 38 + by, trim, 1, 7 - by);
+    if (dir !== 'up') dot(px, CX - (side ? 5 : 2), 36 + by, trim, 4, 1);
+    if (!side) stamp(px, CX - 3, 38 + by, ['W.WWW', 'W.W.W', 'W.W.W', 'W.WWW'], { W: trim });
+  } else if (o === 'flannel') {
+    for (let y = 36; y < 45; y++) for (let x = x0 + 1; x < x0 + w - 1; x++) {
+      const v = (x - x0) % 4 === 1;
+      const z = y % 3 === 0;
+      if (v || z) dot(px, x, y + (y < 43 ? by : 0), v && z ? shirt.o : shirt.d);
+    }
+    if (dir !== 'up') dot(px, side ? CX - 5 : CX - 1, 36 + by, '#fbf8ff', 2, 9 - by);
+  } else if (o === 'suit') {
+    // Vest: ve áo, sơ mi trắng, cà vạt
+    if (dir !== 'up') {
+      const c = side ? CX - 4 : CX;
+      stamp(px, c - 3, 36 + by, ['WWTTWW', 'WWTTWW', '.WTTW.', '.WTTW.', '..TT..'], { W: '#ffffff', T: luma(look.shirt) < 0.45 ? '#d8434f' : '#3d4674' });
+      dot(px, c - 1, 41 + by, shirt.o, 1, 4 - by);
+      dot(px, c + 1, 42 + by, '#ffd76a');
+      if (!side) dot(px, c + 4, 39 + by, '#ffffff', 2, 1);
+    } else dot(px, CX, 41 + by, shirt.o, 1, 4 - by);
+  } else if (o === 'cardigan') {
+    if (dir !== 'up') {
+      const c = side ? CX - 4 : CX;
+      stamp(px, c - 3, 36 + by, ['WWWWWW', 'WWWWWW', '.WWWW.', '..WW..'], { W: '#ffffff' });
+      dot(px, c - 1, 40 + by, shirt.o, 1, 5 - by);
+      for (const y of [40, 42]) dot(px, c + 1, y + by, '#ffd76a');
+      if (!side) for (const x of [c - 6, c + 3]) dot(px, x, 42 + by, shirt.d, 3, 1);
+    }
+    for (let x = x0 + 1; x < x0 + w - 1; x++) dot(px, x, 44, x % 2 ? shirt.d : shirt.b);
   } else if (long) {
     const hem = mix(look.shirt, '#2a1636', 0.28);
     if (o === 'jacket' || o === 'varsity') {
@@ -561,6 +772,32 @@ function drawTorso(px, dir, look, by) {
     if (o === 'tee_cat') print('cat', 38 + by);
     if (o === 'tee_bunny') print('bunny', 38 + by);
     if (o === 'tee_crown') print('crown', 39 + by);
+  }
+}
+
+/** Chi tiết phối màu của đồ trong clothing.json (art.accent): cầu vai áo phao, hoặc túi ngực và viền gấu. */
+function drawAccent(px, dir, look, by, color) {
+  const w = BODY_W[look.bodyType] - (dir === 'left' ? 2 : 0);
+  const x0 = CX - w / 2;
+  if (look.outfit === 'puffer') dot(px, x0 + 1, 35 + by, color, w - 2, 3);
+  else {
+    dot(px, x0 + 1, 43, color, w - 2, 1);
+    if (dir === 'down') dot(px, CX + 2, 38 + by, color, 3, 2);
+  }
+}
+
+/** Dán ảnh PNG của món đồ (clothing.json → layer). Ảnh vẽ cho dáng thường; dáng khác thì co giãn ngang, riêng mũ giữ nguyên. */
+function drawLayer(px, slot, id, dir, frame, by, width) {
+  const sheet = CLOTHING.get(`${slot}:${id}`)?.pixels;
+  if (!sheet) return;
+  const top = LAYER.views.indexOf(dir) * LAYER.h;
+  const k = slot === 'headwear' ? 1 : BODY_W.normal / width;
+  for (let y = 0; y < PH; y++) {
+    for (let x = 0; x < PW; x++) {
+      const sx = Math.floor(CX + (x + 0.5 - CX) * k);
+      const c = sx >= 0 && sx < PW ? sheet[(top + y) * LAYER.w * LAYER.frames + frame * LAYER.w + sx] : null;
+      if (c) dot(px, x, y + by, c);
+    }
   }
 }
 
@@ -669,7 +906,7 @@ function drawAccessoryFront(px, dir, id, by) {
 
 /** Ba lô: nhìn trước thấy quai, nhìn nghiêng thấy sau lưng, nhìn sau thấy cả ba lô. */
 function drawBackpack(px, dir, look, by, layer) {
-  if (!look.accessory.startsWith('backpack')) return;
+  if (!look.accessory.startsWith('backpack_')) return;
   const cat = look.accessory === 'backpack_cat';
   const r = cat ? PINK : BLACK;
   const w = BODY_W[look.bodyType];
@@ -686,26 +923,52 @@ function drawBackpack(px, dir, look, by, layer) {
   }
 }
 
+/** Hiệu ứng nhỏ vẽ đè lên nhân vật: [x, y, hình]. breath = khói trắng khi thở, sweat = giọt mồ hôi. */
+const FX = {
+  breath1: [13, 33, ['.ww.', 'wwww', '.ww.']],
+  breath2: [7, 31, ['..ww..', '.wwwwb', 'wwwwww', 'bwwww.']],
+  breath3: [2, 29, ['.ww...', 'wwb.w.', '...www', '.w..b.']],
+  sweat1: [34, 18, ['.u.', 'uuu', 'uwu', '.u.']],
+  sweat2: [35, 21, ['.u.', 'uuu', 'uwu', '.u.']],
+  cough: [8, 32, ['b..b.', '.w..w', 'b.w..', '..b.w']],
+};
+const FX_COLORS = { w: '#ffffff', b: '#c4ddf2', u: '#62b4ea' };
+
+/** Ma-nơ-canh trong tiệm: da và tóc thành gỗ sáng, không có mặt. */
+const MANNEQUIN = '#ecdcc8';
+const WOOD_LINE = '#9a7a68';
+const SKIN_TONES = new Set(Object.values(SKIN));
+
+/** Nằm giường chỉ thấy tới vai, phần dưới nằm trong chăn. */
+export const BED_CUT = 39;
+
 /* ------------------------------ Ghép nhân vật ------------------------------ */
 /**
  * @param {object} rawLook diện mạo (xem normalizeLook)
  * @param {'down'|'left'|'right'|'up'} dir
- * @param {{frame?: 0|1|2, arms?: [string, string], face?: string, hop?: number, wiggle?: number}} [pose]
+ * @param {{frame?: 0|1|2, arms?: [string, string], face?: string, hop?: number, wiggle?: number, dip?: number,
+ *   shift?: number, fx?: string[], lean?: boolean, sit?: boolean, bed?: boolean}} [pose] sit: ngồi, bed: nằm trong chăn, lean: chúi người về trước khi nhìn nghiêng (mang nặng), dip: khom người xuống, shift: lệch ngang (run), fx: hiệu ứng trong FX
  * @returns {Uint8ClampedArray} RGBA PW×PH
  */
 export function renderPixels(rawLook, dir, pose = {}) {
   const look = normalizeLook(rawLook);
+  const wornOutfit = look.outfit;
+  const outfitArt = CLOTHING.get(`outfit:${wornOutfit}`)?.art;
+  if (outfitArt) look.outfit = outfitArt.base ?? 'tee';
+  if (look.mannequin) look.hair = MANNEQUIN;
   const px = new Array(PW * PH).fill(null);
   const flip = dir === 'right';
   const d = flip ? 'left' : dir;
   const frame = pose.frame || 0;
-  const by = frame ? -1 : 0;
+  const by = (frame ? -1 : 0) + (pose.dip || 0);
   const def = HAIR[look.hairStyle];
   const hair = ramp(look.hair);
   const w = BODY_W[look.bodyType];
   const [armL, armR] = pose.arms || ['down', 'down'];
   const swing = frame === 1 ? 1 : frame === 2 ? -1 : 0;
   const extra = def.extra ? hairExtra(d, def.extra, by) : null;
+  // Nhìn từ sau thì tay phải nằm bên kia màn hình
+  const carry = (hx, hy, tilt) => look.held && drawHeld(px, look.held, d === 'up' ? PW - hx : hx, hy, d === 'up' ? -tilt : tilt);
   const onTop = def.extra === 'buns' || def.extra === 'knot';
 
   const paintHair = (m, top, height) => {
@@ -714,13 +977,24 @@ export function renderPixels(rawLook, dir, pose = {}) {
   };
   if (extra && (d !== 'up' || onTop)) paintHair(extra, onTop ? 3 : 12, onTop ? 14 : 34);
   drawBackpack(px, d, look, by, 'under');
-  drawLegs(px, d, look, frame);
+  if (!pose.sit) drawLegs(px, d, look, frame);
+  if (!pose.sit && look.outfit !== 'jumpsuit' && look.outfit !== 'overalls' && !DRESSES.has(look.outfit)) drawLayer(px, 'bottom', look.bottom, d, frame, 0, w);
+  if (!pose.sit) drawLayer(px, 'shoes', look.shoes, d, frame, 0, w);
   if (d !== 'left') {
     if (armL === 'down') drawArm(px, CX - w / 2 - 3, look, armL, by + swing, -1);
     if (armR === 'down') drawArm(px, CX + w / 2 - 1, look, armR, by - swing, 1);
   }
   drawTorso(px, d, look, by);
+  if (outfitArt?.accent) drawAccent(px, d, look, by, outfitArt.accent);
+  if (pose.sit) drawSitLegs(px, d, look);
   if (d === 'left') drawArm(px, CX - 1 + swing * 2, look, 'down', by, 0);
+  drawLayer(px, 'outfit', wornOutfit, d, frame, by, w);
+  const onFace = CLOTHING.get(`accessory:${look.accessory}`)?.art.over === 'head';
+  if (!onFace) drawLayer(px, 'accessory', look.accessory, d, frame, by, w);
+  if (armR === 'down' || d === 'left') {
+    const side = d === 'left';
+    carry(side ? CX + 1 + swing * 2 : CX + w / 2 + 2, 44 + by - (side ? 0 : d === 'up' ? -swing : swing), side ? -swing * 0.2 : 0);
+  }
   drawBackpack(px, d, look, by, 'over');
 
   // Đầu
@@ -729,15 +1003,27 @@ export function renderPixels(rawLook, dir, pose = {}) {
   if (d === 'down') {
     for (const x of [11, 37]) paint(px, shape((s) => s.ell(x, 27 + by, 2.4, 3)), SKIN, { flat: true });
   }
-  if (d !== 'up') drawFace(px, d, look, pose.face || look.face, by);
+  if (d !== 'up' && !look.mannequin) drawFace(px, d, look, pose.face || look.face, by);
   const cap = hairCap(d, def, by);
   // Nhìn từ sau, tóc dài/bob liền một khối với đỉnh đầu (không có đường viền cắt ngang)
-  const merged = d === 'up' && ['bobback', 'long', 'wavy'].includes(def.extra);
+  const merged = d === 'up' && ['bobback', 'long', 'wavy', 'mullet'].includes(def.extra);
   if (merged) for (let i = 0; i < cap.length; i++) cap[i] |= extra[i];
   // Tóc mái đổ bóng xuống trán
   if (d !== 'up') for (let i = PW * 2; i < px.length; i++) if (!cap[i] && (px[i] === SKIN.b) && cap[i - PW]) px[i] = SKIN.d;
   paintHair(cap, 8, merged ? 40 : 26);
-  hairShine(px, cap, d, hair, by);
+  if (def.fade) {
+    // Hai bên (và cả đầu đinh) cạo sát: tóc lẫn màu da, phần tóc dài trên đỉnh giữ nguyên
+    const tone = mix(look.hair, SKIN.d, 0.3);
+    const cx = d === 'left' ? CX + 1 : CX;
+    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+      if (!at(cap, x, y) || !at(cap, x - 1, y) || !at(cap, x + 1, y) || !at(cap, x, y - 1) || !at(cap, x, y + 1)) continue;
+      const shaved = def.extra === 'quiff' ? y - by > 18 && (d === 'up' || Math.abs(x + 0.5 - cx) > 10 || (d === 'left' && x > 27))
+        : def.extra === 'crest' ? (d === 'left' ? y - by > 15 : Math.abs(x + 0.5 - cx) > 5)
+        : y - by > 18;
+      if (shaved) dot(px, x, y, (x + y) % 2 || y - by > 24 ? tone : mix(tone, look.hair, 0.5));
+    }
+  }
+  if (!def.fade) hairShine(px, cap, d, hair, by);
   if (d === 'left' && def.ear) paint(px, shape((s) => s.ell(30.5, 27 + by, 2.4, 3)), SKIN, { flat: true });
   if (extra && d === 'up' && !onTop && !merged) paintHair(extra, 12, 34);
   // Dây buộc tóc
@@ -746,26 +1032,37 @@ export function renderPixels(rawLook, dir, pose = {}) {
     for (const x of ties) dot(px, x, 14 + by, '#f58ab8', 3, 3);
   }
   // Lông mày biểu cảm hiện trên mái tóc như truyện tranh
-  if (d !== 'up' && FACES[pose.face || look.face]?.brow) drawFace(px, d, { ...look }, pose.face || look.face, by);
+  if (d !== 'up' && !look.mannequin && FACES[pose.face || look.face]?.brow) drawFace(px, d, { ...look }, pose.face || look.face, by);
   drawHeadwear(px, d, look.headwear, by);
+  drawLayer(px, 'headwear', look.headwear, d, frame, by, w);
   drawAccessoryFront(px, d, look.accessory, by);
+  if (onFace) drawLayer(px, 'accessory', look.accessory, d, frame, by, BODY_W.normal);
   if (d !== 'left') {
     const wig = pose.wiggle || 0;
     if (armL === 'up') drawArm(px, CX - w / 2 - 3 - wig, look, 'up', by, -1);
     if (armR === 'up') drawArm(px, CX + w / 2 - 1 + wig, look, 'up', by, 1);
+    if (armR === 'mouth') drawArm(px, CX + w / 2 - 1, look, 'mouth', by, 1);
+    if (armR === 'up') carry(CX + w / 2 + 5 + wig, 28 + by, 0.35);
+    if (armR === 'mouth') carry(CX + 3, 35 + by, 0);
   }
+  for (const id of pose.fx || []) stamp(px, FX[id][0], FX[id][1] + by, FX[id][2], FX_COLORS);
 
   const out = new Uint8ClampedArray(PW * PH * 4);
   const hop = pose.hop || 0;
+  const shift = pose.shift || 0;
   // Bóng dưới chân (không nhảy theo)
   const shadow = shape((s) => s.ell(CX, FEET_Y - 0.5, w / 2 + 4 - hop * 0.4, 2.2));
-  for (let i = 0; i < shadow.length; i++) if (shadow[i]) out.set([60, 40, 80, 46], i * 4);
-  for (let y = 0; y < PH; y++) {
+  if (!pose.bed) for (let i = 0; i < shadow.length; i++) if (shadow[i]) out.set([60, 40, 80, 46], i * 4);
+  for (let y = 0; y < (pose.bed ? BED_CUT : PH); y++) {
     for (let x = 0; x < PW; x++) {
-      const c = px[idx(x, y)];
+      let c = px[idx(x, y)];
+      if (look.mannequin && SKIN_TONES.has(c)) c = c === SKIN.o ? WOOD_LINE : MANNEQUIN;
       const ty = y - hop;
-      if (!c || ty < 0) continue;
-      out.set([...rgb(c), 255], idx(flip ? PW - 1 - x : x, ty) * 4);
+      // Nhìn nghiêng luôn vẽ mặt hướng trái rồi mới lật: đầu chúi 2 điểm ảnh, thân 1
+      const sx = x - (pose.lean && d === 'left' ? (y < 37 ? 2 : y < 44 ? 1 : 0) : 0);
+      const tx = (flip ? PW - 1 - sx : sx) + shift;
+      if (!c || !inside(tx, ty)) continue;
+      out.set([...rgb(c), 255], idx(tx, ty) * 4);
     }
   }
   return out;
@@ -780,4 +1077,21 @@ export const EMOTES = {
   sad: { name: 'Khóc', icon: '😢', symbol: '💧', fps: 2, frames: [{ face: 'sad' }, { face: 'sad', frame: 1 }] },
   angry: { name: 'Giận', icon: '😠', symbol: '💢', fps: 5, frames: [{ face: 'angry' }, { face: 'angry', hop: 1 }] },
   wow: { name: 'Ngạc nhiên', icon: '😲', symbol: '❗', fps: 3, frames: [{ face: 'surprised' }, { face: 'surprised', hop: 2 }] },
+  // Sức khỏe: tự chạy khi lạnh/ốm/mệt. svg = biểu tượng trong ui/vitalsHud.js
+  cough: { name: 'Ho', svg: 'cough', fps: 6, frames: [
+    { arms: ['down', 'mouth'], face: 'cough' }, { arms: ['down', 'mouth'], face: 'cough', dip: 1, fx: ['cough'] },
+    { arms: ['down', 'mouth'], face: 'cough' }, { arms: ['down', 'mouth'], face: 'cough', dip: 1, fx: ['cough'] },
+    { face: 'sick' }, { face: 'sick' }, { face: 'sick' },
+  ] },
+  fever: { name: 'Sốt', svg: 'fever', fps: 3, frames: [{ face: 'fever', fx: ['sweat1'] }, { face: 'fever', dip: 1, fx: ['sweat2'] }] },
+  shiver: { name: 'Run vì lạnh', svg: 'shiver', fps: 12, frames: [[], [], ['breath1'], ['breath1'], ['breath2'], ['breath2'], ['breath2'], ['breath3'], ['breath3'], []].map((fx, i) => ({ face: 'cold', shift: i % 2, dip: 1, fx })) },
+  tired: { name: 'Thở dốc', svg: 'tired', fps: 4, frames: [{ face: 'tired', dip: 1, fx: ['sweat1'] }, { face: 'tired', dip: 2, fx: ['sweat1'] }, { face: 'tired', dip: 2, fx: ['sweat2', 'breath1'] }, { face: 'tired', dip: 1, fx: ['sweat2', 'breath2'] }] },
+};
+
+/** Tình trạng sức khỏe từ server (vitals.emotion) → nét mặt thường trực và clip tự chạy khi đứng yên. */
+export const MOODS = {
+  cough: { face: 'sick', clip: 'cough' },
+  fever: { face: 'fever', clip: 'fever' },
+  cold: { face: 'cold', clip: 'shiver' },
+  tired: { face: 'tired', clip: 'tired' },
 };

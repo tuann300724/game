@@ -28,9 +28,10 @@ class FurnitureOp(BaseModel):
     place: đặt món mới từ kho (temp_id do client tự đặt để các thao tác sau tham chiếu)
     move:  di chuyển/xoay/đổi tầng một món đã đặt (id = id DB hoặc temp_id)
     store: cất món đã đặt vào kho
+    sell:  bán một món đang ở trong kho (furniture_id)
     """
 
-    op: Literal["place", "move", "store"]
+    op: Literal["place", "move", "store", "sell"]
     id: int | str | None = None
     temp_id: str | None = Field(default=None, max_length=40)
     furniture_id: str | None = Field(default=None, max_length=64)
@@ -47,6 +48,15 @@ class SaveInterior(BaseModel):
     wallpaper: str | None = Field(default=None, max_length=32)
     lighting: str | None = Field(default=None, max_length=32)
     lights_on: bool | None = None
+    fixtures: dict[str, str] | None = Field(default=None, max_length=40)  # id thiết bị cố định → kiểu dáng
+
+
+class ChangeFloor(BaseModel):
+    floor: int = Field(ge=0, le=10)
+
+
+class UseFixture(BaseModel):
+    item_code: str | None = Field(default=None, max_length=64)  # món đem nấu ở bếp
 
 
 class SaveExterior(PositionedAction):

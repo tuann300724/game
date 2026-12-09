@@ -1,0 +1,3 @@
+# Kiểm thử giao diện: pip install -r requirements-e2e.txt && pytest e2e
+-r requirements.txt
+playwright==1.65.3

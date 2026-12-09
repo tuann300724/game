@@ -88,8 +88,9 @@ def check_step(
     elapsed_seconds: float,
     movement: MovementConfig,
     world: WorldConfig,
+    speed_mult: float = 1.0,
 ) -> str | None:
-    """Trả về None nếu bước đi hợp lệ, hoặc lý do từ chối (tiếng Việt)."""
+    """Trả về None nếu bước đi hợp lệ, hoặc lý do từ chối (tiếng Việt). speed_mult < 1 khi mệt/ốm."""
     x, y = new
     if not (math.isfinite(x) and math.isfinite(y)):
         return "Tọa độ không hợp lệ."
@@ -97,7 +98,7 @@ def check_step(
     s = world.tile_size
     if not world.is_walkable(x, y) or (int(x // s), int(y // s)) in blocked:
         return "Vị trí không đi được."
-    budget = allowed_distance(elapsed_seconds, movement)
+    budget = allowed_distance(elapsed_seconds * speed_mult, movement)
     if math.hypot(x - prev[0], y - prev[1]) > budget:
         return "Di chuyển quá nhanh."
     max_steps = int(budget * PATH_SLACK_RATIO / s) + PATH_SLACK_TILES

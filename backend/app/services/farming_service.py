@@ -20,7 +20,6 @@ from sqlalchemy.orm import Session
 
 from app.models import Character, FarmPlot, User
 from app.services import character_service, clock
-from app.services.character_service import consume_energy
 from app.services.environment import WeatherTimeline
 from app.services.errors import GameError
 from app.services.game_data import HOME_MAP, CropDef, FarmingRules, get_game_data
@@ -28,6 +27,7 @@ from app.services.interaction import begin_action, distance_to_rect
 from app.services.inventory_service import add_item, remove_item
 from app.services.progress_service import record
 from app.services.progression import add_character_exp, add_skill_exp, get_skills
+from app.services.vitals_service import spend
 
 rng: random.Random = random.SystemRandom()
 
@@ -194,6 +194,8 @@ def till(db: Session, user: User, x: float, y: float, tx: int, ty: int) -> dict[
     ctx = begin_action(db, user, x, y, cooldown="farm_action", map_id=HOME_MAP)
     _require_reach(ctx.character, tx, ty)
     plot = _plot(db, ctx.character.id, tx, ty, lock=True)
+    if plot is None or plot.state == "withered":
+        spend(db, ctx.character, "till", "farm_action")
     if plot is None:
         plot = FarmPlot(character_id=ctx.character.id, tile_x=tx, tile_y=ty, state="tilled", growth_minutes=0)
         db.add(plot)
@@ -206,7 +208,6 @@ def till(db: Session, user: User, x: float, y: float, tx: int, ty: int) -> dict[
         raise GameError("ALREADY_TILLED", "Ô đất này đã được cuốc rồi.", 409)
     else:
         raise GameError("PLOT_BUSY", "Ô đất đang có cây, không cuốc được.", 409)
-    consume_energy(ctx.character, 2, ctx.now)
     db.commit()
     return _result(plot, ctx.now, message)
 
@@ -227,6 +228,7 @@ def plant(db: Session, user: User, x: float, y: float, tx: int, ty: int, crop_id
     farming_level = get_skills(db, character.id)["farming"].level
     if farming_level < crop.min_farming_level:
         raise GameError("SKILL_TOO_LOW", f"Cần kỹ năng Làm nông cấp {crop.min_farming_level} để trồng {crop.name}.", 409)
+    spend(db, character, "plant", "farm_action")
     remaining = remove_item(db, character.id, f"seed_{crop.id}", 1)
 
     now = ctx.now
@@ -239,7 +241,6 @@ def plant(db: Session, user: User, x: float, y: float, tx: int, ty: int, crop_id
     # Đất đã tưới trước khi gieo vẫn giữ ẩm; nếu khô thì tính khô từ lúc gieo
     plot.wet_until = max(plot.wet_until or now, now)
     notices = record(db, character.id, "crop_planted", 1, tags={"crop": crop.id})
-    consume_energy(character, 2, now)
     db.commit()
     return _result(plot, now, f"Đã gieo {crop.name}!",
                    inventory=[{"item_code": f"seed_{crop.id}", "quantity": remaining}], notifications=notices)
@@ -257,9 +258,9 @@ def water(db: Session, user: User, x: float, y: float, tx: int, ty: int) -> dict
     if plot.state == "withered":
         db.commit()
         raise GameError("WITHERED", "Cây đã héo mất rồi, hãy cuốc lại đất nhé.", 409)
+    spend(db, ctx.character, "water", "farm_action")
     plot.last_watered_at = now
     plot.wet_until = now + timedelta(minutes=data.crops.config.wet_duration_minutes)
-    consume_energy(ctx.character, 2, now)
     db.commit()
     return _result(plot, now, "Tưới nước mát rượi!")
 
@@ -279,6 +280,7 @@ def harvest(db: Session, user: User, x: float, y: float, tx: int, ty: int) -> di
         db.commit()
         raise GameError("NOT_READY", f"{crop.name} chưa chín đâu, chờ thêm chút nhé.", 409)
 
+    spend(db, character, "harvest", "farm_action")
     amount = rng.randint(*crop.yield_)
     quantity = add_item(db, character.id, f"crop_{crop.id}", amount)
     skill = add_skill_exp(db, character.id, "farming", crop.exp)
@@ -286,7 +288,6 @@ def harvest(db: Session, user: User, x: float, y: float, tx: int, ty: int) -> di
     plot.state, plot.crop_id, plot.planted_at = "tilled", None, None
     plot.growth_minutes, plot.growth_updated_at = 0, None
     notices = record(db, character.id, "crop_harvested", amount, tags={"crop": crop.id})
-    consume_energy(character, 2, now)
     db.commit()
     return _result(
         plot, now, f"Thu hoạch được {amount} {crop.name}!",

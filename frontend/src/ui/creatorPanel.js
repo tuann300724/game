@@ -32,7 +32,7 @@ export function createCreatorPanel({ palette, onChange, onRotate, onSubmit }) {
   const error = h('p', { class: 'form-error', role: 'alert' });
   const submit = h('button', { type: 'submit', class: 'btn btn-primary btn-block' }, 'Vào đảo thôi!');
 
-  const picker = createLookPicker(palette, look, { withBody: true, onChange: () => onChange({ ...look }) });
+  const picker = createLookPicker(palette, look, { onChange: () => onChange({ ...look }) });
 
   nameInput.addEventListener('input', () => {
     state.name = nameInput.value;

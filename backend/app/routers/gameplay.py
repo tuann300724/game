@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import User
 from app.routers.deps import get_current_user, rate_limit_user
-from app.schemas.actions import PlantAction, PositionedAction, ReelRequest, ShopOrder, TileAction
-from app.services import character_service, clock, farming_service, fishing_service, shop_service
+from app.schemas.actions import BuyOrder, PlantAction, PositionedAction, ReelRequest, SellOrder, ShopOrder, TileAction
+from app.services import character_service, clock, farming_service, fishing_service, shop_service, vitals_service
 from app.services.environment import environment_payload
 from app.services.game_data import get_game_data
 from app.services.inventory_service import list_items
@@ -26,9 +26,11 @@ def _with_character(db: Session, user: User, payload: dict[str, Any]) -> dict[st
 
 # ---------- Môi trường ----------
 @router.get("/world/environment")
-def environment() -> dict[str, Any]:
-    """Giờ trong game, ngày/đêm, thời tiết hiện tại và dự báo — giống nhau cho mọi người chơi."""
-    return {"ok": True, **environment_payload(clock.utcnow(), get_game_data().environment)}
+def environment(map: str | None = None) -> dict[str, Any]:
+    """Giờ trong game, ngày/đêm, thời tiết hiện tại và dự báo — giống nhau cho mọi người chơi. map: lấy nhiệt độ ở đó."""
+    now = clock.utcnow()
+    return {"ok": True, **environment_payload(now, get_game_data().environment),
+            "temperature": vitals_service.outdoor_temperature(now, map)}
 
 
 # ---------- Túi đồ ----------
@@ -42,7 +44,7 @@ def inventory(user: User = Depends(get_current_user), db: Session = Depends(get_
 @router.post("/fishing/cast")
 def fishing_cast(body: PositionedAction, user: User = Depends(rate_limit_user("fishing")),
                  db: Session = Depends(get_db)) -> dict[str, Any]:
-    return {"ok": True, **fishing_service.cast(db, user, body.x, body.y)}
+    return _with_character(db, user, fishing_service.cast(db, user, body.x, body.y))
 
 
 @router.post("/fishing/reel")
@@ -96,10 +98,10 @@ def farm_harvest(body: TileAction, user: User = Depends(rate_limit_user("farm_ac
 
 # ---------- Cửa hàng ----------
 @router.post("/shop/buy")
-def shop_buy(body: ShopOrder, user: User = Depends(rate_limit_user("shop")),
+def shop_buy(body: BuyOrder, user: User = Depends(rate_limit_user("shop")),
              db: Session = Depends(get_db)) -> dict[str, Any]:
     return _with_character(
-        db, user, shop_service.buy(db, user, body.x, body.y, body.shop_id, body.item_code, body.quantity)
+        db, user, shop_service.buy(db, user, body.x, body.y, body.shop_id, body.item_code, body.quantity, body.deliver)
     )
 
 
@@ -107,5 +109,11 @@ def shop_buy(body: ShopOrder, user: User = Depends(rate_limit_user("shop")),
 def shop_sell(body: ShopOrder, user: User = Depends(rate_limit_user("shop")),
               db: Session = Depends(get_db)) -> dict[str, Any]:
     return _with_character(
-        db, user, shop_service.sell(db, user, body.x, body.y, body.shop_id, body.item_code, body.quantity)
+        db, user, shop_service.sell(db, user, body.x, body.y, body.shop_id, {body.item_code: body.quantity})
     )
+
+
+@router.post("/shop/sell-many")
+def shop_sell_many(body: SellOrder, user: User = Depends(rate_limit_user("shop")),
+                   db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _with_character(db, user, shop_service.sell(db, user, body.x, body.y, body.shop_id, body.items))

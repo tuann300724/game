@@ -42,6 +42,17 @@ class ShopOrder(PositionedAction):
     quantity: int = Field(ge=1, le=99)
 
 
+class SellOrder(PositionedAction):
+    """Bán nhiều loại một lần: {mã món: số lượng}."""
+
+    shop_id: str = Field(min_length=1, max_length=32)
+    items: dict[str, int] = Field(min_length=1, max_length=200)
+
+
+class BuyOrder(ShopOrder):
+    deliver: bool = False  # gửi về kho ở nhà (có phí)
+
+
 class TravelAction(PositionedAction):
     """Đi thuyền: "home" = về đảo riêng, "hub" = ra Sảnh chính."""
     to: str = Field(pattern=r"^(home|hub)$")

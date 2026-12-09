@@ -1,11 +1,12 @@
-// Thế giới ngoài trời — một trong hai bản đồ:
+// Thế giới ngoài trời — một trong ba bản đồ:
 // - Đảo riêng (home): nhà to của mình, vườn rau, ao cá, bến thuyền. Không ai khác ở đây.
 // - Sảnh chính (hub): gặp mọi người, chat, tiệm mua/bán, NPC nhiệm vụ, "ngắm đảo" người đứng gần.
+// - Thành phố Mây Xanh (city): đi xe từ làng, phố mua sắm, salon, nhà thuốc; gặp mọi người và chat như ở Sảnh.
 // Chung: nhân vật di chuyển, camera, HUD, tự lưu vị trí, ngày/đêm, thời tiết, câu cá, thành tựu, cài đặt.
 import { api, clearToken } from '../api/client.js';
 import { audio } from '../systems/audio.js';
 import { PositionAutosave } from '../systems/autosave.js';
-import { CHIBI_ORIGIN_Y, CHIBI_SCALE, EMOTES, TAG_Y, ensureChibiTexture, ensureEmoteAnim, idleFrame, lookOf } from '../systems/chibi.js';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, EMOTES, MOODS, TAG_Y, ensureChibiTexture, ensureEmoteAnim, idleFrame, lookOf, sitFrame } from '../systems/chibi.js';
 import { WalkGrid } from '../systems/collision.js';
 import { toolTextures } from '../systems/cropTextures.js';
 import { DayNight } from '../systems/dayNight.js';
@@ -22,15 +23,20 @@ import { getSettings } from '../systems/settings.js';
 import { InteractionFinder } from '../systems/interactions.js';
 import { isTouchDevice } from '../systems/joystick.js';
 import { findPath } from '../systems/pathfinder.js';
+import { vitals } from '../systems/vitals.js';
 import { buildWorld } from '../systems/worldRenderer.js';
 import { createActionButton } from '../ui/actionButton.js';
 import { BUILDING_ICONS, openBuildingPanel } from '../ui/buildingPanels.js';
 import { showCatchPopup } from '../ui/catchPopup.js';
 import { h, mountForScene } from '../ui/dom.js';
+import { serverNow } from '../systems/serverTime.js';
+import { openStorePanel } from '../ui/storePanel.js';
 import { openCollectionPanel, openInventoryPanel, openSeedPicker, openShopPanel } from '../ui/gamePanels.js';
 import { createChat } from '../ui/chat.js';
 import { createHud } from '../ui/hud.js';
 import { closeFullMap, createMinimap, isFullMapOpen, openFullMap } from '../ui/mapUI.js';
+import { openPharmacyPanel } from '../ui/pharmacyPanel.js';
+import { openStationPanel } from '../ui/stationPanel.js';
 import { openSettings, showTutorial } from '../ui/settingsPanel.js';
 import { openLeaderboard, openNpcDialog, openOnlinePanel, openQuestPanel } from '../ui/socialPanels.js';
 import {
@@ -48,6 +54,9 @@ import { toast } from '../ui/toast.js';
 const BODY_HALF_W = 7;
 const BODY_HALF_H = 4;
 const STEP_SOUND_MS = 300;
+// Đang lạnh/ốm/mệt: đứng yên một lúc thì nhân vật tự run, ho, thở dốc rồi nghỉ
+const MOOD_CLIP_MS = 2400;
+const MOOD_REST_MS = 5000;
 
 export class WorldScene extends Phaser.Scene {
   constructor() {
@@ -56,19 +65,24 @@ export class WorldScene extends Phaser.Scene {
 
   init(data) {
     this.welcome = data?.welcome;
+    this.insideShop = null;
   }
 
   create() {
     const gameData = this.registry.get('gameData');
     this.gameData = gameData;
-    this.character = this.registry.get('character');
+    this.character = { ...this.registry.get('character'), held: '' };
     const character = this.character;
     this.speed = gameData.movement.speed_px_per_sec;
     // Bản đồ hiện tại do server quyết định (character.map_id)
     this.isHub = character.map_id === 'hub';
-    this.world = this.isHub ? gameData.world : gameData.home;
+    this.isHome = !this.isHub && character.map_id !== 'city';
+    this.world = this.isHub ? gameData.world : this.isHome ? gameData.home : gameData.city;
     this.traveling = false;
     this.emote = null;
+    this.sitting = false;
+    this.moodClipAt = 0;
+    vitals.set(character.vitals, true);
     this.grid = new WalkGrid(this.world);
     this.items = [];
     this.busy = false;
@@ -78,7 +92,7 @@ export class WorldScene extends Phaser.Scene {
     toolTextures(this);
 
     // Nhân vật
-    this.textureKey = ensureChibiTexture(this, lookOf(character));
+    this.textureKey = ensureChibiTexture(this, lookOf(character, vitals.mood, vitals.heavy));
     this.pos = { x: character.x, y: character.y };
     this.facing = 'down';
     this.player = this.add
@@ -108,10 +122,10 @@ export class WorldScene extends Phaser.Scene {
     this.scale.on('resize', this.applyZoom, this);
 
     // Ruộng, môi trường, câu cá
-    this.farm = new FarmView(this, gameData, this.world, { auto: !this.isHub });
-    if (!this.isHub) this.farm.refresh();
+    this.farm = new FarmView(this, gameData, this.world, { auto: this.isHome });
+    if (this.isHome) this.farm.refresh();
     this.finder = new InteractionFinder(gameData, this.farm, this.world);
-    this.env = new EnvironmentClock(gameData.environment);
+    this.env = new EnvironmentClock(gameData.environment, character.map_id);
     this.env.addEventListener('update', (e) => this.onEnvironment(e.detail));
     this.env.start();
     this.dayNight = new DayNight(this, size, this.env);
@@ -140,6 +154,8 @@ export class WorldScene extends Phaser.Scene {
     this.ui = ui;
     this.hud = createHud({
       character,
+      gameData,
+      onSit: () => this.toggleSit(),
       onBag: () => this.openBag(),
       onBook: () => this.openBook(),
       onEmote: (id) => this.playEmote(id),
@@ -188,6 +204,7 @@ export class WorldScene extends Phaser.Scene {
     kb.on('keydown-B', onKey(() => (isPanelOpen() ? closePanel() : this.openBook())));
     kb.on('keydown-Q', onKey(() => (isPanelOpen() ? closePanel() : this.openQuests())));
     kb.on('keydown-M', onKey(() => this.toggleMap()));
+    kb.on('keydown-R', onKey(() => this.toggleSit()));
     kb.on('keydown-G', onKey(() => this.hud.toggleEmotes()));
 
     // Tự lưu vị trí
@@ -204,6 +221,13 @@ export class WorldScene extends Phaser.Scene {
     });
     this.autosave.start();
     this.bindRealtime();
+    // Biểu cảm theo sức khỏe (server tính)
+    const onVitals = () => {
+      this.hud.update(this.character);
+      this.refreshLook();
+    };
+    vitals.addEventListener('change', onVitals);
+    if (vitals.current && vitals.current.resting !== 'idle') vitals.rest('idle').catch(() => {});
     setTimeout(() => showTutorial(character.id), 800); // DOM thuần: không phụ thuộc đồng hồ Phaser
 
     this.currentZone = null;
@@ -212,6 +236,7 @@ export class WorldScene extends Phaser.Scene {
     this.nextStepSound = 0;
 
     this.events.once('shutdown', () => {
+      vitals.removeEventListener('change', onVitals);
       for (const [type, fn] of this.netListeners) realtime.removeEventListener(type, fn);
       this.chat.destroy();
       this.autosave.stop();
@@ -222,7 +247,7 @@ export class WorldScene extends Phaser.Scene {
     });
 
     if (this.welcome) toast(this.welcome, 'success', 3200);
-    this.time.delayedCall(400, () => this.hud.showZone(this.isHub ? this.world.name : `Đảo nhà của ${character.name}`));
+    this.time.delayedCall(400, () => this.hud.showZone(!this.isHome ? this.world.name : `Đảo nhà của ${character.name}`));
   }
 
   applyZoom() {
@@ -260,6 +285,8 @@ export class WorldScene extends Phaser.Scene {
       this.chat.setRoom(m.room_name, m.history);
       this.homeChatNote();
       this.sendState(true);
+      // Nối lại khi đang trong tiệm thì giữ giỏ; tải lại trang (đứng ngoài tiệm) thì server hủy giỏ
+      realtime.send({ type: 'scene', scene: this.insideShop ? `shop:${this.insideShop}` : 'island' });
     });
     on('snapshot', (m) => this.remotes.onSnapshot(m));
     on('gone', (m) => m.ids.forEach((id) => this.remotes.remove(id)));
@@ -302,7 +329,7 @@ export class WorldScene extends Phaser.Scene {
     if (realtime.online) {
       // Quay lại từ trong nhà / vừa đi thuyền: báo server mình đang ở ngoài trời
       realtime.send({ type: 'scene', scene: 'island' });
-      this.chat.setRoom(this.isHub ? 'Sảnh chính' : 'Đảo nhà');
+      this.chat.setRoom(this.isHub ? 'Sảnh chính' : this.isHome ? 'Đảo nhà' : 'Mây Xanh');
       this.homeChatNote();
       this.sendState(true);
     } else {
@@ -311,13 +338,14 @@ export class WorldScene extends Phaser.Scene {
   }
 
   homeChatNote() {
-    if (!this.isHub) this.chat.system('🏝️ Đảo riêng chỉ có mình bạn. Ra bến thuyền đi tới Sảnh chính để trò chuyện nhé!');
+    if (this.isHome) this.chat.system('🏝️ Đảo riêng chỉ có mình bạn. Ra bến thuyền đi tới Sảnh chính để trò chuyện nhé!');
   }
 
   /** Gửi vị trí/hướng/động tác khi có thay đổi, tối đa client_send_hz lần mỗi giây. */
   sendState(force = false) {
     let anim = 'idle';
     if (this.fishing?.active) anim = 'fish';
+    else if (this.sitting) anim = 'sit';
     else if (this.emote) anim = `e_${this.emote.id}`;
     else if (this.player.anims.isPlaying) anim = 'walk';
     const st = { x: Math.round(this.pos.x * 10) / 10, y: Math.round(this.pos.y * 10) / 10, f: this.facing, a: anim };
@@ -353,6 +381,9 @@ export class WorldScene extends Phaser.Scene {
 
   /** Hành động khả dụng: NPC trước, sau đó tới ruộng/nhà/tiệm/nước. */
   findAction() {
+    // Đứng sát cửa tiệm thì ưu tiên vào tiệm, kể cả khi có NPC đi ngang
+    const door = this.finder.doorTarget(this.pos, 34);
+    if (door) return door;
     const npc = this.npcs?.nearest(this.pos);
     if (npc) return { kind: 'npc', icon: '💬', label: `Nói chuyện với ${npc.name}`, npc };
     const dock = this.finder.dockTarget(this.pos);
@@ -411,11 +442,48 @@ export class WorldScene extends Phaser.Scene {
   /** Biểu cảm vài giây: người xung quanh cũng thấy. Đi chuyển hoặc làm việc khác thì dừng. */
   playEmote(id) {
     if (this.frozenByAction || !EMOTES[id]) return;
-    this.emote = { id, until: Date.now() + 2600 };
-    this.facing = 'down';
-    this.player.play(ensureEmoteAnim(this, lookOf(this.character), id));
+    if (vitals.ill) {
+      toast('Bạn đang ốm nên chưa biểu cảm được, nghỉ cho khỏe đã nhé.', 'info', 2400);
+      return;
+    }
+    this.standUp();
+    this.startClip(id, 2600);
     emoteSymbol(this, EMOTES[id], this.pos.x, this.pos.y);
     audio.pop();
+  }
+
+  /** Chạy một clip biểu cảm (người chơi chọn, hoặc tự động theo sức khỏe). */
+  startClip(id, ms) {
+    this.emote = { id, until: Date.now() + ms };
+    this.facing = 'down';
+    this.player.play(ensureEmoteAnim(this, lookOf(this.character, vitals.mood, vitals.heavy), id));
+  }
+
+  /** Ngồi nghỉ tại chỗ để hồi thể lực; đi lại hoặc làm việc thì đứng dậy. */
+  toggleSit() {
+    if (this.sitting) {
+      this.standUp();
+      return;
+    }
+    if (this.frozen || this.traveling) return;
+    this.emote = null;
+    this.sitting = true;
+    this.facing = 'down';
+    this.player.anims.stop();
+    this.player.setTexture(this.textureKey, sitFrame('down'));
+    this.sendState();
+    audio.pop();
+    vitals.rest('sit').then((res) => toast(res.message, 'success', 2200)).catch((err) => {
+      this.standUp();
+      this.handleActionError(err);
+    });
+  }
+
+  standUp() {
+    if (!this.sitting) return;
+    this.sitting = false;
+    this.player.setFrame(idleFrame('down'));
+    vitals.rest('idle').catch(() => {});
   }
 
   stopEmote() {
@@ -440,12 +508,9 @@ export class WorldScene extends Phaser.Scene {
 
     if (moving) {
       this.emote = null;
-      const tired = (this.character.energy ?? 100) < 15;
-      const spd = tired ? this.speed * 0.85 : this.speed;
-      if (tired && !this.tiredNoticed) {
-        this.tiredNoticed = true;
-        toast('🥱 Bạn đang kiệt sức! Hãy ăn nông sản trong túi đồ hoặc về nhà nghỉ ngơi nhé.', 'info', 3200);
-      }
+      this.standUp();
+      this.moodClipAt = time + 1500;
+      const spd = this.speed * vitals.speed;
       const next = this.grid.move(this.pos.x, this.pos.y, v.x * spd * dt, v.y * spd * dt, BODY_HALF_W, BODY_HALF_H);
       const actuallyMoved = next.x !== this.pos.x || next.y !== this.pos.y;
       this.pos = next;
@@ -463,6 +528,10 @@ export class WorldScene extends Phaser.Scene {
     } else if (this.player.anims.isPlaying) {
       this.player.stop();
       this.player.setFrame(idleFrame(this.facing));
+    } else if (vitals.mood && !this.sitting && !this.frozenByAction && time > this.moodClipAt) {
+      this.startClip(MOODS[vitals.mood].clip, MOOD_CLIP_MS);
+      // Kiệt sức thì thở dốc liên tục
+      this.moodClipAt = time + MOOD_CLIP_MS + (vitals.current.exhausted ? 0 : MOOD_REST_MS);
     }
     this.syncSprite();
     this.updateNavigation(time);
@@ -493,17 +562,6 @@ export class WorldScene extends Phaser.Scene {
       this.houses.update();
       const level = { night: 0.7, dusk: 0.45, dawn: 0.2 }[this.env.phase().id] ?? 0;
       for (const g of this.lampGlows) g.setAlpha(level);
-      // Hồi thể lực thụ động mỗi 8 giây (khớp server)
-      if (!this.energyTickAt) this.energyTickAt = time;
-      if (time - this.energyTickAt >= 8000) {
-        this.energyTickAt = time;
-        const maxE = this.character.max_energy ?? 100;
-        if ((this.character.energy ?? maxE) < maxE) {
-          this.character.energy = Math.min(maxE, (this.character.energy ?? 0) + 1);
-          if (this.character.energy >= 15) this.tiredNoticed = false;
-          this.hud.update(this.character);
-        }
-      }
     }
   }
 
@@ -548,7 +606,6 @@ export class WorldScene extends Phaser.Scene {
         try {
           const res = await api.visitBuilding(this.posPayload(), buildingName, actionId);
           this.applyResult(res, this.posPayload());
-          if ((this.character.energy ?? 100) >= 15) this.tiredNoticed = false;
           audio.success();
           toast(res.message, 'success', 2600);
         } catch (err) {
@@ -653,9 +710,11 @@ export class WorldScene extends Phaser.Scene {
 
   onEnvironment({ weatherChanged }) {
     if (!weatherChanged || !this.env.ready) return;
-    if (this.env.raining) toast(this.isHub ? 'Trời đổ mưa rồi — ruộng ở đảo nhà được tưới tự nhiên!' : 'Trời đổ mưa rồi — ruộng được tưới tự nhiên!', 'info', 3000);
+    const note = { snow: 'Tuyết rơi rồi! Mặc áo ấm vào nhé.', cold_wind: 'Gió lạnh đang thổi, nhớ giữ ấm nhé.' }[this.env.weather().id];
+    if (note) toast(note, 'info', 3000);
+    else if (this.env.raining) toast(!this.isHome ? 'Trời đổ mưa rồi — ruộng ở đảo nhà được tưới tự nhiên!' : 'Trời đổ mưa rồi — ruộng được tưới tự nhiên!', 'info', 3000);
     else toast('Trời tạnh, nắng lên rồi!', 'info', 2500);
-    if (!this.isHub) this.farm.refresh();
+    if (this.isHome) this.farm.refresh();
   }
 
   /* ---------------- Hành động ---------------- */
@@ -674,6 +733,7 @@ export class WorldScene extends Phaser.Scene {
   async doAction() {
     if (this.busy || isPanelOpen()) return;
     if (this.emote) this.stopEmote();
+    this.standUp();
     audio.ensure();
     if (this.fishing.active) {
       this.fishing.cancel();
@@ -695,10 +755,10 @@ export class WorldScene extends Phaser.Scene {
         this.faceTowards(a.water.x, a.water.y);
         this.player.stop();
         return this.fishing.start(this.posPayload(), this.facing, a.water);
-      case 'shop':
-        return a.shop.sells_furniture ? this.openFurniture() : this.openShop(a.shop);
-      case 'building':
-        return this.openBuilding(a.building);
+      case 'enter_shop':
+        return this.enterShop(a);
+      case 'station':
+        return this.openStation(a.building);
       case 'lot':
         return this.openLot(a.lot);
       case 'house_menu':
@@ -732,6 +792,26 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** Trạm xe: mua vé rồi đi qua màn chuyển cảnh tới bản đồ bên kia. */
+  openStation(building) {
+    this.player.stop();
+    this.player.setFrame(idleFrame(this.facing));
+    openStationPanel(building.name, {
+      character: () => this.character,
+      pos: () => this.posPayload(),
+      setCharacter: (ch) => this.setCharacter(ch),
+      onError: (err) => this.handleActionError(err),
+      onRide: (res, to) => {
+        this.busy = true;
+        this.traveling = true;
+        this.fishing.cleanup();
+        closePanel();
+        this.registry.set('character', res.character);
+        this.scene.start('Ride', { line: res.line, seconds: res.ride_seconds, to, welcome: res.message });
+      },
+    });
+  }
+
   /** Ngắm đảo người chơi đứng gần (chỉ xem): mở cảnh IslandView chồng lên, tạm dừng Sảnh. */
   async viewIsland(other) {
     this.busy = true;
@@ -755,6 +835,75 @@ export class WorldScene extends Phaser.Scene {
         this.busy = false;
         this.scene.resume();
       },
+    });
+  }
+
+  /** Bước vào cửa hàng: Sảnh tạm dừng, mua bán vẫn qua các hàm của cảnh này (server thấy mình đứng ở cửa). */
+  enterShop({ building, shop }) {
+    this.busy = true;
+    this.player.stop();
+    this.player.setFrame(idleFrame(this.facing));
+    this.sendState();
+    this.input.keyboard.resetKeys();
+    // Server tính là đang trong nhà: ấm và khô
+    this.insideShop = building.name;
+    realtime.send({ type: 'scene', scene: `shop:${building.name}` });
+    this.ui.hidden = true;
+    this.scene.pause();
+    this.scene.launch('Shop', {
+      building,
+      shop,
+      trade: () => {
+        if (!shop) this.openBuilding(building);
+        else if (shop.sells_furniture) this.openFurniture();
+        else if (shop.sells_medicine) this.openPharmacy(shop);
+        else if (shop.catalog?.length) this.openStore(shop);
+        else this.openShop(shop);
+      },
+      sell: shop?.catalog?.length && shop.buys_categories?.length ? () => this.openShop(shop) : undefined,
+      onClose: () => {
+        this.insideShop = null;
+        clearTimeout(this.basketTimer);
+        if (!this.scene.isPaused()) return; // Sảnh đã bị dựng lại (ngất, đăng xuất)
+        if (this.character.held) {
+          this.setCharacter({ ...this.character, held: '' });
+          toast('Bạn rời tiệm khi chưa thanh toán nên giỏ đã được trả lại kệ.', 'info', 3200);
+        }
+        realtime.send({ type: 'scene', scene: 'island' });
+        this.ui.hidden = false;
+        this.busy = false;
+        this.facing = 'down';
+        this.player.setFrame(idleFrame('down'));
+        this.moveInput.syncJoystick(); // cảnh tiệm vừa gỡ lớp CSS joystick
+        this.scene.resume();
+      },
+    });
+  }
+
+  /** Tiệm bán theo giỏ (data/shops.json → catalog). Giỏ nằm trên server; ở đây chỉ hiện vật cầm trên tay. */
+  openStore(shop) {
+    const refresh = (character) => {
+      this.setCharacter(character);
+      if (this.insideShop) this.scene.get('Shop').refreshPlayer();
+    };
+    const setHeld = (held) => {
+      if (this.insideShop && (this.character.held || '') !== held) refresh({ ...this.character, held });
+    };
+    openStorePanel(this.gameData, shop, {
+      character: () => this.character,
+      pos: () => this.posPayload(),
+      setBasket: (basket) => {
+        setHeld(basket?.held ?? '');
+        clearTimeout(this.basketTimer);
+        // Đã đóng bảng mà giỏ hết hạn thì vẫn phải bỏ giỏ khỏi tay
+        if (basket) this.basketTimer = setTimeout(() => setHeld(''), Date.parse(basket.expires_at) - serverNow());
+      },
+      setCharacter: refresh,
+      onPaid: (res) => {
+        this.applyResult(res, this.posPayload());
+        setHeld('');
+      },
+      onError: (err) => this.handleActionError(err),
     });
   }
 
@@ -792,10 +941,6 @@ export class WorldScene extends Phaser.Scene {
       else if (kind === 'plant') res = await api.farmPlant(pos, tile, cropId);
       else res = await api.farmHarvest(pos, tile);
       this.applyResult(res, pos);
-      if (!res.character) {
-        this.character.energy = Math.max(0, (this.character.energy ?? 100) - 2);
-        this.hud.update(this.character);
-      }
       this.farm.apply(res.plot);
       if (kind === 'harvest') {
         const code = res.inventory[0].item_code;
@@ -809,7 +954,8 @@ export class WorldScene extends Phaser.Scene {
     } catch (err) {
       this.handleActionError(err);
     } finally {
-      this.time.delayedCall(220, () => {
+      // Mệt thì thao tác chậm hơn (khớp cooldown server)
+      this.time.delayedCall(220 + ((vitals.current?.action_mult ?? 1) - 1) * 500, () => {
         this.busy = false;
       });
     }
@@ -836,26 +982,19 @@ export class WorldScene extends Phaser.Scene {
     if (this.fishing.active) return;
     try {
       await this.loadInventory();
-      const onEat = async (itemCode) => {
+      const onUse = async (itemCode) => {
         try {
-          const res = await api.eat(itemCode);
+          const medicine = this.gameData.items[itemCode].category === 'medicine';
+          const res = await (medicine ? api.useMedicine : api.eat)(itemCode);
           this.applyResult(res, this.posPayload());
-          if ((this.character.energy ?? 100) >= 15) this.tiredNoticed = false;
           audio.pop();
-          toast(res.message, 'success', 2000);
-          openInventoryPanel(this.gameData, this.character, this.items, onEat, onSaveLook);
+          toast(res.message, res.effective === false ? 'error' : 'success', 2600);
+          openInventoryPanel(this.gameData, this.character, this.items, onUse, (ch) => this.setCharacter(ch));
         } catch (err) {
           this.handleActionError(err);
         }
       };
-      const onSaveLook = async (look) => {
-        const res = await api.updateAppearance(look);
-        this.setCharacter(res.character);
-        audio.success();
-        toast('Đã thay trang phục mới!', 'success', 2000);
-        return res.character;
-      };
-      openInventoryPanel(this.gameData, this.character, this.items, onEat, onSaveLook);
+      openInventoryPanel(this.gameData, this.character, this.items, onUse, (ch) => this.setCharacter(ch));
     } catch (err) {
       this.handleActionError(err);
     }
@@ -868,6 +1007,33 @@ export class WorldScene extends Phaser.Scene {
     } catch (err) {
       this.handleActionError(err);
     }
+  }
+
+  async openPharmacy(shop) {
+    const attempt = async (fn) => {
+      try {
+        const res = await fn();
+        this.applyResult(res, this.posPayload());
+        audio.coin();
+        toast(res.message, 'success', 2200);
+        return res;
+      } catch (err) {
+        this.handleActionError(err);
+        return undefined;
+      }
+    };
+    try {
+      await this.loadInventory();
+    } catch (err) {
+      this.handleActionError(err);
+      return;
+    }
+    openPharmacyPanel(this.gameData, {
+      character: () => this.character,
+      items: () => this.items,
+      buy: (code, qty, deliver) => attempt(() => api.shopBuy(this.posPayload(), shop.id, code, qty, deliver)),
+      examine: async () => (await attempt(() => api.examine(this.posPayload())))?.diagnosis,
+    });
   }
 
   async openShop(shop) {
@@ -891,7 +1057,7 @@ export class WorldScene extends Phaser.Scene {
       character: () => this.character,
       items: () => this.items,
       buy: wrap((code, qty) => api.shopBuy(this.posPayload(), shop.id, code, qty)),
-      sell: wrap((code, qty) => api.shopSell(this.posPayload(), shop.id, code, qty)),
+      sell: wrap((items) => api.shopSell(this.posPayload(), shop.id, items)),
       upgradeRod: wrap(() => api.upgradeRod(this.posPayload())),
     });
   }
@@ -1008,8 +1174,8 @@ export class WorldScene extends Phaser.Scene {
     if (res.caught) {
       audio.fanfare();
       sparkle(this, this.pos.x, this.pos.y - 20);
-      if (at) itemPop(this, at.x, at.y, this.pos, itemTexture(this, `fish_${res.fish.id}`, this.gameData));
-      floatText(this, this.pos.x, this.pos.y - 46, `+1 ${res.fish.name}`);
+      if (at && !res.released) itemPop(this, at.x, at.y, this.pos, itemTexture(this, `fish_${res.fish.id}`, this.gameData));
+      floatText(this, this.pos.x, this.pos.y - 46, res.released ? 'Túi đầy, thả về nước' : `+1 ${res.fish.name}`);
       showCatchPopup(res);
     } else {
       audio.fail();
@@ -1019,8 +1185,11 @@ export class WorldScene extends Phaser.Scene {
 
   setCharacter(character) {
     if (!character) return;
+    // Server không gửi vật cầm tay trong hồ sơ nhân vật: giữ cái đang cầm
+    character = { held: this.character?.held, ...character };
     this.character = character;
     this.registry.set('character', character);
+    vitals.set(character.vitals);
     this.hud.update(character);
     this.refreshLook();
   }
@@ -1029,12 +1198,13 @@ export class WorldScene extends Phaser.Scene {
   refreshLook() {
     const c = this.character;
     if (!this.player) return;
-    const key = ensureChibiTexture(this, lookOf(c));
+    const key = ensureChibiTexture(this, lookOf(c, vitals.mood, vitals.heavy));
     if (key === this.textureKey) return;
     this.textureKey = key;
     this.emote = null;
     this.player.anims.stop();
     this.player.setTexture(key, idleFrame(this.facing));
+    if (this.sitting) this.player.setFrame(sitFrame('down'));
   }
 
   /** Cập nhật HUD, túi đồ, kỹ năng từ phản hồi server (server là nguồn sự thật). */
@@ -1070,6 +1240,10 @@ export class WorldScene extends Phaser.Scene {
     if (err?.code === 'POSITION_REJECTED' && err.details) {
       this.pos = { x: err.details.x, y: err.details.y };
       this.syncSprite();
+    }
+    if (err?.code === 'FAINTED') {
+      vitals.faint({ message: err.message, ...err.details });
+      return;
     }
     if (err?.code === 'COOLDOWN') return; // bấm nhanh quá: bỏ qua nhẹ nhàng
     audio.error();

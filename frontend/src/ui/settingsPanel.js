@@ -1,8 +1,11 @@
 // Cài đặt (âm lượng, bong bóng chat, tên người chơi, joystick) + hướng dẫn cho người mới.
 import { audio } from '../systems/audio.js';
 import { getSettings, updateSettings } from '../systems/settings.js';
+import { api } from '../api/client.js';
+import { vitals } from '../systems/vitals.js';
 import { h, uiRoot } from './dom.js';
 import { closePanel, openPanel } from './panel.js';
+import { toast } from './toast.js';
 
 function slider(label, value, onInput) {
   const out = h('span', { class: 'slider-val' }, `${Math.round(value * 100)}%`);
@@ -36,6 +39,20 @@ function choice(label, options, value, onChange) {
     h('span', {}, label), h('div', { class: 'choice-group' }, ...buttons));
 }
 
+/** Chế độ thư giãn lưu trên server; lỗi thì trả ô chọn về như cũ. */
+function relaxedToggle() {
+  const row = toggle('Chế độ thư giãn (ít ốm, không ngất, không bị chậm)', Boolean(vitals.current?.relaxed), async (on) => {
+    try {
+      vitals.set((await api.setRelaxed(on)).vitals);
+      toast(on ? 'Đã bật chế độ thư giãn.' : 'Đã tắt chế độ thư giãn.', 'success');
+    } catch (err) {
+      row.querySelector('input').checked = !on;
+      toast(err.message, 'error');
+    }
+  });
+  return row;
+}
+
 /** @param {{onLogout: () => void, onTutorial: () => void}} actions */
 export function openSettings(actions) {
   const s = getSettings();
@@ -65,6 +82,8 @@ export function openSettings(actions) {
       h('div', { class: 'section-title' }, 'Hiển thị'),
       toggle('Hiện bong bóng chat trên đầu', s.showBubbles, (v) => updateSettings({ showBubbles: v })),
       toggle('Hiện tên người chơi khác', s.showNames, (v) => updateSettings({ showNames: v })),
+      h('div', { class: 'section-title' }, 'Sức khỏe nhân vật'),
+      relaxedToggle(),
       h('div', { class: 'section-title' }, 'Điều khiển'),
       choice('Joystick ảo', [['auto', 'Tự động'], ['on', 'Luôn hiện'], ['off', 'Ẩn']], s.joystick,
         (v) => updateSettings({ joystick: v })),
@@ -77,7 +96,8 @@ const STEPS = [
   ['🏝️', 'Đảo của riêng bạn', 'Bạn có một hòn đảo riêng với căn nhà to, vườn rau và ao cá. Lại gần ruộng, mép nước, cửa nhà — nút tròn góc phải sẽ đổi theo. Bấm nút hoặc phím E / Space.'],
   ['🎣', 'Câu cá & làm nông', 'Đứng sát ao/biển để câu, giữ cá trong vùng xanh. Ở Vườn rau: cuốc đất → gieo hạt → tưới → chờ cây lớn (kể cả khi bạn offline).'],
   ['⛵', 'Sảnh chính', 'Ra bến thuyền để đi tới Sảnh chính: gặp mọi người, chat, bán nông sản/cá và mua hạt giống, nội thất. NPC ở đó giao nhiệm vụ hằng ngày (! là việc mới, ? là đã xong). Đứng gần ai đó để “Ngắm đảo” của họ.'],
-  ['🏠', 'Nhà của bạn', 'Nhà to còn trống — sắm nội thất ở Xưởng Mộc (Sảnh chính) rồi về trang trí thật xinh. Nhấn Enter để chat khi ở Sảnh. Chúc vui!'],
+  ['🧥', 'Giữ sức khỏe', 'Làm việc tốn thể lực: ngồi nghỉ (R), ăn uống hoặc ngủ trên giường để hồi. Trời mưa, tuyết thì về nhà mặc đồ ấm (Túi đồ → Quần áo, hoặc tủ quần áo trong nhà). Lỡ ốm thì ghé Nhà Thuốc ở Sảnh chính. Muốn chơi nhẹ nhàng hơn, bật Chế độ thư giãn trong Cài đặt.'],
+  ['🏠', 'Nhà của bạn', 'Nhà đã có sẵn nội thất cơ bản — sắm thêm ở Xưởng Mộc (Sảnh chính) rồi về trang trí thật xinh. Nhấn Enter để chat khi ở Sảnh. Chúc vui!'],
 ];
 
 /** Hướng dẫn từng bước cho người mới (tự hiện lần đầu của mỗi nhân vật). */

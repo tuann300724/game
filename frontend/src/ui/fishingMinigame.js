@@ -16,7 +16,7 @@ const MAX_CATCHUP_TICKS = 6; // tab bị khựng thì chỉ chạy bù tối đa
 export function playFishingMinigame(params) {
   return new Promise((resolve) => {
     const zone = h('div', { class: 'fm-zone', style: { height: `${params.zone_size * 100}%` } });
-    const fish = h('img', { class: 'fm-fish', src: fishIcon('#8fb8de', 40), alt: '' });
+    const fish = h('img', { class: 'fm-fish', src: fishIcon('', '#8fb8de'), alt: '' });
     const track = h('div', { class: 'fm-track' }, zone, fish);
     const fill = h('div', { class: 'fm-progress-fill' });
     const progressBar = h('div', { class: 'fm-progress', 'aria-hidden': 'true' }, fill);

@@ -1,17 +1,18 @@
 // Vẽ nội thất bằng canvas: đồ nhìn từ trên xuống (xoay được), đồ nhìn chính diện (tủ, cây, đèn...),
 // đồ treo tường, đồ để bàn và đồ sân vườn. Mỗi món một texture, dùng chung cho phòng và icon DOM.
-import { fitIcon, pixelize } from './pixelKit.js';
+import { Pix, fitIcon, mix, pixTexture, pixelize, ramp } from './pixelKit.js';
 import { shade } from './chibi.js';
 
 export const CELL = 32;
 
 // Đồ nhìn từ trên xuống: xoay bằng cách quay ảnh
-const TOPDOWN = new Set(['bed', 'table', 'table_round', 'chair', 'armchair', 'sofa', 'rug_round', 'rug_rect', 'rug_cloud']);
+const TOPDOWN = new Set(['bed', 'table', 'table_round', 'chair', 'chair_fold', 'table_fold', 'armchair', 'sofa', 'rug_round', 'rug_rect', 'rug_cloud']);
 // Phần cao vượt lên trên ô (px) của đồ nhìn chính diện
 const EXTRA_H = {
-  wardrobe: 34, bookshelf: 14, bookshelf_tall: 40, lamp_floor: 38, plant_cactus: 10, plant_big: 26,
+  wardrobe: 34, cabinet: 24, rack: 26, bookshelf: 14, bookshelf_tall: 40, lamp_floor: 38, plant_cactus: 10, plant_big: 26,
   plant_sakura: 44, tv: 18, teddy: 8, balloons: 44,
   lamp_table: 6, duck: 0, vase: 8, books: 0, teapot: 0, cake: 2,
+  fridge: 30, counter: 10, stove: 14, sink: 14, toilet: 10, basin: 12, shower: 36, bathtub: 8, flower_box: 10, stairs: 0, stairs_down: 0,
   g_tree: 22, g_flowers: 0, g_bench: 0, g_gnome: 8, g_lantern: 18, g_birdbath: 6, g_mushroom: 6,
 };
 
@@ -131,11 +132,29 @@ export function drawFurniture(ctx, def) {
       const arm = def.shape === 'armchair';
       rr(ctx, 4, 4, W - 8, H - 8, 6, c, line, 2);
       rr(ctx, 4, 4, W - 8, 8, 4, shade(c, -0.15), line);
-      rr(ctx, 8, 13, W - 16, H - 20, 5, a, aline);
+      rr(ctx, 7, 14, W - 14, H - 20, arm ? 5 : 0, a, aline); // ghế thường: mặt ngồi vuông
       if (arm) {
         rr(ctx, 3, 8, 6, H - 12, 3, shade(c, -0.1), line);
         rr(ctx, W - 9, 8, 6, H - 12, 3, shade(c, -0.1), line);
       }
+      break;
+    }
+    case 'chair_fold': { // khung gỗ, vải bạt sọc
+      shadow(ctx, 5, 3, W - 10, H - 6);
+      rr(ctx, 3, 2, 5, H - 4, 2, c, line);
+      rr(ctx, W - 8, 2, 5, H - 4, 2, c, line);
+      rr(ctx, 8, 5, W - 16, H - 10, 1, '#fff8ea', aline);
+      ctx.fillStyle = a;
+      for (let x = 9; x < W - 9; x += 6) ctx.fillRect(x, 6, 3, H - 12);
+      rr(ctx, 3, 2, W - 6, 5, 2, c, line);
+      rr(ctx, 5, H - 7, W - 10, 4, 2, c, line);
+      break;
+    }
+    case 'table_fold': { // mặt nan gỗ
+      shadow(ctx, 3, 3, W - 6, H - 6);
+      rr(ctx, 3, 3, W - 6, H - 6, 2, c, line, 2);
+      ctx.fillStyle = shade(c, -0.25);
+      for (let y = 9; y < H - 5; y += 6) ctx.fillRect(5, y, W - 10, 1.5);
       break;
     }
     case 'sofa': {
@@ -201,6 +220,40 @@ export function drawFurniture(ctx, def) {
       circle(ctx, W / 2 + 5, H * 0.55, 2.2, a);
       rr(ctx, 8, H - 6, 6, 4, 1, line);
       rr(ctx, W - 14, H - 6, 6, 4, 1, line);
+      break;
+    }
+    case 'cabinet': {
+      // Tủ nhỏ: một cánh trên, hai ngăn kéo dưới
+      rr(ctx, 3, 3, W - 6, H - 6, 4, c, line, 2);
+      rr(ctx, 3, 3, W - 6, 6, 3, shade(c, 0.4), line);
+      rr(ctx, 7, 13, W - 14, H * 0.36, 2, shade(c, 0.35), line);
+      circle(ctx, W - 11, 13 + H * 0.18, 1.8, a);
+      for (const y of [H * 0.62, H * 0.77]) {
+        rr(ctx, 7, y, W - 14, 7, 2, shade(c, 0.2), line);
+        rr(ctx, W / 2 - 3, y + 2.5, 6, 2, 1, a);
+      }
+      break;
+    }
+    case 'chest': {
+      // Hòm gỗ: nắp cong, đai sắt, khóa vàng
+      rr(ctx, 3, 12, W - 6, H - 15, 3, c, line, 2);
+      rr(ctx, 2, 4, W - 4, 12, [8, 8, 2, 2], shade(c, 0.18), line, 2);
+      for (const x of [7, W - 11]) rr(ctx, x, 5, 4, H - 9, 1, '#8f7f93');
+      rr(ctx, W / 2 - 3, 12, 6, 8, 2, a, aline);
+      break;
+    }
+    case 'rack': {
+      // Kệ để đồ: hai tầng thoáng xếp thùng và giỏ
+      rr(ctx, 4, 4, W - 8, H - 8, 2, shade(c, -0.28));
+      const tiers = [H * 0.5, H - 8];
+      for (const y of tiers) {
+        rr(ctx, 9, y - 14, 15, 14, 2, '#d99a62', '#8a5a34');
+        rr(ctx, 10, y - 9, 13, 3, 0, '#f3cfa4');
+        rr(ctx, 28, y - 11, 13, 11, 3, a, aline);
+        rr(ctx, 45, y - 13, 10, 13, 2, '#ffc9d8', '#c06c8c');
+      }
+      for (const y of [4, ...tiers]) rr(ctx, 2, y, W - 4, 4, 1, c, line);
+      for (const x of [3, W - 7]) rr(ctx, x, 4, 4, H - 6, 1, c, line);
       break;
     }
     case 'bookshelf':
@@ -337,6 +390,104 @@ export function drawFurniture(ctx, def) {
       break;
     }
 
+    /* ---------- Bếp, phòng tắm, cầu thang ---------- */
+    case 'fridge': {
+      rr(ctx, 3, 3, W - 6, H - 6, 4, c, line, 2);
+      rr(ctx, 5, 5, W - 10, H * 0.32, 3, shade(c, 0.3));
+      rr(ctx, 3, H * 0.4, W - 6, 2, 0, line);
+      rr(ctx, 7, H * 0.2, 3, 9, 1, a, aline, 1);
+      rr(ctx, 7, H * 0.5, 3, 13, 1, a, aline, 1);
+      rr(ctx, W - 14, H * 0.52, 6, 6, 0, '#fff6a8');
+      circle(ctx, W - 11, H * 0.2, 2, '#ff7b9c');
+      break;
+    }
+    case 'counter':
+    case 'stove':
+    case 'sink': {
+      const top = 4;
+      rr(ctx, 1, top, W - 2, H - top - 3, 2, shade(c, -0.06), line, 2);
+      rr(ctx, 1, top, W - 2, 18, 2, shade(c, 0.35), line, 1.5);
+      if (def.shape === 'counter') {
+        rr(ctx, 5, 27, W - 10, H - 34, 2, shade(c, 0.15), line);
+        rr(ctx, W / 2 - 4, 30, 8, 2.5, 1, a);
+        rr(ctx, 7, 9, 12, 8, 1, a, aline, 1);
+      } else if (def.shape === 'stove') {
+        for (const x of [9, W - 9]) {
+          ellipse(ctx, x, top + 9, 6, 5, '#5b4a68', '#3b2f40', 1);
+          ellipse(ctx, x, top + 9, 3, 2.5, a);
+        }
+        rr(ctx, 5, 28, W - 10, H - 35, 3, '#5b4a68', '#3b2f40');
+        rr(ctx, 8, 32, W - 16, H - 42, 1, a);
+        for (const x of [8, 16, 24]) circle(ctx, x, 25, 1.6, a);
+      } else {
+        rr(ctx, 6, top + 5, W - 12, 11, 3, a, aline);
+        rr(ctx, 9, top + 8, W - 18, 5, 2, shade(a, 0.4));
+        rr(ctx, W / 2 - 1.5, 0, 3, 10, 1, '#b9b3c9', '#8f88a3', 1);
+        rr(ctx, 5, 27, W / 2 - 6, H - 34, 1, shade(c, 0.15), line);
+        rr(ctx, W / 2 + 1, 27, W / 2 - 6, H - 34, 1, shade(c, 0.15), line);
+      }
+      break;
+    }
+    case 'toilet':
+      rr(ctx, 6, 2, W - 12, 17, 3, c, line, 2);
+      rr(ctx, 5, 2, W - 10, 5, 2, shade(c, 0.4), line);
+      circle(ctx, W / 2, 11, 2, a);
+      rr(ctx, W / 2 - 6, H - 12, 12, 9, 3, shade(c, -0.1), line);
+      ellipse(ctx, W / 2, 26, 11, 9, c, line, 2);
+      ellipse(ctx, W / 2, 26, 7, 5, a, aline, 1);
+      break;
+    case 'basin':
+      rr(ctx, W / 2 - 5, 20, 10, H - 23, 2, shade(c, -0.1), line);
+      rr(ctx, 3, 9, W - 6, 15, 6, c, line, 2);
+      ellipse(ctx, W / 2, 15, 9, 4, a, aline, 1);
+      rr(ctx, W / 2 - 1.5, 2, 3, 10, 1, '#b9b3c9', '#8f88a3', 1);
+      break;
+    case 'shower':
+      rr(ctx, 2, H - 16, W - 4, 13, 3, shade(a, 0.45), aline, 2);
+      rr(ctx, 4, 3, W - 8, H - 17, 2, shade(c, 0.25), line, 1.5);
+      rr(ctx, W / 2 - 1.5, 8, 3, 32, 0, '#b9b3c9');
+      rr(ctx, W / 2 - 7, 8, 14, 5, 2, '#d9d5e4', '#8f88a3', 1);
+      ctx.fillStyle = '#7ec8e3';
+      for (const [dx, dy] of [[-6, 18], [0, 22], [6, 17], [-4, 30], [5, 33], [0, 40]]) ctx.fillRect(W / 2 + dx - 1, dy, 2, 5);
+      rr(ctx, 2, 1, W - 4, 4, 1, a, aline, 1);
+      for (const x of [3, 8]) rr(ctx, x, 4, 5, H - 18, 1, x === 3 ? a : shade(a, 0.35));
+      break;
+    case 'bathtub':
+      rr(ctx, 2, 8, W - 4, H - 11, 10, c, line, 2);
+      rr(ctx, 2, 5, W - 4, 17, 8, shade(c, 0.35), line, 2);
+      rr(ctx, 7, 9, W - 14, 10, 5, '#a8def5', '#6fb4d6', 1);
+      for (const [x, y, r] of [[16, 11, 4], [23, 13, 5], [31, 11, 4], [40, 14, 3]]) circle(ctx, x, y, r, '#ffffff');
+      rr(ctx, W - 10, 0, 4, 10, 1, a, aline, 1);
+      for (const x of [9, W - 13]) rr(ctx, x, H - 5, 5, 4, 1, a, aline, 1);
+      break;
+    case 'flower_box':
+      rr(ctx, 3, H - 17, W - 6, 14, 3, c, line, 2);
+      rr(ctx, 2, H - 19, W - 4, 5, 2, shade(c, 0.2), line);
+      for (const [x, y] of [[7, 19], [13, 14], [19, 18], [25, 15], [10, 10], [21, 9]]) {
+        ellipse(ctx, x, y + 4, 4, 4, '#6fbf73', '#4c9a5c', 1);
+        circle(ctx, x, y, 3.2, (x + y) % 2 ? a : '#fff6a8', aline, 1);
+      }
+      break;
+    case 'stairs':
+    case 'stairs_down': {
+      // 8 bậc, trải thảm giữa; thang lên sáng dần lên trên, thang xuống tối dần
+      const up = def.shape === 'stairs';
+      const n = 8;
+      rr(ctx, 1, 0, W - 2, H - 1, 1, shade(c, -0.3), line, 2);
+      for (let i = 0; i < n; i++) {
+        const y = H - ((i + 1) * H) / n;
+        const tone = up ? -0.12 + i * 0.045 : -0.05 - i * 0.085;
+        rr(ctx, 4, y, W - 8, H / n, 0, shade(c, tone));
+        rr(ctx, 9, y, W - 18, H / n, 0, shade(a, tone));
+        rr(ctx, 4, y + H / n - 2, W - 8, 2, 0, shade(c, tone - 0.22));
+      }
+      for (const x of [1, W - 5]) {
+        rr(ctx, x, 0, 4, H - 1, 1, shade(c, 0.2), line, 1);
+        rr(ctx, x, H - 9, 4, 8, 1, shade(c, -0.1), line, 1);
+      }
+      break;
+    }
+
     /* ---------- Đồ để bàn ---------- */
     case 'lamp_table':
       rr(ctx, W / 2 - 3, H - 14, 6, 12, 2, a, shade(a, -0.3));
@@ -468,6 +619,25 @@ export function drawFurniture(ctx, def) {
       ctx.lineTo(W / 2 + 4, H / 2 - 5);
       ctx.stroke();
       break;
+    case 'mirror_cab':
+      rr(ctx, 4, 3, W - 8, H - 6, 3, c, line, 2);
+      rr(ctx, 7, 6, W - 14, H - 15, 1, a, aline, 1);
+      rr(ctx, 10, 8, 3, 8, 1, '#ffffff');
+      rr(ctx, 7, H - 8, W - 14, 2, 0, line);
+      break;
+    case 'towel':
+      rr(ctx, 3, 7, W - 6, 3, 1, c, line, 1);
+      rr(ctx, 7, 8, 9, 18, 1, a, aline, 1);
+      rr(ctx, 17, 8, 8, 13, 1, '#fff6e0', '#d8c4a8', 1);
+      rr(ctx, 7, 20, 9, 2, 0, '#ffffff');
+      break;
+    case 'spice':
+      rr(ctx, 3, 22, W - 6, 4, 1, c, line, 1);
+      [[5, a], [12, '#a8e6cf'], [19, '#ffd28a']].forEach(([x, col]) => {
+        rr(ctx, x, 12, 6, 10, 1, col, shade(col, -0.3), 1);
+        rr(ctx, x + 1, 9, 4, 3, 1, '#8a5a3c');
+      });
+      break;
     case 'lamp_wall':
       rr(ctx, W / 2 - 3, H / 2, 6, 10, 2, a, shade(a, -0.3));
       ctx.fillStyle = c;
@@ -563,6 +733,29 @@ export function furnitureTexture(scene, def) {
   const key = `furn_${def.id}`;
   if (!scene.textures.exists(key)) scene.textures.addCanvas(key, pixelArt(def)).setFilter(Phaser.Textures.FilterMode.NEAREST);
   return key;
+}
+
+/** Phần chăn phồng lên khi có người nằm, cùng màu chăn của giường. */
+export function blanketTexture(scene, def) {
+  return pixTexture(scene, `blanket_${def.id}`, () => {
+    const r = ramp(def.accent);
+    return new Pix(30, 50).area(0, 0, 30, 50, (x, y) => {
+      const u = Math.abs(x + 0.5 - 15);
+      const half = y < 3 ? 12 + y : 15 - y * 0.08 - Math.max(0, y - 42) ** 1.6 * 0.35;
+      if (u > half) return null;
+      if (y < 4) return y === 3 ? r.d : mix(def.accent, '#ffffff', 0.6); // mép chăn gấp lại
+      if (u > half - 1) return r.d;
+      return x < 15 - half * 0.45 && y < 40 ? r.l : x > 15 + half * 0.6 || (y > 14 && y < 40 && x === 15) ? mix(r.b, r.d, 0.5) : r.b;
+    });
+  });
+}
+
+/** Thiết bị cố định vẽ chung cách với nội thất: tạo def theo loại và kiểu dáng đang chọn. */
+export function fixtureDef(housing, fixture, skinId, floor) {
+  const type = housing.fixture_types[fixture.type];
+  const skin = type.skins.find((s) => s.id === skinId) ?? type.skins[0];
+  const shape = fixture.type === 'stairs' && fixture.to < floor ? 'stairs_down' : fixture.type;
+  return { id: `fx_${shape}_${skin.id}`, name: type.name, size: type.size, placement: 'floor', shape, color: skin.color, accent: skin.accent };
 }
 
 export const FURN_SCALE = 1;

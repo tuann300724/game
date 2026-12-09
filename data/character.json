@@ -45,44 +45,86 @@
   ],
   "hair_colors": [
     {
+      "id": "chestnut",
       "hex": "#5b4636",
       "name": "Nâu hạt dẻ"
     },
     {
+      "id": "black",
       "hex": "#2f2a3a",
       "name": "Đen tuyền"
     },
     {
+      "id": "honey",
       "hex": "#f6d47a",
       "name": "Vàng mật ong"
     },
     {
+      "id": "pink",
       "hex": "#f49ac1",
       "name": "Hồng kẹo"
     },
     {
+      "id": "sky",
       "hex": "#9fc9f5",
       "name": "Xanh bầu trời"
     },
     {
+      "id": "lavender",
       "hex": "#b9a3ee",
       "name": "Tím oải hương"
     },
     {
+      "id": "orange",
       "hex": "#e8846a",
       "name": "Cam đào"
     },
     {
+      "id": "white",
       "hex": "#f2f0ea",
       "name": "Trắng sữa"
     },
     {
+      "id": "auburn",
       "hex": "#8c4136",
       "name": "Nâu đỏ"
     },
     {
+      "id": "brown",
       "hex": "#6b3f2e",
       "name": "Nâu cà phê"
+    }
+  ],
+  "hair_dyes": [
+    {
+      "id": "rose",
+      "hex": "#e88a9c",
+      "name": "Hồng khói"
+    },
+    {
+      "id": "mint",
+      "hex": "#8ed8c0",
+      "name": "Xanh bạc hà"
+    },
+    {
+      "id": "navy",
+      "hex": "#3c4a86",
+      "name": "Xanh đêm"
+    },
+    {
+      "id": "wine",
+      "hex": "#8a2f52",
+      "name": "Đỏ rượu"
+    },
+    {
+      "id": "silver",
+      "hex": "#c4cad8",
+      "name": "Bạc ánh trăng"
+    },
+    {
+      "id": "lime",
+      "hex": "#c2dc6a",
+      "name": "Xanh chuối"
     }
   ],
   "shirt_colors": [
@@ -148,134 +190,425 @@
     {
       "id": "short",
       "name": "Tóc ngắn",
-      "icon": "💇"
+      "icon": "💇",
+      "gender": "male"
     },
     {
       "id": "spiky",
       "name": "Tóc dựng",
-      "icon": "⚡"
+      "icon": "⚡",
+      "gender": "male"
     },
     {
       "id": "bob",
       "name": "Tóc bob",
-      "icon": "🎀"
+      "icon": "🎀",
+      "gender": "female"
     },
     {
       "id": "long",
       "name": "Tóc dài",
-      "icon": "🌊"
+      "icon": "🌊",
+      "gender": "female"
     },
     {
       "id": "ponytail",
       "name": "Đuôi ngựa",
-      "icon": "🐴"
+      "icon": "🐴",
+      "gender": "female"
     },
     {
       "id": "buns",
       "name": "Búi hai bên",
-      "icon": "🍡"
+      "icon": "🍡",
+      "gender": "female"
     },
     {
       "id": "messy",
       "name": "Tóc rối bồng",
-      "icon": "🌪️"
+      "icon": "🌪️",
+      "gender": "male"
     },
     {
       "id": "sidepart",
       "name": "Mái chéo",
-      "icon": "💫"
+      "icon": "💫",
+      "gender": "male"
     },
     {
       "id": "curtain",
       "name": "Mái rẽ giữa",
-      "icon": "💁"
+      "icon": "💁",
+      "gender": "female"
     },
     {
       "id": "wavy",
       "name": "Xoăn dài",
-      "icon": "〰️"
+      "icon": "〰️",
+      "gender": "female"
     },
     {
       "id": "twintails",
       "name": "Hai bím",
-      "icon": "🎏"
+      "icon": "🎏",
+      "gender": "female"
     },
     {
       "id": "topknot",
       "name": "Búi cao",
-      "icon": "🍙"
+      "icon": "🍙",
+      "gender": "female"
+    },
+    {
+      "id": "middlepart",
+      "name": "Hai mái ngắn",
+      "icon": "💈",
+      "gender": "male"
+    },
+    {
+      "id": "mushroom",
+      "name": "Đầu nấm",
+      "icon": "🍄",
+      "gender": "male"
+    },
+    {
+      "id": "undercut",
+      "name": "Undercut",
+      "icon": "💈",
+      "gender": "male"
+    },
+    {
+      "id": "buzz",
+      "name": "Đầu đinh",
+      "icon": "🪒",
+      "gender": "male"
+    },
+    {
+      "id": "slick",
+      "name": "Vuốt ngược",
+      "icon": "✨",
+      "gender": "male"
+    },
+    {
+      "id": "curly",
+      "name": "Xoăn ngắn",
+      "icon": "🌀",
+      "gender": "male"
+    },
+    {
+      "id": "mullet",
+      "name": "Mullet",
+      "icon": "🎸",
+      "gender": "male"
+    },
+    {
+      "id": "mohawk",
+      "name": "Mohawk",
+      "icon": "🔥",
+      "gender": "male"
+    },
+    {
+      "id": "pixie",
+      "name": "Tóc tém",
+      "icon": "🌸",
+      "gender": "female"
     }
   ],
   "outfits": [
     {
       "id": "tee",
       "name": "Áo thun",
-      "icon": "👕"
+      "icon": "👕",
+      "insulation": 1,
+      "waterproof": 0,
+      "breathability": 4,
+      "seasons": [
+        "spring",
+        "summer"
+      ]
     },
     {
       "id": "hoodie",
       "name": "Áo hoodie",
-      "icon": "🧥"
+      "icon": "🧥",
+      "insulation": 6,
+      "waterproof": 5,
+      "breathability": 0,
+      "seasons": [
+        "autumn",
+        "winter"
+      ]
     },
     {
       "id": "dress",
       "name": "Váy xòe",
-      "icon": "👗"
+      "icon": "👗",
+      "insulation": 2,
+      "waterproof": 0,
+      "breathability": 4,
+      "one_piece": true,
+      "seasons": [
+        "spring",
+        "summer"
+      ],
+      "gender": "female"
     },
     {
       "id": "overalls",
       "name": "Quần yếm",
-      "icon": "👖"
+      "icon": "👖",
+      "insulation": 3,
+      "waterproof": 0,
+      "breathability": 1,
+      "one_piece": true
     },
     {
       "id": "tee_cat",
       "name": "Áo thun mèo",
-      "icon": "🐱"
+      "icon": "🐱",
+      "insulation": 1,
+      "waterproof": 0,
+      "breathability": 4,
+      "seasons": [
+        "spring",
+        "summer"
+      ],
+      "gender": "female"
     },
     {
       "id": "tee_bunny",
       "name": "Áo thun thỏ",
-      "icon": "🐰"
+      "icon": "🐰",
+      "insulation": 1,
+      "waterproof": 0,
+      "breathability": 4,
+      "seasons": [
+        "spring",
+        "summer"
+      ],
+      "gender": "female"
     },
     {
       "id": "tee_crown",
       "name": "Áo thun vương miện",
-      "icon": "👑"
+      "icon": "👑",
+      "insulation": 1,
+      "waterproof": 0,
+      "breathability": 4,
+      "seasons": [
+        "spring",
+        "summer"
+      ],
+      "gender": "male"
     },
     {
       "id": "hoodie_cat",
       "name": "Hoodie mèo",
-      "icon": "🐱"
+      "icon": "🐱",
+      "insulation": 6,
+      "waterproof": 5,
+      "breathability": 0,
+      "seasons": [
+        "autumn",
+        "winter"
+      ],
+      "gender": "female"
     },
     {
       "id": "hoodie_crown",
       "name": "Hoodie vương miện",
-      "icon": "👑"
+      "icon": "👑",
+      "insulation": 6,
+      "waterproof": 5,
+      "breathability": 0,
+      "seasons": [
+        "autumn",
+        "winter"
+      ],
+      "gender": "male"
     },
     {
       "id": "jacket",
       "name": "Áo khoác kéo",
-      "icon": "🧥"
+      "icon": "🧥",
+      "insulation": 9,
+      "waterproof": 30,
+      "breathability": 0,
+      "seasons": [
+        "autumn",
+        "winter"
+      ]
     },
     {
       "id": "varsity",
       "name": "Áo bóng chày",
-      "icon": "⚾"
+      "icon": "⚾",
+      "insulation": 7,
+      "waterproof": 15,
+      "breathability": 0,
+      "seasons": [
+        "autumn",
+        "winter"
+      ],
+      "gender": "male"
     },
     {
       "id": "sailor",
       "name": "Áo thủy thủ",
-      "icon": "⚓"
+      "icon": "⚓",
+      "insulation": 2,
+      "waterproof": 0,
+      "breathability": 3,
+      "seasons": [
+        "spring",
+        "summer"
+      ],
+      "gender": "female"
     },
     {
       "id": "dress_bow",
       "name": "Váy nơ",
-      "icon": "🎀"
+      "icon": "🎀",
+      "insulation": 2,
+      "waterproof": 0,
+      "breathability": 4,
+      "one_piece": true,
+      "seasons": [
+        "spring",
+        "summer"
+      ],
+      "gender": "female"
     },
     {
       "id": "pinafore",
       "name": "Váy yếm",
-      "icon": "👗"
+      "icon": "👗",
+      "insulation": 3,
+      "waterproof": 0,
+      "breathability": 2,
+      "one_piece": true,
+      "seasons": [
+        "spring",
+        "summer"
+      ],
+      "gender": "female"
+    },
+    {
+      "id": "jumpsuit",
+      "name": "Đồ liền quần",
+      "icon": "🧑‍🔧",
+      "insulation": 8,
+      "waterproof": 10,
+      "breathability": 0,
+      "one_piece": true,
+      "seasons": [
+        "autumn",
+        "winter"
+      ]
+    },
+    {
+      "id": "puffer",
+      "name": "Áo phao",
+      "icon": "🧥",
+      "insulation": 15,
+      "waterproof": 45,
+      "breathability": 0,
+      "seasons": [
+        "autumn",
+        "winter"
+      ]
+    },
+    {
+      "id": "shirt",
+      "name": "Áo sơ mi",
+      "icon": "👔",
+      "insulation": 2,
+      "waterproof": 0,
+      "breathability": 3,
+      "gender": "male"
+    },
+    {
+      "id": "polo",
+      "name": "Áo polo",
+      "icon": "👕",
+      "insulation": 1,
+      "waterproof": 0,
+      "breathability": 4,
+      "seasons": [
+        "spring",
+        "summer"
+      ],
+      "gender": "male"
+    },
+    {
+      "id": "tank",
+      "name": "Áo ba lỗ",
+      "icon": "🎽",
+      "insulation": 0,
+      "waterproof": 0,
+      "breathability": 6,
+      "seasons": [
+        "spring",
+        "summer"
+      ],
+      "gender": "male"
+    },
+    {
+      "id": "jersey",
+      "name": "Áo bóng đá",
+      "icon": "⚽",
+      "insulation": 1,
+      "waterproof": 0,
+      "breathability": 5,
+      "seasons": [
+        "spring",
+        "summer"
+      ],
+      "gender": "male"
+    },
+    {
+      "id": "flannel",
+      "name": "Sơ mi caro",
+      "icon": "👔",
+      "insulation": 5,
+      "waterproof": 0,
+      "breathability": 1,
+      "seasons": [
+        "autumn",
+        "winter"
+      ],
+      "gender": "male"
+    },
+    {
+      "id": "suit",
+      "name": "Áo vest",
+      "icon": "🤵",
+      "insulation": 6,
+      "waterproof": 10,
+      "breathability": 0,
+      "gender": "male"
+    },
+    {
+      "id": "blouse",
+      "name": "Sơ mi nơ",
+      "icon": "🎀",
+      "insulation": 2,
+      "waterproof": 0,
+      "breathability": 3,
+      "gender": "female"
+    },
+    {
+      "id": "cardigan",
+      "name": "Áo cardigan",
+      "icon": "🧶",
+      "insulation": 6,
+      "waterproof": 0,
+      "breathability": 1,
+      "seasons": [
+        "autumn",
+        "winter"
+      ],
+      "gender": "female"
     }
   ],
   "starting_items": {
@@ -305,7 +638,8 @@
         {
           "id": "love",
           "name": "Mắt tim",
-          "icon": "😍"
+          "icon": "😍",
+          "gender": "female"
         },
         {
           "id": "squint",
@@ -320,17 +654,49 @@
         {
           "id": "shy",
           "name": "Ngại ngùng",
-          "icon": "😳"
+          "icon": "😳",
+          "gender": "female"
         },
         {
           "id": "cool",
           "name": "Lạnh lùng",
-          "icon": "😎"
+          "icon": "😎",
+          "gender": "male"
         },
         {
           "id": "surprised",
           "name": "Ngạc nhiên",
           "icon": "😲"
+        },
+        {
+          "id": "smirk",
+          "name": "Cười nhếch",
+          "icon": "😏",
+          "gender": "male"
+        },
+        {
+          "id": "grin",
+          "name": "Cười tự tin",
+          "icon": "😁",
+          "gender": "male"
+        },
+        {
+          "id": "calm",
+          "name": "Điềm tĩnh",
+          "icon": "😌",
+          "gender": "male"
+        },
+        {
+          "id": "sparkle",
+          "name": "Mắt sao",
+          "icon": "🤩",
+          "gender": "female"
+        },
+        {
+          "id": "pout",
+          "name": "Phụng phịu",
+          "icon": "😗",
+          "gender": "female"
         }
       ]
     },
@@ -375,47 +741,154 @@
         {
           "id": "track_navy",
           "name": "Thể thao navy",
-          "icon": "👖"
+          "icon": "👖",
+          "insulation": 3,
+          "waterproof": 0,
+          "breathability": 0,
+          "gender": "female"
         },
         {
           "id": "track_black",
           "name": "Thể thao đen",
-          "icon": "👖"
+          "icon": "👖",
+          "insulation": 3,
+          "waterproof": 0,
+          "breathability": 0,
+          "gender": "male"
         },
         {
           "id": "jeans",
           "name": "Quần jean",
-          "icon": "👖"
+          "icon": "👖",
+          "insulation": 3,
+          "waterproof": 0,
+          "breathability": 0
         },
         {
           "id": "shorts_denim",
           "name": "Short jean",
-          "icon": "👖"
+          "icon": "👖",
+          "insulation": 1,
+          "waterproof": 0,
+          "breathability": 2,
+          "seasons": [
+            "spring",
+            "summer"
+          ]
         },
         {
           "id": "shorts_khaki",
           "name": "Short be",
-          "icon": "👖"
+          "icon": "👖",
+          "insulation": 1,
+          "waterproof": 0,
+          "breathability": 2,
+          "seasons": [
+            "spring",
+            "summer"
+          ],
+          "gender": "male"
         },
         {
           "id": "shorts_pink",
           "name": "Short hồng",
-          "icon": "👖"
+          "icon": "👖",
+          "insulation": 1,
+          "waterproof": 0,
+          "breathability": 2,
+          "seasons": [
+            "spring",
+            "summer"
+          ],
+          "gender": "female"
         },
         {
           "id": "skirt_pink",
           "name": "Váy xếp hồng",
-          "icon": "💗"
+          "icon": "💗",
+          "insulation": 1,
+          "waterproof": 0,
+          "breathability": 2,
+          "seasons": [
+            "spring",
+            "summer"
+          ],
+          "gender": "female"
         },
         {
           "id": "skirt_blue",
           "name": "Váy xếp xanh",
-          "icon": "💙"
+          "icon": "💙",
+          "insulation": 1,
+          "waterproof": 0,
+          "breathability": 2,
+          "seasons": [
+            "spring",
+            "summer"
+          ],
+          "gender": "female"
         },
         {
           "id": "skirt_plaid",
           "name": "Váy kẻ ô",
-          "icon": "🖤"
+          "icon": "🖤",
+          "insulation": 2,
+          "waterproof": 0,
+          "breathability": 1,
+          "gender": "female"
+        },
+        {
+          "id": "trousers",
+          "name": "Quần âu",
+          "icon": "👖",
+          "insulation": 3,
+          "waterproof": 0,
+          "breathability": 0,
+          "gender": "male"
+        },
+        {
+          "id": "cargo",
+          "name": "Quần túi hộp",
+          "icon": "👖",
+          "insulation": 4,
+          "waterproof": 0,
+          "breathability": 0,
+          "gender": "male"
+        },
+        {
+          "id": "shorts_sport",
+          "name": "Short thể thao",
+          "icon": "🩳",
+          "insulation": 0,
+          "waterproof": 0,
+          "breathability": 3,
+          "seasons": [
+            "spring",
+            "summer"
+          ],
+          "gender": "male"
+        },
+        {
+          "id": "leggings",
+          "name": "Quần legging",
+          "icon": "👖",
+          "insulation": 3,
+          "waterproof": 0,
+          "breathability": 1,
+          "gender": "female"
+        },
+        {
+          "id": "skirt_lilac",
+          "name": "Váy xếp tím",
+          "icon": "💜",
+          "insulation": 1,
+          "waterproof": 0,
+          "breathability": 2,
+          "seasons": [
+            "spring",
+            "summer"
+          ],
+          "gender": "female"
         }
       ]
     },
@@ -424,28 +897,62 @@
       "options": [
         {
           "id": "white",
-          "name": "Trắng",
-          "icon": "👟"
+          "name": "Giày trắng",
+          "icon": "👟",
+          "insulation": 1,
+          "waterproof": 0,
+          "breathability": 0
         },
         {
           "id": "pink",
-          "name": "Hồng",
-          "icon": "👟"
+          "name": "Giày hồng",
+          "icon": "👟",
+          "insulation": 1,
+          "waterproof": 0,
+          "breathability": 0,
+          "gender": "female"
         },
         {
           "id": "black",
-          "name": "Đen",
-          "icon": "👟"
+          "name": "Giày đen",
+          "icon": "👟",
+          "insulation": 1,
+          "waterproof": 0,
+          "breathability": 0
         },
         {
           "id": "red",
-          "name": "Đỏ",
-          "icon": "👟"
+          "name": "Giày đỏ",
+          "icon": "👟",
+          "insulation": 1,
+          "waterproof": 0,
+          "breathability": 0
         },
         {
           "id": "blue",
-          "name": "Xanh",
-          "icon": "👟"
+          "name": "Giày xanh",
+          "icon": "👟",
+          "insulation": 1,
+          "waterproof": 0,
+          "breathability": 0
+        },
+        {
+          "id": "brown",
+          "name": "Giày da nâu",
+          "icon": "👞",
+          "insulation": 2,
+          "waterproof": 5,
+          "breathability": 0,
+          "gender": "male"
+        },
+        {
+          "id": "lilac",
+          "name": "Giày tím",
+          "icon": "👟",
+          "insulation": 1,
+          "waterproof": 0,
+          "breathability": 0,
+          "gender": "female"
         }
       ]
     },
@@ -455,57 +962,99 @@
         {
           "id": "none",
           "name": "Không",
-          "icon": "✖️"
+          "icon": "✖️",
+          "insulation": 0,
+          "waterproof": 0,
+          "breathability": 0,
+          "starter": true
         },
         {
           "id": "cat_black",
           "name": "Tai mèo đen",
-          "icon": "🐈"
+          "icon": "🐈",
+          "insulation": 0,
+          "waterproof": 0,
+          "breathability": 0,
+          "gender": "female"
         },
         {
           "id": "cat_pink",
           "name": "Tai mèo hồng",
-          "icon": "🐱"
+          "icon": "🐱",
+          "insulation": 0,
+          "waterproof": 0,
+          "breathability": 0,
+          "gender": "female"
         },
         {
           "id": "bunny",
           "name": "Tai thỏ",
-          "icon": "🐰"
+          "icon": "🐰",
+          "insulation": 0,
+          "waterproof": 0,
+          "breathability": 0,
+          "gender": "female"
         },
         {
           "id": "bear",
           "name": "Tai gấu",
-          "icon": "🐻"
+          "icon": "🐻",
+          "insulation": 0,
+          "waterproof": 0,
+          "breathability": 0
         },
         {
           "id": "bow_pink",
           "name": "Nơ hồng",
-          "icon": "🎀"
+          "icon": "🎀",
+          "insulation": 0,
+          "waterproof": 0,
+          "breathability": 0,
+          "gender": "female"
         },
         {
           "id": "bow_purple",
           "name": "Nơ tím",
-          "icon": "🎀"
+          "icon": "🎀",
+          "insulation": 0,
+          "waterproof": 0,
+          "breathability": 0,
+          "gender": "female"
         },
         {
           "id": "bow_black",
           "name": "Nơ đen",
-          "icon": "🎀"
+          "icon": "🎀",
+          "insulation": 0,
+          "waterproof": 0,
+          "breathability": 0,
+          "gender": "female"
         },
         {
           "id": "cap_black",
           "name": "Mũ vương miện",
-          "icon": "🧢"
+          "icon": "🧢",
+          "insulation": 1,
+          "waterproof": 5,
+          "breathability": 0,
+          "gender": "male"
         },
         {
           "id": "cap_pink",
           "name": "Mũ mèo hồng",
-          "icon": "🧢"
+          "icon": "🧢",
+          "insulation": 1,
+          "waterproof": 5,
+          "breathability": 0,
+          "gender": "female"
         },
         {
           "id": "headphones",
           "name": "Tai nghe",
-          "icon": "🎧"
+          "icon": "🎧",
+          "insulation": 1,
+          "waterproof": 0,
+          "breathability": 0
         }
       ]
     },
@@ -515,34 +1064,77 @@
         {
           "id": "none",
           "name": "Không",
-          "icon": "✖️"
+          "icon": "✖️",
+          "insulation": 0,
+          "waterproof": 0,
+          "breathability": 0,
+          "starter": true
         },
         {
           "id": "clip_bow",
           "name": "Kẹp nơ",
-          "icon": "🎀"
+          "icon": "🎀",
+          "insulation": 0,
+          "waterproof": 0,
+          "breathability": 0,
+          "gender": "female"
         },
         {
           "id": "clip_star",
           "name": "Kẹp sao",
-          "icon": "⭐"
+          "icon": "⭐",
+          "insulation": 0,
+          "waterproof": 0,
+          "breathability": 0,
+          "gender": "female"
         },
         {
           "id": "glasses",
           "name": "Kính tròn",
-          "icon": "👓"
+          "icon": "👓",
+          "insulation": 0,
+          "waterproof": 0,
+          "breathability": 0
         },
         {
           "id": "backpack_black",
           "name": "Ba lô đen",
-          "icon": "🎒"
+          "icon": "🎒",
+          "insulation": 0,
+          "waterproof": 0,
+          "breathability": 0
         },
         {
           "id": "backpack_cat",
           "name": "Ba lô mèo",
-          "icon": "🎒"
+          "icon": "🎒",
+          "insulation": 0,
+          "waterproof": 0,
+          "breathability": 0,
+          "gender": "female"
         }
       ]
     }
-  }
+  },
+  "look_defaults": {
+    "female": {
+      "bottom": "track_navy",
+      "shoes": "pink",
+      "headwear": "none",
+      "accessory": "clip_bow"
+    },
+    "male": {
+      "bottom": "track_black",
+      "shoes": "white",
+      "headwear": "none",
+      "accessory": "none"
+    },
+    "neutral": {
+      "bottom": "jeans",
+      "shoes": "white",
+      "headwear": "none",
+      "accessory": "none"
+    }
+  },
+  "max_outfit_presets": 6
 }

@@ -32,7 +32,8 @@ from app.database import SessionLocal
 from app.models import Character
 from app.services import clock
 from app.services.chat_filter import clean_text, filter_text
-from app.services.game_data import HUB_MAP, get_game_data
+from app.services.game_data import CITY_MAP, HUB_MAP, TOWN_MAPS, get_game_data
+from app.services.house_rules import room_at
 from app.services.movement import check_step
 
 logger = logging.getLogger("game.ws")
@@ -40,7 +41,11 @@ logger = logging.getLogger("game.ws")
 FACINGS = {"up", "down", "left", "right"}
 # e_*: hành động biểu cảm (khớp EMOTES trong frontend/src/systems/pixelChibi.js)
 ANIMS = {"idle", "walk", "sit", "sleep", "fish",
-         "e_wave", "e_cheer", "e_love", "e_laugh", "e_sad", "e_angry", "e_wow"}
+         "e_wave", "e_cheer", "e_love", "e_laugh", "e_sad", "e_angry", "e_wow",
+         "e_cough", "e_fever", "e_shiver", "e_tired"}
+# Server báo chậm lại (mệt/ốm) thì chờ bấy nhiêu giây cho client kịp nhận rồi mới kiểm tra tốc độ mới
+SLOW_GRACE_SECONDS = 4.0
+CITY_ROOM = "thanh_pho"  # phòng chung của cả thành phố (nhìn thấy nhau và chat)
 
 
 @dataclass
@@ -64,8 +69,10 @@ class Peer:
     look: dict[str, str] = field(default_factory=dict)
     facing: str = "down"
     anim: str = "idle"
-    map_id: str = "home"  # bản đồ ngoài trời đang đứng: "hub" (Sảnh chính) hoặc "home" (đảo riêng)
+    map_id: str = "home"  # bản đồ ngoài trời đang đứng: "hub" (Sảnh chính), "city" (thành phố) hoặc "home" (đảo riêng)
     scene: str = "island"  # "island" = ngoài trời; "house:<id>" = trong nhà
+    house_template: str = ""  # mẫu nhà và tầng đang đứng (khi scene là trong nhà)
+    house_floor: int = 0
     island_pos: tuple[float, float] | None = None
     zone: str = "wild"
     dirty: bool = True
@@ -77,23 +84,55 @@ class Peer:
     violations: deque = field(default_factory=deque)
     last_seen: float = field(default_factory=time.monotonic)
     last_chat_counted: float = -1e9
+    # Sức khỏe: đang đứng trong tiệm, quãng đường đi từ lần tính trước / từ lúc ngồi nghỉ, tốc độ và biểu cảm do server tính
+    shop: str | None = None  # tên tiệm đang đứng bên trong
+    moving: bool = False
+    moved_px: float = 0.0
+    rest_px: float = 0.0
+    speed_mult: float = 1.0
+    slow_from: float = 0.0
+    mood: str | None = None
+    heavy: bool = False  # mang nặng: người khác thấy dáng đi khom
+    # Giỏ hàng đang cầm trên tay (basket | bag_small | bag_large) và lúc giỏ hết hạn
+    held: str | None = None
+    held_until: datetime | None = None
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def public(self) -> dict[str, Any]:
         return {"id": self.character_id, "name": self.name, "hair": self.hair, "shirt": self.shirt, "level": self.level,
                 "gender": self.gender, "body_type": self.body_type, "hair_style": self.hair_style, "outfit": self.outfit,
                 "look": self.look,
-                "x": round(self.x, 1), "y": round(self.y, 1), "f": self.facing, "a": self.anim}
+                "x": round(self.x, 1), "y": round(self.y, 1), "f": self.facing, "a": self.anim, "m": self.mood, "h": self.held,
+                "w": self.heavy}
+
+    @property
+    def indoors(self) -> bool:
+        return self.shop is not None
+
+    @property
+    def on_balcony(self) -> bool:
+        """Trong nhà mình nhưng đang đứng ở ban công/hiên/sân thượng: chịu nắng mưa như ngoài trời."""
+        housing = get_game_data().housing
+        template = housing.template(self.house_template) if self.scene != "island" else None
+        room = room_at(template, self.house_floor, self.x, self.y, housing.rules.wall_rows) if template else None
+        return room is not None and bool(housing.room_types[room.type]["outdoor"])
 
     @property
     def in_hub(self) -> bool:
         return self.map_id == HUB_MAP and self.scene == "island"
 
     @property
+    def in_town(self) -> bool:
+        """Ngoài trời ở nơi công cộng (Sảnh hoặc thành phố): chat và vào tiệm được."""
+        return self.map_id in TOWN_MAPS and self.scene == "island"
+
+    @property
     def space(self) -> str:
-        """Không gian nhìn thấy nhau: cả Sảnh là một; mỗi đảo riêng / mỗi căn nhà là một không gian riêng."""
+        """Không gian nhìn thấy nhau: cả Sảnh là một, cả thành phố là một; mỗi đảo riêng / mỗi căn nhà là một không gian riêng."""
         if self.scene != "island":
             return self.scene
+        if self.map_id == CITY_MAP:
+            return CITY_ROOM
         return HUB_MAP if self.map_id == HUB_MAP else f"home:{self.character_id}"
 
     @property
@@ -104,6 +143,8 @@ class Peer:
     def room_name(self) -> str:
         if self.scene != "island":
             return "Trong nhà"
+        if self.map_id == CITY_MAP:
+            return get_game_data().city.name
         if self.map_id != HUB_MAP:
             return "Đảo nhà"
         return zone_name(self.zone)
@@ -134,10 +175,13 @@ class Hub:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._last_flush = 0.0
         self._last_online = 0.0
+        self._last_vitals = time.monotonic()
+        self._vitals_task: asyncio.Task | None = None
 
     # ---------- Vòng đời ----------
     def start(self) -> None:
         self._loop = asyncio.get_running_loop()
+        self._last_vitals = time.monotonic()
         if self._task is None or self._task.done():
             self._task = self._loop.create_task(self._run())
 
@@ -149,6 +193,9 @@ class Hub:
             except asyncio.CancelledError:
                 pass
             self._task = None
+        if self._vitals_task:
+            await asyncio.gather(self._vitals_task, return_exceptions=True)
+            self._vitals_task = None
         await self.flush_positions(force=True)
 
     async def _run(self) -> None:
@@ -218,6 +265,7 @@ class Hub:
             return
         peer.map_id = map_id
         peer.scene = "island"
+        self._leave_shop(peer)
         peer.island_pos = None
         peer.x, peer.y = x, y
         peer.zone = zone_of(x, y, map_id)
@@ -231,7 +279,7 @@ class Hub:
 
     async def _send_room(self, peer: Peer) -> None:
         await self.send(peer, {"type": "room", "room": peer.chat_room, "room_name": peer.room_name,
-                               "history": list(self.history.get(peer.chat_room, deque())) if peer.in_hub else []})
+                               "history": list(self.history.get(peer.chat_room, deque())) if peer.in_town else []})
 
     def connections_from(self, ip: str) -> int:
         return sum(1 for p in self.peers.values() if p.ip == ip)
@@ -253,7 +301,7 @@ class Hub:
             "room": peer.chat_room,
             "room_name": peer.room_name,
             "map_id": peer.map_id,
-            "history": list(self.history.get(peer.chat_room, deque()))[-cfg.chat.history_size:] if peer.in_hub else [],
+            "history": list(self.history.get(peer.chat_room, deque()))[-cfg.chat.history_size:] if peer.in_town else [],
         })
 
     def update_look(self, character: Any) -> None:
@@ -265,6 +313,44 @@ class Hub:
         peer.hair_style, peer.outfit = character.hair_style, character.outfit
         peer.look = dict(character.look or {})
         peer.dirty = True
+
+    def sync_vitals(self, character_id: int, speed_mult: float, mood: str | None, heavy: bool = False) -> None:
+        """Nhận tốc độ và biểu cảm vừa tính ở vitals_service (gọi được từ thread REST)."""
+        peer = self.peers.get(character_id)
+        if peer is None:
+            return
+        if speed_mult < peer.speed_mult:
+            peer.slow_from = time.monotonic() + SLOW_GRACE_SECONDS
+        peer.speed_mult = speed_mult
+        if (mood, heavy) != (peer.mood, peer.heavy):
+            peer.mood, peer.heavy = mood, heavy
+            peer.dirty = True
+
+    def set_held(self, character_id: int, held: str | None, until: datetime | None) -> None:
+        """Giỏ hàng vừa đổi (gọi từ thread REST): người xung quanh thấy vật cầm trên tay ở snapshot kế tiếp."""
+        peer = self.peers.get(character_id)
+        if peer is None:
+            return
+        if peer.held != held:
+            peer.dirty = True
+        peer.held, peer.held_until = held, until
+
+    def _leave_shop(self, peer: Peer) -> None:
+        """Ra khỏi tiệm: giỏ chưa thanh toán bị hủy."""
+        peer.shop = None
+        if peer.held is None:
+            return
+        peer.held, peer.held_until, peer.dirty = None, None, True
+        if self._loop is not None:
+            asyncio.run_coroutine_threadsafe(
+                asyncio.to_thread(self._cancel_basket, peer.character_id, clock.utcnow()), self._loop)
+
+    def _cancel_basket(self, character_id: int, left_at: datetime) -> None:
+        from app.services.basket_service import discard
+
+        with self.session_factory() as db:
+            discard(db, character_id, before=left_at)
+            db.commit()
 
     async def leave(self, peer: Peer) -> None:
         if self.peers.get(peer.character_id) is not peer:
@@ -306,7 +392,8 @@ class Hub:
 
         if peer.scene == "island":
             world = data.map(peer.map_id) or data.home
-            reason = check_step((peer.x, peer.y), (x, y), now - peer.last_move, data.actions.movement, world)
+            speed = peer.speed_mult if now >= peer.slow_from else 1.0
+            reason = check_step((peer.x, peer.y), (x, y), now - peer.last_move, data.actions.movement, world, speed)
             if reason is not None:
                 await self.violation(peer, reason)
                 return
@@ -319,6 +406,11 @@ class Hub:
             peer.last_move_wall = clock.utcnow()
         elif not (math.isfinite(x) and math.isfinite(y) and -200 <= x <= 2000 and -200 <= y <= 2000):
             return  # trong nhà: chỉ chặn số vô lý (không ảnh hưởng tiền/vật phẩm)
+        step = math.hypot(x - peer.x, y - peer.y)
+        peer.moved_px += step
+        peer.rest_px += step
+        if step > 4:
+            self._leave_shop(peer)  # đi lại ngoài đường thì không còn ở trong tiệm
         if (x, y, facing, anim) != (peer.x, peer.y, peer.facing, peer.anim):
             peer.dirty = True
         peer.x, peer.y, peer.facing, peer.anim = x, y, facing, anim
@@ -337,6 +429,16 @@ class Hub:
 
     async def on_scene(self, peer: Peer, msg: dict[str, Any]) -> None:
         scene = str(msg.get("scene", ""))
+        if scene.startswith("shop:"):
+            # Vào tiệm: vẫn đứng ở cửa trong mắt người khác, nhưng tính là trong nhà (ấm, khô)
+            data = get_game_data()
+            door = data.maps[peer.map_id].building_door(scene[5:]) if peer.in_town else None
+            if door and math.hypot(peer.x - door[0], peer.y - door[1]) <= data.shops.interact_reach_px:
+                if peer.shop not in (None, scene[5:]):
+                    self._leave_shop(peer)
+                peer.shop = scene[5:]  # peer.shop trống mà đang có giỏ = vừa kết nối lại trong tiệm: giữ giỏ
+            return
+        self._leave_shop(peer)
         if scene == peer.scene:
             return
         if scene.startswith("house:"):
@@ -344,11 +446,14 @@ class Hub:
                 house_id = int(scene.split(":", 1)[1])
             except ValueError:
                 return
-            if not await asyncio.to_thread(self._can_view_house, peer.character_id, house_id):
+            template_id = await asyncio.to_thread(self._house_template, peer.character_id, house_id)
+            if template_id is None:
                 return
             if peer.scene == "island":
                 peer.island_pos = (peer.x, peer.y)
-            peer.scene = scene
+            peer.scene, peer.house_template = scene, template_id
+            floor = msg.get("floor")  # nối lại mạng giữa chừng: đang đứng ở tầng trên
+            peer.house_floor = floor if isinstance(floor, int) and 0 <= floor < 10 else 0
             peer.x, peer.y = float(msg.get("x", 0)), float(msg.get("y", 0))
         elif scene == "island":
             if peer.island_pos is None:
@@ -362,20 +467,21 @@ class Hub:
         # Người cũ không còn nhìn thấy nhau sẽ nhận "gone" ở tick kế tiếp
         await self._send_room(peer)
 
-    def _can_view_house(self, character_id: int, house_id: int) -> bool:
+    def _house_template(self, character_id: int, house_id: int) -> str | None:
+        """Mẫu nhà nếu được vào, None nếu không."""
         from app.models import House
         from app.services.house_service import can_view
 
         with self.session_factory() as db:
             house = db.get(House, house_id)
-            return house is not None and can_view(db, character_id, house)
+            return house.template_id if house is not None and can_view(db, character_id, house) else None
 
     async def on_chat(self, peer: Peer, msg: dict[str, Any]) -> None:
         chat = get_game_data().realtime.chat
         text = clean_text(str(msg.get("text", "")), chat.max_length)
         if not text:
             return
-        if not peer.in_hub:
+        if not peer.in_town:
             await self.send(peer, {"type": "chat_error", "message": "Đảo nhà chỉ có mình bạn — ra Sảnh chính để trò chuyện nhé!"})
             return
         now = time.monotonic()
@@ -442,12 +548,49 @@ class Hub:
         if mono - self._last_online > 5:
             self._last_online = mono
             count = len(self.peers)
+            now = clock.utcnow()
+            for p in peers:
+                if p.held_until and now >= p.held_until:
+                    p.held, p.held_until, p.dirty = None, None, True
             for p in peers:
                 await self.send(p, {"type": "online", "count": count})
         for p in peers:
             if mono - p.last_seen > cfg.idle_timeout_seconds:
                 await self.close(p, 4002, "Mất kết nối quá lâu.")
         await self.flush_positions()
+        self.tick_vitals()
+
+    def tick_vitals(self) -> None:
+        """Định kỳ tính sức khỏe cho người đang online. Chạy nền để không làm chậm vòng tick."""
+        cfg = get_game_data().vitals
+        now = time.monotonic()
+        elapsed = now - self._last_vitals
+        if elapsed < cfg.tick_seconds or (self._vitals_task and not self._vitals_task.done()):
+            return
+        self._last_vitals = now
+        peers = list(self.peers.values())
+        for p in peers:
+            p.moving = p.moved_px / elapsed >= cfg.moving_px_per_second
+            p.moved_px = 0.0
+        if peers:
+            self._vitals_task = asyncio.get_running_loop().create_task(self._push_vitals(peers))
+
+    async def _push_vitals(self, peers: list[Peer]) -> None:
+        for p in peers:
+            try:
+                vitals = await asyncio.to_thread(self._settle_vitals, p.character_id)
+            except Exception:
+                logger.exception("Không tính được sức khỏe của nhân vật %s", p.character_id)
+                continue
+            if vitals:
+                await self.send(p, {"type": "vitals", "vitals": vitals})
+
+    def _settle_vitals(self, character_id: int) -> dict[str, Any] | None:
+        from app.services.vitals_service import snapshot
+
+        with self.session_factory() as db:
+            character = db.get(Character, character_id)
+            return snapshot(db, character) if character else None
 
     async def flush_positions(self, force: bool = False) -> None:
         interval = get_game_data().realtime.websocket.db_flush_seconds
@@ -502,7 +645,10 @@ def load_peer_state(db: Session, user_id: int, token_version: int = 0) -> dict[s
         # Vị trí hỏng (bản đồ vừa đổi): về trước cửa nhà trên đảo riêng, giống character_service.get_character
         c.map_id, c.pos_x, c.pos_y, c.pos_updated_at = "home", data.home.spawn.x, data.home.spawn.y, clock.utcnow()
         db.commit()
-    return {"character_id": c.id, "name": c.name, "hair": c.hair_color, "shirt": c.shirt_color,
+    from app.services.basket_service import held_state
+
+    held, held_until = held_state(db, c.id)
+    return {"character_id": c.id, "held": held, "held_until": held_until, "name": c.name, "hair": c.hair_color, "shirt": c.shirt_color,
             "gender": c.gender, "body_type": c.body_type, "hair_style": c.hair_style, "outfit": c.outfit,
             "look": c.look or {}, "level": c.level,
             "map_id": c.map_id, "x": c.pos_x, "y": c.pos_y, "age": age, "last_move_wall": c.pos_updated_at or clock.utcnow() - timedelta(seconds=age)}

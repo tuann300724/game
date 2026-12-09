@@ -5,7 +5,7 @@ import math
 import random
 import re
 import unicodedata
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -14,39 +14,13 @@ from sqlalchemy.orm import Session
 
 from app.models import Character, User
 from app.schemas.character import CharacterOut, PositionResult
-from app.services import clock
+from app.services import clock, vitals_service, wardrobe_service
 from app.services.errors import GameError
 from app.services.game_data import HOME_MAP, HUB_MAP, WorldConfig, get_game_data
 from app.services.inventory_service import add_item, change_coins, remove_item
 from app.services.movement import check_step
 from app.services.progression import add_character_exp, get_skills, skills_summary
 from app.services.rate_limit import cooldowns
-
-MAX_ENERGY = 100
-REGEN_SECONDS = 8
-
-
-def sync_energy(character: Character, now: datetime | None = None) -> int:
-    """Cập nhật hồi thể lực thụ động theo thời gian đã trôi qua."""
-    t = now or clock.utcnow()
-    last = character.energy_updated_at or t
-    elapsed = max(0.0, (t - last).total_seconds())
-    ticks = int(elapsed // REGEN_SECONDS)
-    if ticks > 0:
-        character.energy = min(MAX_ENERGY, character.energy + ticks)
-        character.energy_updated_at = last + timedelta(seconds=ticks * REGEN_SECONDS)
-    elif character.energy_updated_at is None:
-        character.energy_updated_at = t
-    return character.energy
-
-
-def consume_energy(character: Character, amount: int, now: datetime | None = None) -> int:
-    """Tiêu hao thể lực khi lao động (không chặn cứng khi hết lực)."""
-    t = now or clock.utcnow()
-    sync_energy(character, t)
-    character.energy = max(0, character.energy - max(0, amount))
-    character.energy_updated_at = t
-    return character.energy
 
 # Tên nhân vật: chữ cái (kể cả tiếng Việt có dấu), số, khoảng trắng và gạch dưới
 _NAME_ALLOWED = re.compile(r"^\w(?:[\w ]*\w)?$", re.UNICODE)
@@ -80,7 +54,7 @@ def to_out(db: Session, character: Character) -> CharacterOut:
     """Thông tin nhân vật gửi client (kèm cần câu, kỹ năng và thể lực)."""
     data = get_game_data()
     leveling = data.leveling
-    energy = sync_energy(character)
+    vitals = vitals_service.snapshot(db, character)  # có thể đổi vị trí/xu nếu nhân vật vừa ngất
     return CharacterOut(
         id=character.id,
         name=character.name,
@@ -98,8 +72,8 @@ def to_out(db: Session, character: Character) -> CharacterOut:
         level=character.level,
         exp=character.exp,
         exp_to_next=leveling.exp_to_next(character.level),
-        energy=energy,
-        max_energy=MAX_ENERGY,
+        energy=int(vitals["stamina"]),
+        vitals=vitals,
         rod_level=character.rod_level,
         rod_name=data.fish.rod(character.rod_level).name,
         skills=skills_summary(db, character.id),
@@ -107,7 +81,7 @@ def to_out(db: Session, character: Character) -> CharacterOut:
 
 
 def map_of(character: Character) -> WorldConfig:
-    """Bản đồ nhân vật đang đứng: Sảnh chính (hub) hoặc đảo riêng (home)."""
+    """Bản đồ nhân vật đang đứng: Sảnh chính (hub), thành phố (city) hoặc đảo riêng (home)."""
     data = get_game_data()
     return data.map(character.map_id) or data.home
 
@@ -146,6 +120,11 @@ def _validate_clothes(hair_style: str, outfit: str) -> tuple[str, str]:
     return style, clothes
 
 
+def _check_one_piece(outfit: str, look: dict[str, str]) -> None:
+    if "bottom" in look and get_game_data().character.is_one_piece(outfit):
+        raise GameError("SLOT_CONFLICT", "Đồ một mảnh chiếm cả chỗ áo và quần, không mặc cùng quần/váy được.", 422)
+
+
 def create_character(
     db: Session,
     user: User,
@@ -179,6 +158,15 @@ def create_character(
         raise GameError("INVALID_BODY_TYPE", "Thể trạng không hợp lệ.", 422)
     style, clothes = _validate_clothes(hair_style, outfit)
     clean_look = validate_look(look or {})
+    _check_one_piece(clothes, clean_look)
+    for slot, choice in cfg.worn(clean_gender, style, clothes, clean_look).items():
+        if cfg.wear_option(slot, choice).shop_only:
+            raise GameError("SHOP_ONLY", "Món này phải mua ở tiệm, chưa chọn được lúc tạo nhân vật.", 422)
+        if not cfg.wear_option(slot, choice).suits(clean_gender):
+            raise GameError("WRONG_GENDER", "Món này không có cho giới tính đã chọn.", 422, details={"field": slot})
+    for key, choice in clean_look.items():
+        if not next(o for o in cfg.look_options[key].options if o.id == choice).suits(clean_gender):
+            raise GameError("WRONG_GENDER", "Món này không có cho giới tính đã chọn.", 422, details={"field": key})
 
     name_key = clean_name.casefold()
     if db.scalar(select(Character.id).where(Character.name_key == name_key)) is not None:
@@ -212,36 +200,16 @@ def create_character(
         # Quà khởi đầu: vài túi hạt giống để bắt đầu làm nông ngay
         for code, qty in cfg.starting_items.items():
             add_item(db, character.id, code, qty)
+        # Bộ đồ chọn lúc tạo nhân vật là quà: vào tủ luôn
+        wardrobe_service.grant_worn(db, character)
         get_skills(db, character.id)
         from app.services.house_service import ensure_house
 
-        ensure_house(db, character)  # căn nhà to, rỗng trên đảo riêng
+        ensure_house(db, character)  # căn nhà trên đảo riêng, có sẵn nội thất cơ bản
         db.commit()
     except IntegrityError as exc:
         db.rollback()
         raise GameError("NAME_TAKEN", "Tên nhân vật đã có người dùng hoặc tài khoản đã có nhân vật.", 409) from exc
-    db.refresh(character)
-    return character
-
-
-def update_appearance(
-    db: Session, user: User, hair_color: str, shirt_color: str, hair_style: str, outfit: str,
-    look: dict[str, str] | None = None,
-) -> Character:
-    """Tủ đồ: đổi tóc, trang phục, khuôn mặt, giày và phụ kiện (miễn phí)."""
-    cfg = get_game_data().character
-    character = get_character(db, user)
-    hair, shirt = hair_color.lower(), shirt_color.lower()
-    if hair not in cfg.hair_hex_set:
-        raise GameError("INVALID_HAIR_COLOR", "Màu tóc không có trong bảng màu.", 422)
-    if shirt not in cfg.shirt_hex_set:
-        raise GameError("INVALID_SHIRT_COLOR", "Màu áo không có trong bảng màu.", 422)
-    style, clothes = _validate_clothes(hair_style, outfit)
-    if look is not None:
-        character.look = validate_look(look)
-    character.hair_color, character.shirt_color = hair, shirt
-    character.hair_style, character.outfit = style, clothes
-    db.commit()
     db.refresh(character)
     return character
 
@@ -253,37 +221,25 @@ def evaluate_move(character: Character, x: float, y: float, now: datetime) -> st
     return check_step((character.pos_x, character.pos_y), (x, y), elapsed, data.actions.movement, map_of(character))
 
 
-def rest_character(db: Session, user: User, mode: str) -> tuple[Character, int]:
-    """Nghỉ ngơi (ngồi ghế / nằm giường) để hồi thể lực."""
-    character = get_character(db, user)
-    now = clock.utcnow()
-    sync_energy(character, now)
-    before = character.energy
-    gain = MAX_ENERGY if mode == "sleep" else 25
-    character.energy = min(MAX_ENERGY, character.energy + gain)
-    character.energy_updated_at = now
-    db.commit()
-    db.refresh(character)
-    return character, character.energy - before
+def rest_character(db: Session, user: User, mode: str) -> dict[str, Any]:
+    """Ngồi nghỉ / ngủ trên giường / đứng dậy. Thể lực hồi dần trong lúc nghỉ."""
+    return vitals_service.rest(db, get_character(db, user), mode)
 
 
 def eat_item(db: Session, user: User, item_code: str) -> tuple[Character, str, int, int]:
-    """Ăn nông sản trong túi đồ để hồi thể lực."""
+    """Ăn nông sản trong túi đồ để hồi thể lực (món ấm còn giúp đỡ bệnh)."""
     data = get_game_data()
     item = data.items.get(item_code)
     if item is None or item.category != "crop":
         raise GameError("NOT_EDIBLE", "Món này không ăn được đâu.", 422)
     character = get_character(db, user)
-    now = clock.utcnow()
-    sync_energy(character, now)
+    food = data.vitals.food
+    gained = vitals_service.refresh(
+        db, character, min(food.max, food.base + item.sell_price * food.per_price), f"crop:{item.ref_id}"
+    )
     remaining = remove_item(db, character.id, item_code, 1)
-    restore = min(45, 15 + item.sell_price // 2)
-    before = character.energy
-    character.energy = min(MAX_ENERGY, character.energy + restore)
-    character.energy_updated_at = now
     db.commit()
-    db.refresh(character)
-    return character, item.name, character.energy - before, remaining
+    return character, item.name, gained, remaining
 
 
 _BUILDING_SERVICES: dict[tuple[str, str], dict[str, Any]] = {
@@ -299,6 +255,7 @@ _BUILDING_SERVICES: dict[tuple[str, str], dict[str, Any]] = {
     ("Nhà Hàng Biển", "grilled_fish"): {"cost": 90, "energy": 95, "exp": 8, "msg": "Cá nướng bơ tỏi thơm lừng! (+95⚡, +8 EXP)"},
     ("Nhà Hàng Biển", "seafood_feast"): {"cost": 140, "energy": 100, "exp": 12, "msg": "Đại tiệc hải sản! Thể lực hồi đầy và thêm +12 EXP!"},
     ("Khách Sạn Mây", "cloud_nap"): {"cost": 40, "energy": 100, "exp": 4, "msg": "Giấc ngủ trên giường mây thật êm ái! Thể lực đã hồi đầy!"},
+    ("Khách Sạn Mây", "hot_bath"): {"cost": 25, "energy": 20, "exp": 2, "msg": "Ngâm bồn nước nóng ấm hết cả người! Người khô ráo, ấm áp (+20⚡, +2 EXP)"},
     ("Tiệm Hoa", "bouquet"): {"cost": 35, "energy": 25, "exp": 4, "msg": "Hương hoa đồng nội giúp tinh thần phơi phới! (+25⚡, +4 EXP)"},
     ("Tiệm Thú Cưng", "pet_cat"): {"cost": 0, "energy": 10, "exp": 1, "msg": "Mèo Mây kêu meo meo thích thú! (+10⚡, +1 EXP)"},
     ("Tiệm Thú Cưng", "treat_pet"): {"cost": 20, "energy": 25, "exp": 3, "msg": "Các bé thú cưng vui sướng quấn quýt bên bạn! (+25⚡, +3 EXP)"},
@@ -331,6 +288,7 @@ def visit_building(
     if math.hypot(character.pos_x - door[0], character.pos_y - door[1]) > data.shops.interact_reach_px + 24:
         raise GameError("TOO_FAR", f"Hãy đứng gần cửa {building_name} hơn nhé.", 409)
 
+    vitals_service.refresh(db, character, spec["energy"], f"service:{building_name}:{action_id}")
     cost = spec["cost"]
     if cost > 0:
         change_coins(db, character, -cost, "building_service", ref=f"{building_name}:{action_id}")
@@ -348,9 +306,6 @@ def visit_building(
         change_coins(db, character, prize, "lucky_spin")
         msg = f"🎁 Quay trúng hộp quà +{prize} xu và +15⚡!"
 
-    sync_energy(character, ctx.now)
-    character.energy = min(MAX_ENERGY, character.energy + spec["energy"])
-    character.energy_updated_at = ctx.now
     if spec["exp"] > 0:
         add_character_exp(character, spec["exp"])
 

@@ -22,8 +22,9 @@ from app.services.fishing_sim import TICK_HZ, MinigameParams, simulate
 from app.services.errors import GameError
 from app.services.game_data import HUB_MAP, FishConfig, FishDef, WorldConfig, get_game_data
 from app.services.interaction import begin_action, distance_to_rect
-from app.services.inventory_service import add_item, change_coins
+from app.services.inventory_service import add_item, bag_room, change_coins, lock_character
 from app.services.progression import add_character_exp, add_skill_exp, get_skills
+from app.services.vitals_service import spend
 
 # Nguồn ngẫu nhiên an toàn (không đoán trước được từ kết quả cũ); test có thể thay thế.
 rng: random.Random = random.SystemRandom()
@@ -99,6 +100,10 @@ def cast(db: Session, user: User, x: float, y: float) -> dict[str, Any]:
     if location is None:
         raise GameError("NOT_NEAR_WATER", "Hãy đứng sát mép hồ hoặc biển để quăng cần nhé.", 409)
 
+    if not any(bag_room(db, character.id, f"fish_{f.id}") for f in data.fish.fish if location in f.locations):
+        raise GameError("BAG_FULL", "Túi đầy rồi, không chứa thêm được con cá nào. Bán bớt hoặc cất vào kho nhé.", 409)
+    spend(db, character, "fish", "fishing_cast")
+
     # Mỗi nhân vật chỉ có một phiên câu đang mở
     db.execute(
         update(FishingSession)
@@ -119,7 +124,6 @@ def cast(db: Session, user: User, x: float, y: float) -> dict[str, Any]:
         status="active",
     )
     db.add(session)
-    character_service.consume_energy(character, 3, ctx.now)
     db.commit()
 
     loc = data.fish.locations[location]
@@ -217,7 +221,10 @@ def reel(db: Session, user: User, session_id: str, toggles: list[int]) -> dict[s
     session.result_fish_id = fish_id
     session.resolved_at = now
 
-    quantity = add_item(db, character.id, f"fish_{fish_id}", 1)
+    # Túi không chứa nổi con này: thả về nước, vẫn tính sổ sưu tầm và kinh nghiệm
+    lock_character(db, character.id)
+    kept = bag_room(db, character.id, f"fish_{fish_id}") > 0
+    inventory = [{"item_code": f"fish_{fish_id}", "quantity": add_item(db, character.id, f"fish_{fish_id}", 1)}] if kept else []
     entry = db.get(CollectionEntry, (character.id, fish_id))
     first_time = entry is None
     if entry is None:
@@ -243,7 +250,9 @@ def reel(db: Session, user: User, session_id: str, toggles: list[int]) -> dict[s
     rarity = cfg.rarities[fish.rarity]
     return {
         "caught": True,
-        "message": f"Bạn câu được {fish.name} dài {size:g} cm!",
+        "message": f"Bạn câu được {fish.name} dài {size:g} cm!"
+                   + ("" if kept else " Túi không đủ chỗ nên bạn thả nó về nước."),
+        "released": not kept,
         "fish": {
             "id": fish.id,
             "name": fish.name,
@@ -256,7 +265,7 @@ def reel(db: Session, user: User, session_id: str, toggles: list[int]) -> dict[s
         },
         "first_time": first_time,
         "new_record": new_record and not first_time,
-        "inventory": [{"item_code": f"fish_{fish_id}", "quantity": quantity}],
+        "inventory": inventory,
         "skill": {"code": "fishing", **skill.__dict__},
         "character_level_up": char_gain.leveled_up,
         "notifications": notices,

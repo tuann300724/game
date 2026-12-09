@@ -21,6 +21,7 @@ export class MoveInput {
     }, false); // không chặn phím toàn cục, để ô nhập liệu ở màn khác vẫn gõ được W/A/S/D
     this.uiParent = uiParent;
     this.joystick = null;
+    this.enabled = true;
     this.syncJoystick();
     // Bật/tắt joystick ngay khi đổi cài đặt, xoay màn hình hay đổi cỡ cửa sổ
     const sync = () => this.syncJoystick();
@@ -47,9 +48,15 @@ export class MoveInput {
     });
   }
 
+  /** Tắt thì gỡ hẳn joystick: vùng chạm của nó phủ 55% màn hình phía dưới, che mất canvas. */
+  setEnabled(enabled) {
+    this.enabled = enabled;
+    this.syncJoystick();
+  }
+
   /** Tạo hoặc gỡ joystick cho khớp cài đặt hiện tại. */
   syncJoystick() {
-    const want = wantsJoystick();
+    const want = this.enabled && wantsJoystick();
     if (want && !this.joystick) {
       // Đặt joystick đầu tiên trong lớp UI để HUD/nút/chat luôn nằm trên và bấm được
       this.joystick = new VirtualJoystick(this.uiParent);

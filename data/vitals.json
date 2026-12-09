@@ -1,0 +1,49 @@
+{
+  "tick_seconds": 10,
+  "step_seconds": 15,
+  "online_gap_seconds": 90,
+  "stamina": {
+    "regen_per_minute": {"idle": 4, "sit": 15, "sleep": 45},
+    "low_below": 20,
+    "exhausted_below": 3,
+    "low_speed_mult": 0.82,
+    "exhausted_speed_mult": 0.65,
+    "low_action_mult": 2.0
+  },
+  "health": {
+    "regen_per_minute": {"idle": 0.5, "sit": 1, "sleep": 4}
+  },
+  "work_heat_seconds": 20,
+  "moving_px_per_second": 20,
+  "shelter_reach_px": 30,
+  "rest_break_px": 96,
+  "food": {"base": 15, "per_price": 0.5, "max": 45},
+  "offline": {
+    "max_illness_minutes": 30,
+    "min_health": 20,
+    "comfort_after_minutes": 10
+  },
+  "faint": {
+    "fee": 30,
+    "health": 40,
+    "stamina": 40,
+    "max_illness_severity": 35
+  },
+  "relaxed": {
+    "stamina_cost_mult": 0.6,
+    "illness_chance_mult": 0.15,
+    "worsen_mult": 0.35,
+    "health_loss_mult": 0,
+    "slow_effects": false,
+    "block_actions": false,
+    "faint_fee": 0
+  },
+  "warnings": {
+    "cold": "Bạn đang lạnh, hãy mặc thêm áo ấm.",
+    "hot": "Bạn đang nóng, hãy mặc đồ thoáng hoặc vào chỗ mát.",
+    "wet": "Bạn ướt rồi, hãy vào hiên hoặc vào nhà cho khô nhé.",
+    "incubating": "Bạn sắp ốm, hãy vào nhà sưởi ấm và nghỉ ngơi.",
+    "sick": "Bạn đang ốm, ghé Nhà Thuốc ở Sảnh chính hoặc nằm nghỉ nhé.",
+    "tired": "Bạn mệt rồi, hãy ngồi nghỉ hoặc ăn chút gì đó."
+  }
+}

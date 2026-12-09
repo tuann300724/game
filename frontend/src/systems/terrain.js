@@ -12,7 +12,8 @@ const COBBLE = 1;
 const DIRT = 2;
 const PLAZA = 3;
 const SOIL = 4;
-const OVER = { r: COBBLE, ':': DIRT, p: PLAZA, o: PLAZA, F: SOIL };
+const ASPHALT = 5;
+const OVER = { r: COBBLE, ':': DIRT, p: PLAZA, o: PLAZA, F: SOIL, a: ASPHALT, z: ASPHALT };
 
 export const isWater = (ch) => ch === '~' || ch === 'w';
 
@@ -31,6 +32,7 @@ const STONE_C = ['#ece0e6', '#e2d3dd', '#d8c7d5', '#efe2dc'].map(c);
 const STONE_HI = c('#fbf4f4');
 const STONE_GAP = c('#b59fb6');
 const PLAZA_C = { a: c('#f8e8ea'), b: c('#f0d6df'), hi: c('#fff8f5'), lo: c('#dcbccb'), x: c('#b795b0') };
+const ASPHALT_C = { l: c('#a29eb4'), b: c('#9692a9'), d: c('#8a869e'), x: c('#6c6884'), line: c('#ffe9a8'), zebra: c('#f6f2fa') };
 const SOIL_C = { l: c('#c9986c'), b: c('#b58259'), d: c('#9a6a48'), x: c('#7c5239') };
 
 /** Phân lớp từng ô: nền dưới (nước/cát/đá/cỏ) và lớp phủ (đường, quảng trường, luống đất). */
@@ -168,11 +170,11 @@ export function paintGround(world) {
 
           // Lớp phủ
           if (!plainO || os[0]) {
-            const f = [0, 0, 0, 0, 0];
+            const f = [0, 0, 0, 0, 0, 0];
             for (let i = 0; i < 4; i++) f[os[i]] += w[i];
             let k = 1;
-            for (let i = 2; i < 5; i++) if (f[i] > f[k]) k = i;
-            const cover = 1 - f[0] + wob * (k === PLAZA ? 0.15 : 0.6);
+            for (let i = 2; i < 6; i++) if (f[i] > f[k]) k = i;
+            const cover = 1 - f[0] + wob * (k === PLAZA || k === ASPHALT ? 0.15 : 0.6);
             if (cover > 0.5) {
               kind[p] = 10 + k;
               const edge = cover < 0.56;
@@ -180,6 +182,13 @@ export function paintGround(world) {
               else if (k === DIRT) {
                 const n = noise(x, y, 17, 8) + (bayer(x, y) - 0.5) * 0.15;
                 out[p] = edge ? DIRT_C.d : n > 0.64 ? DIRT_C.l : n < 0.3 ? DIRT_C.d : DIRT_C.b;
+              } else if (k === ASPHALT) {
+                const ch = rows[y >> 5]?.[x >> 5];
+                const middle = ch === 'a' && OVER[rows[(y >> 5) - 1]?.[x >> 5]] === ASPHALT && OVER[rows[(y >> 5) + 1]?.[x >> 5]] === ASPHALT;
+                const n = hash(x >> 1, y >> 1, 12);
+                out[p] = edge ? ASPHALT_C.x : n > 0.9 ? ASPHALT_C.l : n < 0.1 ? ASPHALT_C.d : ASPHALT_C.b;
+                if (middle && (y & 31) >> 1 === 7 && x % 48 < 28) out[p] = ASPHALT_C.line;
+                if (ch === 'z' && !edge && x % 16 > 2 && x % 16 < 12) out[p] = ASPHALT_C.zebra;
               } else if (k === SOIL) {
                 const r = y % 8;
                 out[p] = edge ? SOIL_C.x : r === 0 ? SOIL_C.x : r === 1 || r === 7 ? SOIL_C.d : r === 3 && hash(x >> 1, y, 9) > 0.35 ? SOIL_C.l : SOIL_C.b;

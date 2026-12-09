@@ -1,0 +1,234 @@
+{
+  "_note": [
+    "Mẫu nhà: mỗi tầng là một lưới ô [rộng, cao]; rect của phòng = [x, y, rộng, cao] phần SÀN.",
+    "Hai hàng ô ngay trên mép trên của phòng (housing.json → wall_rows) là mặt tường của phòng đó, nơi treo tranh.",
+    "Tường giữa hai phòng kề nhau tự có; open = cặp phòng thông nhau không có tường.",
+    "Cửa dir h: xuyên mặt tường phía trên phòng có hàng đầu là y, tại cột x. Cửa dir v: giữa ô (x-1, y) và (x, y).",
+    "Thiết bị đặt theo ô góc trên trái. stairs có to = tầng đến; chân thang là ô ngay dưới thang. exit = ô cửa ra vào nhà."
+  ],
+  "room_types": {
+    "studio":   {"name": "Sinh hoạt & ngủ", "icon": "🛋️"},
+    "living":   {"name": "Phòng khách",     "icon": "🛋️"},
+    "kitchen":  {"name": "Bếp",             "icon": "🍳", "floor": {"id": "bep", "pattern": "checker", "color": "#fff1dc", "accent": "#f3cfa0"}, "wall": {"id": "bep", "pattern": "tiles", "color": "#fffaf0", "accent": "#f2dcc0"}},
+    "bathroom": {"name": "Phòng tắm",       "icon": "🛁", "floor": {"id": "tam", "pattern": "tile", "color": "#e4f4fa", "accent": "#b5dbe9"}, "wall": {"id": "tam", "pattern": "tiles", "color": "#eefaff", "accent": "#bfe3f0"}},
+    "bedroom":  {"name": "Phòng ngủ",       "icon": "🛏️"},
+    "hall":     {"name": "Sảnh tầng",       "icon": "🚪"},
+    "study":    {"name": "Phòng đọc & chơi","icon": "📚"},
+    "balcony":  {"name": "Ban công",        "icon": "🌿", "outdoor": true, "floor": {"id": "bancong", "pattern": "wood", "color": "#cdb9a4", "accent": "#a89078"}, "wall": {"id": "bancong", "pattern": "planks", "color": "#f6e3cb", "accent": "#dcbd98"}}
+  },
+  "fixture_types": {
+    "stove": {
+      "name": "Bếp nấu", "size": [1, 1], "label": "Nấu món ấm", "icon": "🍲",
+      "use": {"cooldown_minutes": 3, "cooks": true, "food_mult": 1.25, "warmth": 0.8, "relief": 8, "message": "Món nóng hổi vừa thổi vừa ăn!"},
+      "skins": [{"id": "kem", "name": "Kem sữa", "color": "#fff3e0", "accent": "#ff9a6b"}, {"id": "hong", "name": "Hồng dâu", "color": "#ffc2d4", "accent": "#ff7b7b"}, {"id": "than", "name": "Xám than", "color": "#8f88a3", "accent": "#ffb35a"}]
+    },
+    "sink": {
+      "name": "Bồn rửa bếp", "size": [1, 1],
+      "skins": [{"id": "kem", "name": "Kem sữa", "color": "#fff3e0", "accent": "#a8d8ea"}, {"id": "hong", "name": "Hồng dâu", "color": "#ffc2d4", "accent": "#c7e9ff"}, {"id": "than", "name": "Xám than", "color": "#8f88a3", "accent": "#a8d8ea"}]
+    },
+    "toilet": {
+      "name": "Bồn cầu", "size": [1, 1],
+      "skins": [{"id": "trang", "name": "Sứ trắng", "color": "#f7f7fb", "accent": "#c7e3fb"}, {"id": "hong", "name": "Hồng phấn", "color": "#ffdbe6", "accent": "#ff9eb5"}, {"id": "bac_ha", "name": "Bạc hà", "color": "#d3f2e4", "accent": "#7fd8b9"}]
+    },
+    "basin": {
+      "name": "Bồn rửa mặt", "size": [1, 1],
+      "skins": [{"id": "trang", "name": "Sứ trắng", "color": "#f7f7fb", "accent": "#a8d8ea"}, {"id": "hong", "name": "Hồng phấn", "color": "#ffdbe6", "accent": "#a8d8ea"}, {"id": "bac_ha", "name": "Bạc hà", "color": "#d3f2e4", "accent": "#a8d8ea"}]
+    },
+    "shower": {
+      "name": "Vòi sen", "size": [1, 1], "label": "Tắm nước ấm", "icon": "🚿",
+      "use": {"cooldown_minutes": 10, "stamina": 5, "warmth": 1.5, "dry": 100, "relief": 5, "message": "Tắm nước ấm xong, khô ráo và ấm áp cả người!"},
+      "skins": [{"id": "trang", "name": "Kính trong", "color": "#dff3ff", "accent": "#8fb7cc"}, {"id": "hong", "name": "Rèm hồng", "color": "#ffdbe6", "accent": "#f58ab8"}, {"id": "bac_ha", "name": "Rèm bạc hà", "color": "#d3f2e4", "accent": "#5fb896"}]
+    },
+    "bathtub": {
+      "name": "Bồn tắm", "size": [2, 1], "label": "Ngâm bồn", "icon": "🛁",
+      "use": {"cooldown_minutes": 10, "stamina": 10, "warmth": 2, "dry": 100, "relief": 10, "message": "Ngâm bồn nước nóng thư giãn quá!"},
+      "skins": [{"id": "trang", "name": "Sứ trắng", "color": "#f7f7fb", "accent": "#e8c37a"}, {"id": "hong", "name": "Hồng phấn", "color": "#ffdbe6", "accent": "#e8c37a"}, {"id": "bac_ha", "name": "Bạc hà", "color": "#d3f2e4", "accent": "#e8c37a"}]
+    },
+    "stairs": {
+      "name": "Cầu thang", "size": [1, 2],
+      "skins": [{"id": "go", "name": "Gỗ sáng", "color": "#d8b48c", "accent": "#ffb3c7"}, {"id": "nau", "name": "Gỗ trầm", "color": "#a57650", "accent": "#e8c37a"}, {"id": "trang", "name": "Sơn trắng", "color": "#f5eee6", "accent": "#a8d8ea"}]
+    }
+  },
+  "bed_use": {"cooldown_minutes": 10, "stamina": 8},
+  "fixture_reach_px": 64,
+  "templates": [
+    {
+      "id": "go_nho", "name": "Nhà gỗ nhỏ", "tier": 1, "price": 1000, "required_level": 1,
+      "furniture_limit": 25, "garden_slots": 2, "storage_mult": 1, "style": "cabin",
+      "description": "Một phòng ấm cúng có góc bếp, phòng tắm nhỏ, thang lên gác và ban công.",
+      "exit": [2, 8],
+      "floors": [
+        {
+          "name": "Tầng trệt", "grid": [8, 9],
+          "rooms": [
+            {"id": "sinh_hoat", "type": "studio", "rect": [0, 2, 5, 7]},
+            {"id": "bep", "type": "kitchen", "name": "Góc bếp", "rect": [5, 2, 3, 2]},
+            {"id": "tam", "type": "bathroom", "rect": [5, 6, 3, 3]}
+          ],
+          "open": [["sinh_hoat", "bep"]],
+          "doors": [{"x": 5, "y": 8, "dir": "v"}],
+          "fixtures": [
+            {"id": "thang_len", "type": "stairs", "x": 0, "y": 2, "to": 1},
+            {"id": "rua", "type": "sink", "x": 6, "y": 2},
+            {"id": "bep_nau", "type": "stove", "x": 7, "y": 2},
+            {"id": "mat", "type": "basin", "x": 5, "y": 6},
+            {"id": "wc", "type": "toilet", "x": 6, "y": 6},
+            {"id": "sen", "type": "shower", "x": 7, "y": 6}
+          ]
+        },
+        {
+          "name": "Gác lửng", "grid": [5, 9],
+          "rooms": [
+            {"id": "gac", "type": "bedroom", "name": "Gác lửng", "rect": [0, 2, 5, 3]},
+            {"id": "ban_cong", "type": "balcony", "rect": [0, 7, 5, 2]}
+          ],
+          "doors": [{"x": 2, "y": 7, "dir": "h"}],
+          "fixtures": [{"id": "thang_xuong", "type": "stairs", "x": 0, "y": 2, "to": 0}]
+        }
+      ]
+    },
+    {
+      "id": "cap_bon", "name": "Nhà cấp 4", "tier": 2, "price": 5000, "required_level": 3,
+      "furniture_limit": 45, "garden_slots": 3, "storage_mult": 1.25, "style": "cottage",
+      "description": "Phòng khách, bếp có chỗ ăn, phòng ngủ, phòng tắm và hiên trước thoáng mát.",
+      "exit": [4, 16],
+      "floors": [
+        {
+          "name": "Tầng trệt", "grid": [10, 17],
+          "rooms": [
+            {"id": "ngu", "type": "bedroom", "rect": [0, 2, 7, 4]},
+            {"id": "tam", "type": "bathroom", "rect": [7, 2, 3, 4]},
+            {"id": "khach", "type": "living", "rect": [0, 8, 6, 5]},
+            {"id": "bep", "type": "kitchen", "name": "Bếp & bàn ăn", "rect": [6, 8, 4, 5]},
+            {"id": "hien", "type": "balcony", "name": "Hiên trước", "rect": [0, 15, 10, 2]}
+          ],
+          "doors": [
+            {"x": 2, "y": 8, "dir": "h"}, {"x": 8, "y": 8, "dir": "h"},
+            {"x": 6, "y": 11, "dir": "v"}, {"x": 3, "y": 15, "dir": "h"}
+          ],
+          "fixtures": [
+            {"id": "mat", "type": "basin", "x": 7, "y": 2},
+            {"id": "wc", "type": "toilet", "x": 8, "y": 2},
+            {"id": "sen", "type": "shower", "x": 9, "y": 2},
+            {"id": "rua", "type": "sink", "x": 6, "y": 8},
+            {"id": "bep_nau", "type": "stove", "x": 7, "y": 8}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hai_tang", "name": "Nhà hai tầng", "tier": 3, "price": 14000, "required_level": 6,
+      "furniture_limit": 80, "garden_slots": 4, "storage_mult": 1.5, "style": "twostory",
+      "description": "Phòng khách rộng, bếp ăn và WC ở dưới; hai phòng ngủ, phòng tắm và ban công ở trên.",
+      "exit": [6, 13],
+      "floors": [
+        {
+          "name": "Tầng 1", "grid": [12, 14],
+          "rooms": [
+            {"id": "bep", "type": "kitchen", "name": "Bếp & bàn ăn", "rect": [0, 2, 8, 4]},
+            {"id": "wc", "type": "bathroom", "name": "WC", "rect": [8, 2, 4, 4]},
+            {"id": "khach", "type": "living", "rect": [0, 8, 12, 6]}
+          ],
+          "doors": [{"x": 3, "y": 8, "dir": "h"}, {"x": 9, "y": 8, "dir": "h"}],
+          "fixtures": [
+            {"id": "rua", "type": "sink", "x": 1, "y": 2},
+            {"id": "bep_nau", "type": "stove", "x": 2, "y": 2},
+            {"id": "mat", "type": "basin", "x": 9, "y": 2},
+            {"id": "wc", "type": "toilet", "x": 10, "y": 2},
+            {"id": "thang_len", "type": "stairs", "x": 6, "y": 8, "to": 1}
+          ]
+        },
+        {
+          "name": "Tầng 2", "grid": [12, 17],
+          "rooms": [
+            {"id": "ngu_1", "type": "bedroom", "name": "Phòng ngủ lớn", "rect": [0, 2, 6, 5]},
+            {"id": "ngu_2", "type": "bedroom", "name": "Phòng ngủ nhỏ", "rect": [6, 2, 6, 5]},
+            {"id": "tam", "type": "bathroom", "rect": [0, 9, 5, 4]},
+            {"id": "sanh", "type": "hall", "rect": [5, 9, 7, 4]},
+            {"id": "ban_cong", "type": "balcony", "rect": [0, 15, 12, 2]}
+          ],
+          "doors": [
+            {"x": 5, "y": 9, "dir": "h"}, {"x": 10, "y": 9, "dir": "h"},
+            {"x": 5, "y": 11, "dir": "v"}, {"x": 8, "y": 15, "dir": "h"}
+          ],
+          "fixtures": [
+            {"id": "mat_2", "type": "basin", "x": 1, "y": 9},
+            {"id": "wc_2", "type": "toilet", "x": 2, "y": 9},
+            {"id": "sen", "type": "shower", "x": 4, "y": 9},
+            {"id": "thang_xuong", "type": "stairs", "x": 7, "y": 9, "to": 0}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "biet_thu", "name": "Biệt thự", "tier": 4, "price": 40000, "required_level": 10,
+      "furniture_limit": 160, "garden_slots": 4, "storage_mult": 2, "style": "villa",
+      "description": "Ba tầng rộng thênh thang: ba phòng ngủ, phòng tắm riêng, phòng đọc, phòng chơi và sân thượng.",
+      "exit": [9, 16],
+      "floors": [
+        {
+          "name": "Tầng 1", "grid": [18, 17],
+          "rooms": [
+            {"id": "bep", "type": "kitchen", "name": "Bếp & phòng ăn", "rect": [0, 2, 12, 5]},
+            {"id": "wc", "type": "bathroom", "name": "Phòng tắm khách", "rect": [12, 2, 6, 5]},
+            {"id": "khach", "type": "living", "name": "Đại sảnh", "rect": [0, 9, 18, 8]}
+          ],
+          "doors": [{"x": 4, "y": 9, "dir": "h"}, {"x": 15, "y": 9, "dir": "h"}],
+          "fixtures": [
+            {"id": "rua", "type": "sink", "x": 2, "y": 2},
+            {"id": "bep_nau", "type": "stove", "x": 3, "y": 2},
+            {"id": "mat", "type": "basin", "x": 13, "y": 2},
+            {"id": "wc", "type": "toilet", "x": 14, "y": 2},
+            {"id": "sen", "type": "shower", "x": 17, "y": 2},
+            {"id": "thang_len", "type": "stairs", "x": 8, "y": 9, "to": 1}
+          ]
+        },
+        {
+          "name": "Tầng 2", "grid": [18, 20],
+          "rooms": [
+            {"id": "ngu_1", "type": "bedroom", "name": "Phòng ngủ chính", "rect": [0, 2, 7, 6]},
+            {"id": "tam_1", "type": "bathroom", "name": "Phòng tắm riêng", "rect": [7, 2, 4, 6]},
+            {"id": "ngu_2", "type": "bedroom", "name": "Phòng ngủ hai", "rect": [11, 2, 7, 6]},
+            {"id": "sanh", "type": "hall", "name": "Sảnh tầng hai", "rect": [0, 10, 13, 5]},
+            {"id": "tam_2", "type": "bathroom", "name": "Phòng tắm chung", "rect": [13, 10, 5, 5]},
+            {"id": "ban_cong", "type": "balcony", "name": "Ban công lớn", "rect": [0, 17, 18, 3]}
+          ],
+          "doors": [
+            {"x": 7, "y": 5, "dir": "v"}, {"x": 2, "y": 10, "dir": "h"}, {"x": 12, "y": 10, "dir": "h"},
+            {"x": 13, "y": 13, "dir": "v"}, {"x": 7, "y": 17, "dir": "h"}
+          ],
+          "fixtures": [
+            {"id": "mat_2", "type": "basin", "x": 7, "y": 2},
+            {"id": "wc_2", "type": "toilet", "x": 8, "y": 2},
+            {"id": "bon_1", "type": "bathtub", "x": 9, "y": 2},
+            {"id": "mat_3", "type": "basin", "x": 14, "y": 10},
+            {"id": "wc_3", "type": "toilet", "x": 15, "y": 10},
+            {"id": "sen_2", "type": "shower", "x": 17, "y": 10},
+            {"id": "thang_xuong", "type": "stairs", "x": 5, "y": 10, "to": 0},
+            {"id": "thang_len_2", "type": "stairs", "x": 8, "y": 10, "to": 2}
+          ]
+        },
+        {
+          "name": "Tầng 3", "grid": [18, 22],
+          "rooms": [
+            {"id": "doc_sach", "type": "study", "name": "Phòng đọc sách", "rect": [0, 2, 7, 6]},
+            {"id": "ngu_3", "type": "bedroom", "name": "Phòng ngủ ba", "rect": [7, 2, 7, 6]},
+            {"id": "tam_3", "type": "bathroom", "name": "Phòng tắm riêng", "rect": [14, 2, 4, 6]},
+            {"id": "choi", "type": "study", "name": "Phòng chơi", "rect": [0, 10, 18, 4]},
+            {"id": "san_thuong", "type": "balcony", "name": "Sân thượng", "rect": [0, 16, 18, 6]}
+          ],
+          "doors": [
+            {"x": 14, "y": 5, "dir": "v"}, {"x": 2, "y": 10, "dir": "h"}, {"x": 10, "y": 10, "dir": "h"},
+            {"x": 4, "y": 16, "dir": "h"}, {"x": 13, "y": 16, "dir": "h"}
+          ],
+          "fixtures": [
+            {"id": "mat_4", "type": "basin", "x": 14, "y": 2},
+            {"id": "wc_4", "type": "toilet", "x": 15, "y": 2},
+            {"id": "bon_2", "type": "bathtub", "x": 16, "y": 2},
+            {"id": "thang_xuong_2", "type": "stairs", "x": 6, "y": 10, "to": 1}
+          ]
+        }
+      ]
+    }
+  ]
+}

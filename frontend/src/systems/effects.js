@@ -1,6 +1,6 @@
 // Hiệu ứng nhỏ trong thế giới: bụi đất, nước bắn, chữ bay lên, vật phẩm nảy ra, vung dụng cụ.
-import { pixelIcon } from './pixelKit.js';
-import { drawFish, drawProduce } from './icons.js';
+import { Pix, upscale } from './pixelKit.js';
+import { itemPix } from './icons.js';
 
 const FX_DEPTH = 9e5;
 
@@ -53,15 +53,7 @@ export function floatText(scene, x, y, text, color = '#ffffff', stroke = '#c06c8
 export function itemTexture(scene, itemCode, gameData) {
   const key = `item_${itemCode}`;
   if (scene.textures.exists(key)) return key;
-  const item = gameData.items[itemCode];
-  const canvas = pixelIcon(64, (ctx) => {
-    if (item?.category === 'fish') {
-      drawFish(ctx, 32, 32, 56, item.color);
-    } else {
-      const crop = gameData.crops.crops.find((c) => c.id === item?.ref_id);
-      if (crop) drawProduce(ctx, 32, 34, 18, crop);
-    }
-  });
+  const canvas = upscale((itemPix(itemCode, gameData) ?? new Pix(1, 1)).canvas());
   scene.textures.addCanvas(key, canvas).setFilter(Phaser.Textures.FilterMode.NEAREST);
   return key;
 }

@@ -1,0 +1,12 @@
+{
+  "actions": {
+    "fish": {"name": "Câu cá", "cost": 3},
+    "chop": {"name": "Chặt cây", "cost": 5},
+    "mine": {"name": "Đào mỏ", "cost": 6},
+    "till": {"name": "Cuốc đất", "cost": 3},
+    "plant": {"name": "Gieo hạt", "cost": 1},
+    "water": {"name": "Tưới cây", "cost": 2},
+    "harvest": {"name": "Thu hoạch", "cost": 1}
+  },
+  "move_per_minute": 2
+}

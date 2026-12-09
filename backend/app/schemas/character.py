@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -17,15 +17,6 @@ class CharacterCreate(BaseModel):
     hair_style: str = Field(default="classic", min_length=1, max_length=16)
     outfit: str = Field(default="tee", min_length=1, max_length=16)
     look: dict[str, str] = Field(default_factory=dict, max_length=12)
-
-
-class AppearanceUpdate(BaseModel):
-    hair_color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
-    shirt_color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
-    hair_style: str = Field(min_length=1, max_length=16)
-    outfit: str = Field(min_length=1, max_length=16)
-    # None = giữ nguyên phần khuôn mặt/quần/giày/phụ kiện đang có
-    look: dict[str, str] | None = Field(default=None, max_length=12)
 
 
 class SkillOut(BaseModel):
@@ -54,6 +45,8 @@ class CharacterOut(BaseModel):
     exp_to_next: int
     energy: int
     max_energy: int = 100
+    # Giai đoạn 6A: chỉ số sức khỏe (services/vitals_service.payload)
+    vitals: dict[str, Any]
     # Giai đoạn 3
     rod_level: int
     rod_name: str
@@ -87,7 +80,11 @@ class PositionResult(BaseModel):
 
 
 class RestRequest(BaseModel):
-    mode: Literal["sit", "sleep"] = "sit"
+    mode: Literal["sit", "sleep", "idle"] = "sit"
+
+
+class VitalsSettings(BaseModel):
+    relaxed: bool
 
 
 class EatRequest(BaseModel):

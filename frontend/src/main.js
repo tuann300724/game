@@ -1,14 +1,17 @@
 // Điểm vào của client: khởi tạo Phaser, các scene, theo dõi kết nối và phiên đăng nhập.
-import { clearToken, netEvents } from './api/client.js';
+import { api, clearToken, netEvents } from './api/client.js';
 import { BootScene } from './scenes/BootScene.js';
 import { CreateCharacterScene } from './scenes/CreateCharacterScene.js';
 import { HouseScene } from './scenes/HouseScene.js';
 import { IslandViewScene } from './scenes/IslandViewScene.js';
 import { LoginScene } from './scenes/LoginScene.js';
+import { RideScene } from './scenes/RideScene.js';
+import { ShopScene } from './scenes/ShopScene.js';
 import { WorldScene } from './scenes/WorldScene.js';
 import { audio } from './systems/audio.js';
 import { connection } from './systems/connection.js';
 import { realtime } from './systems/net.js';
+import { vitals } from './systems/vitals.js';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -20,7 +23,24 @@ const game = new Phaser.Game({
     height: window.innerHeight,
   },
   render: { antialias: true },
-  scene: [BootScene, LoginScene, CreateCharacterScene, WorldScene, HouseScene, IslandViewScene],
+  scene: [BootScene, LoginScene, CreateCharacterScene, WorldScene, HouseScene, IslandViewScene, ShopScene, RideScene],
+});
+
+/** Tắt mọi cảnh, gồm cả cảnh đang tạm dừng (Sảnh khi người chơi ở trong tiệm / ngắm đảo). */
+function stopScenes() {
+  // Dừng ngay qua SceneManager: scene.scene.stop() chỉ xếp hàng, sẽ tắt luôn cảnh vừa khởi động lại
+  for (const { scene } of game.scene.getScenes(false)) {
+    if (scene.isActive() || scene.isPaused() || scene.isSleeping()) game.scene.stop(scene.key);
+  }
+}
+
+// Nhân vật ngất: server đã chuyển chỗ, dựng lại thế giới ở nơi tỉnh dậy
+vitals.addEventListener('faint', async (e) => {
+  const { character } = await api.myCharacter().catch(() => ({}));
+  if (!character) return;
+  game.registry.set('character', character);
+  stopScenes();
+  game.scene.start('World', { welcome: e.detail.message });
 });
 
 // Hết phiên / token sai: quay về màn đăng nhập (chỉ xử lý một lần mỗi lượt)
@@ -30,12 +50,17 @@ netEvents.addEventListener('unauthorized', (e) => {
   handlingUnauthorized = true;
   realtime.disconnect();
   clearToken();
-  for (const scene of game.scene.getScenes(true)) scene.scene.stop();
+  stopScenes();
   game.scene.start('Login', { message: e.detail?.message ?? 'Phiên đăng nhập đã hết hạn.' });
   setTimeout(() => {
     handlingUnauthorized = false;
   }, 1000);
 });
+
+// Chiều cao thật sự nhìn thấy (trừ thanh địa chỉ, bàn phím ảo) cho giao diện trong nhà
+const syncHeight = () => document.documentElement.style.setProperty('--app-h', `${Math.round(window.visualViewport?.height ?? window.innerHeight)}px`);
+(window.visualViewport ?? window).addEventListener('resize', syncHeight);
+syncHeight();
 
 // AudioContext chỉ được tạo sau tương tác đầu tiên của người chơi
 window.addEventListener('pointerdown', () => audio.ensure(), { once: true });

@@ -1,4 +1,5 @@
 // Vật thể pixel ngoài trời: cây, đá, núi tuyết, đồi cỏ, hàng rào, đài phun nước, đèn, ghế, bồn hoa, thuyền, sóng.
+import { busPix } from './cityArt.js';
 import { Pix, bayer, hash, mix, noise, pixTexture, ramp } from './pixelKit.js';
 
 const WOOD = ramp('#c98f62');
@@ -238,6 +239,7 @@ export function fountainTexture(scene) {
 }
 
 const PROPS = {
+  bus: busPix,
   lamp: () => {
     const p = new Pix(24, 66);
     p.area(10, 22, 4, 38, (x) => [METAL.l, METAL.b, METAL.d, METAL.o][x - 10]);

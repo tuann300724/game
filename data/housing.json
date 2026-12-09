@@ -2,6 +2,7 @@
   "rules": {
     "max_houses_per_player": 1, "starting_template": "hai_tang",
     "upgrade_refund_ratio": 0.5,
+    "furniture_sell_ratio": 0.5,
     "lot_reach_px": 72,
     "door_reach_px": 56,
     "wall_rows": 2,
@@ -11,12 +12,6 @@
     "guestbook_page_size": 30,
     "layout_slots": 3
   },
-  "templates": [
-    {"id": "go_nho",   "name": "Nhà gỗ nhỏ",   "tier": 1, "price": 1000,  "required_level": 1,  "room": [8, 6],   "floors": 1, "furniture_limit": 25,  "garden_slots": 2, "style": "cabin",   "description": "Căn nhà gỗ xinh xắn cho cư dân mới."},
-    {"id": "cap_bon",  "name": "Nhà cấp 4",    "tier": 2, "price": 5000,  "required_level": 3,  "room": [10, 7],  "floors": 1, "furniture_limit": 40,  "garden_slots": 3, "style": "cottage", "description": "Rộng rãi, mái ngói đỏ, có hiên nhỏ."},
-    {"id": "hai_tang", "name": "Nhà hai tầng", "tier": 3, "price": 14000, "required_level": 6,  "room": [10, 8],  "floors": 2, "furniture_limit": 70,  "garden_slots": 4, "style": "twostory","description": "Hai tầng, thêm cả một phòng ngủ trên lầu."},
-    {"id": "biet_thu", "name": "Biệt thự",     "tier": 4, "price": 40000, "required_level": 10, "room": [14, 10], "floors": 2, "furniture_limit": 120, "garden_slots": 4, "style": "villa",   "description": "Biệt thự lộng lẫy bậc nhất Đảo Kẹo Bông."}
-  ],
   "defaults": {
     "wall_color": "#fff3e0",
     "roof_color": "#f4a6b7",
@@ -27,6 +22,31 @@
     "lighting": "am_ap",
     "access": "private"
   },
+  "starting_furniture": [
+    {"furniture_id": "hom_go", "floor": 0, "layer": "floor", "x": 0, "y": 8},
+    {"furniture_id": "ke_sach", "floor": 0, "layer": "floor", "x": 1, "y": 8},
+    {"furniture_id": "chong_sach", "floor": 0, "layer": "top", "x": 1, "y": 8},
+    {"furniture_id": "tranh_nui", "floor": 0, "layer": "wall", "x": 4, "y": 6},
+    {"furniture_id": "dong_ho_tuong", "floor": 0, "layer": "wall", "x": 7, "y": 6},
+    {"furniture_id": "den_cay", "floor": 0, "layer": "floor", "x": 10, "y": 8},
+    {"furniture_id": "cay_xuong_rong", "floor": 0, "layer": "floor", "x": 11, "y": 8},
+    {"furniture_id": "ban_tron_go", "floor": 0, "layer": "floor", "x": 3, "y": 11},
+    {"furniture_id": "binh_hoa", "floor": 0, "layer": "top", "x": 3, "y": 12},
+    {"furniture_id": "ghe_go", "floor": 0, "layer": "floor", "x": 2, "y": 11},
+    {"furniture_id": "ghe_go", "floor": 0, "layer": "floor", "x": 5, "y": 11},
+    {"furniture_id": "tu_lanh", "floor": 0, "layer": "floor", "x": 0, "y": 2},
+    {"furniture_id": "ban_bep", "floor": 0, "layer": "floor", "x": 3, "y": 2},
+    {"furniture_id": "tu_guong", "floor": 0, "layer": "wall", "x": 9, "y": 0},
+    {"furniture_id": "giuong_go", "floor": 1, "layer": "floor", "x": 0, "y": 2},
+    {"furniture_id": "tham_tron", "floor": 1, "layer": "rug", "x": 2, "y": 3},
+    {"furniture_id": "tu_quan_ao", "floor": 1, "layer": "floor", "x": 4, "y": 2},
+    {"furniture_id": "tranh_meo", "floor": 1, "layer": "wall", "x": 2, "y": 0},
+    {"furniture_id": "ban_hoc", "floor": 1, "layer": "floor", "x": 7, "y": 2},
+    {"furniture_id": "den_ban", "floor": 1, "layer": "top", "x": 8, "y": 2},
+    {"furniture_id": "ghe_go", "floor": 1, "layer": "floor", "x": 7, "y": 3},
+    {"furniture_id": "ghe_xep", "floor": 1, "layer": "floor", "x": 1, "y": 15},
+    {"furniture_id": "ban_xep", "floor": 1, "layer": "floor", "x": 2, "y": 15}
+  ],
   "wall_colors": [
     {"hex": "#fff3e0", "name": "Kem sữa"},
     {"hex": "#ffe4ec", "name": "Hồng phấn"},

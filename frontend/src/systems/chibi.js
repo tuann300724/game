@@ -1,7 +1,7 @@
 // Cầu nối giữa bộ vẽ pixel (pixelChibi.js) và Phaser/DOM: spritesheet 4 hướng × 3 khung, biểu cảm, khung xem trước.
-import { EMOTES, FEET_Y, PH, PW, normalizeLook, renderPixels } from './pixelChibi.js';
+import { EMOTES, FEET_Y, MOODS, PH, PW, normalizeLook, renderPixels } from './pixelChibi.js';
 
-export { EMOTES };
+export { EMOTES, MOODS };
 export const CHIBI_W = PW;
 export const CHIBI_H = PH;
 export const DIRS = ['down', 'left', 'right', 'up'];
@@ -10,8 +10,11 @@ const FRAMES_PER_DIR = 3;
 export const CHIBI_SCALE = 1;
 /** Điểm neo dọc của sprite: đúng bàn chân. */
 export const CHIBI_ORIGIN_Y = FEET_Y / PH;
-/** Ngồi ghế: chỉ hiện phần trên của khung (giấu chân). */
-export const SIT_CROP = 47 / PH;
+/** Khung tư thế nghỉ trong spritesheet: ngồi theo 4 hướng, nằm giường (chỉ thấy đầu và vai). */
+export const sitFrame = (dir) => `sit_${dir}`;
+export const SLEEP_FRAME = 'sleep';
+/** Hướng của người trên ghế/giường theo số lần xoay 90° của món đồ (lưng ghế, gối quay theo). */
+export const REST_FACING = ['down', 'left', 'up', 'right'];
 /** Khoảng cách từ chân lên tên / bong bóng chat (chừa chỗ cho tai mèo, nơ). */
 export const TAG_Y = 51;
 export const BUBBLE_Y = 68;
@@ -30,10 +33,17 @@ export function shade(hex, amount) {
   return `rgb(${r},${g},${b})`;
 }
 
-/** Diện mạo từ dữ liệu nhân vật: nhận cả dạng REST (hair_color) lẫn realtime (hair). */
-export function lookOf(ch) {
+/**
+ * Diện mạo từ dữ liệu nhân vật: nhận cả dạng REST (hair_color) lẫn realtime (hair).
+ * @param {string|null} [mood] tình trạng sức khỏe server tính (cough, fever, cold, tired): đổi nét mặt tương ứng
+ * @param {boolean} [heavy] túi đang nặng: dáng đi khom, bước chậm (người chơi khác: cờ `w` của gói realtime)
+ */
+export function lookOf(ch, mood, heavy = Boolean(ch.w)) {
   return {
     ...(ch.look || {}),
+    heavy,
+    ...(MOODS[mood] ? { face: MOODS[mood].face } : {}),
+    held: ch.held ?? ch.h ?? '', // vật cầm tay: basket | bag_small | bag_large
     hair: ch.hair_color || ch.hair,
     shirt: ch.shirt_color || ch.shirt,
     gender: ch.gender || 'neutral',
@@ -68,7 +78,12 @@ export function drawChibiPreview(canvas, look, dir = 'down', crop = { x: 0, y: 0
 /** Khóa texture: gộp mọi lựa chọn ngoại hình. */
 function chibiKey(look) {
   const l = normalizeLook(look);
-  return `px_${['hair', 'shirt', 'gender', 'bodyType', 'hairStyle', 'outfit', 'face', 'eyes', 'bottom', 'shoes', 'headwear', 'accessory'].map((k) => l[k]).join('_').replaceAll('#', '')}`;
+  return `px_${['hair', 'shirt', 'gender', 'bodyType', 'hairStyle', 'outfit', 'face', 'eyes', 'bottom', 'shoes', 'headwear', 'accessory', 'held', 'mannequin'].map((k) => l[k]).join('_').replaceAll('#', '')}${look.heavy ? '_heavy' : ''}`;
+}
+
+/** Khung đi bộ; mang nặng thì khom lưng và nhún xuống mỗi bước thay vì nhấc lên. */
+function walkPose(look, frame) {
+  return look.heavy ? { frame, dip: frame ? 3 : 1, lean: true } : { frame };
 }
 
 /**
@@ -79,14 +94,18 @@ function chibiKey(look) {
 export function ensureChibiTexture(scene, look) {
   const key = chibiKey(look);
   if (scene.textures.exists(key)) return key;
-  const tex = scene.textures.createCanvas(key, PW * FRAMES_PER_DIR, PH * DIRS.length);
+  const tex = scene.textures.createCanvas(key, PW * (FRAMES_PER_DIR + 1), PH * (DIRS.length + 1));
   const ctx = tex.getContext();
   DIRS.forEach((dir, row) => {
     for (let f = 0; f < FRAMES_PER_DIR; f++) {
-      putFrame(ctx, renderPixels(look, dir, { frame: f }), f * PW, row * PH);
+      putFrame(ctx, renderPixels(look, dir, walkPose(look, f)), f * PW, row * PH);
       tex.add(row * FRAMES_PER_DIR + f, 0, f * PW, row * PH, PW, PH);
     }
+    putFrame(ctx, renderPixels(look, dir, { sit: true }), FRAMES_PER_DIR * PW, row * PH);
+    tex.add(sitFrame(dir), 0, FRAMES_PER_DIR * PW, row * PH, PW, PH);
   });
+  putFrame(ctx, renderPixels({ ...look, held: '' }, 'down', { bed: true, face: 'asleep' }), 0, DIRS.length * PH);
+  tex.add(SLEEP_FRAME, 0, 0, DIRS.length * PH, PW, PH);
   tex.refresh();
   tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
   DIRS.forEach((dir, row) => {
@@ -94,7 +113,7 @@ export function ensureChibiTexture(scene, look) {
     scene.anims.create({
       key: `${key}_walk_${dir}`,
       frames: [1, 0, 2, 0].map((f) => ({ key, frame: base + f })),
-      frameRate: 8,
+      frameRate: look.heavy ? 5 : 8,
       repeat: -1,
     });
   });

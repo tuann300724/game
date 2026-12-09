@@ -1,5 +1,6 @@
 // Minimap góc phải trên màn hình (kèm chú thích) và Bản đồ lớn (phím M) với danh sách địa điểm & chỉ đường.
 import { h, uiRoot } from './dom.js';
+import { BUILDING_ICONS } from './buildingPanels.js';
 import { audio } from '../systems/audio.js';
 
 /** Trích xuất danh sách địa điểm nổi bật từ dữ liệu world.json để hiển thị & chỉ đường. */
@@ -21,7 +22,7 @@ export function collectLocations(world) {
   }
 
   for (const b of world.buildings ?? []) {
-    const icon = b.name.includes('Cá')
+    const icon = BUILDING_ICONS[b.name] ?? (b.name.includes('Cá')
       ? '🎣'
       : b.name.includes('Tạp Hóa')
         ? '🛍️'
@@ -29,13 +30,13 @@ export function collectLocations(world) {
           ? '🪵'
           : b.name.includes('Rèn')
             ? '⚒️'
-            : '🏠';
+            : '🏠');
     list.push({
       id: `b_${b.x}_${b.y}`,
       kind: 'building',
       icon,
       name: b.name,
-      desc: 'Công trình trong làng',
+      desc: world.map_id === 'city' ? 'Cửa hàng trong thành phố' : 'Công trình trong làng',
       x: (b.x + b.w / 2) * s,
       y: (b.y + b.h + 0.6) * s,
     });
@@ -72,7 +73,7 @@ export function collectLocations(world) {
       kind: 'zone',
       icon,
       name: z.name,
-      desc: 'Khu vực trên đảo',
+      desc: world.map_id === 'city' ? 'Khu phố' : 'Khu vực trên đảo',
       color: z.color,
       x: (z.x + z.w / 2) * s,
       y: (z.y + z.h / 2) * s,
@@ -169,9 +170,14 @@ function renderBaseMap(world, scale, showLabels) {
     }
 
     ctx.font = `800 ${Math.max(9, Math.round(scale * 0.95))}px Quicksand, sans-serif`;
+    let prev = null;
     for (const b of world.buildings ?? []) {
       const bx = (b.x + b.w / 2) * scale;
-      const by = (b.y + b.h / 2) * scale;
+      let by = (b.y + b.h / 2) * scale;
+      const half = ctx.measureText(b.name).width / 2 + 2;
+      // Tên chạm tên tiệm bên cạnh thì lùi xuống một dòng
+      if (prev && Math.abs(by - prev.y) < 11 && bx - half < prev.right) by += 12;
+      prev = { y: by, right: bx + half };
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
       ctx.strokeText(b.name, bx, by);
@@ -310,7 +316,7 @@ export function createMinimap({ world, onOpenFull, onCancelNav }) {
     h('span', { class: 'leg-item' }, h('i', { class: 'leg-dot leg-water' }), 'Nước'),
   );
 
-  const shortTitle = world.map_id === 'hub' ? 'Sảnh Chính' : 'Đảo Nhà';
+  const shortTitle = { hub: 'Sảnh Chính', city: 'Mây Xanh' }[world.map_id] ?? 'Đảo Nhà';
   const el = h(
     'div',
     { class: 'minimap-box' },
@@ -487,7 +493,7 @@ export function openFullMap({ world, getState, onNavigate, onCancelNav }) {
     ),
   );
 
-  const closeBtn = h('button', { type: 'button', class: 'panel-close', 'aria-label': 'Đóng bản đồ' }, '✕');
+  const closeBtn = h('button', { type: 'button', class: 'btn btn-round modal-close', 'aria-label': 'Đóng bản đồ' }, '✕');
   closeBtn.addEventListener('click', () => {
     audio.click();
     closeFullMap();
@@ -495,11 +501,11 @@ export function openFullMap({ world, getState, onNavigate, onCancelNav }) {
 
   const modal = h(
     'div',
-    { class: 'panel-overlay' },
+    { class: 'modal-backdrop' },
     h(
       'div',
       { class: 'panel map-modal', role: 'dialog', 'aria-label': 'Bản đồ đảo' },
-      h('div', { class: 'panel-head' }, h('h3', {}, `🗺️ Bản đồ — ${world.name}`), closeBtn),
+      h('div', { class: 'modal-head' }, h('h2', {}, `🗺️ Bản đồ — ${world.name}`), closeBtn),
       h(
         'div',
         { class: 'map-modal-body' },

@@ -21,10 +21,11 @@ export function showCatchPopup(result) {
         result.first_time ? h('span', { class: 'badge badge-new' }, 'Loài mới!') : null,
         result.new_record ? h('span', { class: 'badge badge-record' }, 'Kỷ lục mới!') : null,
       ),
-      h('img', { class: 'catch-fish', src: fishIcon(f.color, 112), alt: '' }),
+      h('img', { class: 'catch-fish', src: fishIcon(f.id, f.color), alt: '' }),
       h('div', { class: 'catch-name' }, f.name),
       h('span', { class: 'rarity-tag', style: { background: f.rarity_color } }, f.rarity_name),
       h('div', { class: 'catch-meta' }, `${f.size} cm · giá ${f.price} xu`),
+      result.released ? h('div', { class: 'catch-meta' }, 'Túi không đủ chỗ nên bạn đã thả cá về nước. Sổ cá vẫn ghi lại.') : null,
       ok,
     ),
   );

@@ -12,6 +12,7 @@ from app.routers.deps import get_current_user, rate_limit_user
 from app.schemas.house import (
     BuyFurniture,
     BuyHouse,
+    ChangeFloor,
     FriendRequest,
     GuestbookPost,
     LayoutName,
@@ -19,8 +20,9 @@ from app.schemas.house import (
     SaveInterior,
     SetAccess,
     UpgradeHouse,
+    UseFixture,
 )
-from app.services import character_service, house_service
+from app.services import character_service, fixture_service, house_service
 
 router = APIRouter(tags=["Nhà ở"])
 
@@ -42,6 +44,18 @@ def buy_house(body: BuyHouse, user: User = Depends(rate_limit_user("housing")),
     return _with_character(db, user, house_service.buy_house(db, user, body.x, body.y, body.lot_index, body.template_id))
 
 
+@router.get("/houses/templates")
+def house_templates(_user: User = Depends(get_current_user)) -> dict[str, Any]:
+    return {"ok": True, **house_service.templates_view()}
+
+
+@router.get("/houses/me/upgrade-preview")
+def upgrade_preview(template_id: str, user: User = Depends(rate_limit_user("housing")),
+                    db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Xem trước nâng cấp: món nào về phòng nào, món nào vào kho. Không thay đổi gì."""
+    return {"ok": True, **house_service.upgrade_preview(db, user, template_id)}
+
+
 @router.post("/houses/me/upgrade")
 def upgrade_house(body: UpgradeHouse, user: User = Depends(rate_limit_user("housing")),
                   db: Session = Depends(get_db)) -> dict[str, Any]:
@@ -54,13 +68,25 @@ def my_house(user: User = Depends(get_current_user), db: Session = Depends(get_d
     return {"ok": True, **house_service.my_house(db, user)}
 
 
+@router.post("/houses/me/floor")
+def change_floor(body: ChangeFloor, user: User = Depends(rate_limit_user("housing")),
+                 db: Session = Depends(get_db)) -> dict[str, Any]:
+    return {"ok": True, **fixture_service.change_floor(db, user, body.floor)}
+
+
+@router.post("/houses/me/fixtures/{fixture_id}/use")
+def use_fixture(fixture_id: str, body: UseFixture, user: User = Depends(rate_limit_user("housing")),
+                db: Session = Depends(get_db)) -> dict[str, Any]:
+    return {"ok": True, **fixture_service.use_fixture(db, user, fixture_id, body.item_code)}
+
+
 @router.put("/houses/me/interior")
 def save_interior(body: SaveInterior, user: User = Depends(rate_limit_user("housing")),
                   db: Session = Depends(get_db)) -> dict[str, Any]:
     """Lưu mọi thay đổi nội thất trong MỘT transaction — lỗi ở bất kỳ thao tác nào thì không có gì thay đổi."""
-    settings = body.model_dump(include={"floor_style", "wallpaper", "lighting", "lights_on"})
+    settings = body.model_dump(include={"floor_style", "wallpaper", "lighting", "lights_on", "fixtures"})
     ops = [op.model_dump() for op in body.ops]
-    return {"ok": True, **house_service.save_interior(db, user, ops, settings)}
+    return _with_character(db, user, house_service.save_interior(db, user, ops, settings))
 
 
 @router.put("/houses/me/exterior")

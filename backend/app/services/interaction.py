@@ -29,6 +29,7 @@ class ActionContext:
 _MAP_REQUIRED_MESSAGES = {
     "home": "Việc này chỉ làm được trên đảo nhà của bạn. Ra bến thuyền để về nhé!",
     "hub": "Việc này chỉ làm được ở Sảnh chính. Ra bến thuyền để đi nhé!",
+    "city": "Việc này chỉ làm được ở Thành phố Mây Xanh. Ra trạm xe trong làng để đi nhé!",
 }
 
 

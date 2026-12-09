@@ -24,8 +24,8 @@ const QUEST_HINTS = {
   gieo_4_hat: 'Về Đảo Nhà, ra khu Vườn rau, cuốc đất (E) rồi chọn hạt giống để gieo.',
   thu_hoach_5: 'Về Đảo Nhà, tưới nước cho ruộng và thu hoạch nông sản khi cây chín.',
   thu_hoach_ca_rot: 'Về Đảo Nhà, gieo hạt Cà rốt ở Vườn rau, tưới nước và thu hoạch 3 củ.',
-  ban_nong_san: 'Mang nông sản tới Tiệm Tạp Hóa ở Làng Bông Gòn để bán.',
-  kiem_300_xu: 'Bán cá tại Tiệm Cá hoặc bán nông sản tại Tiệm Tạp Hóa để kiếm xu.',
+  ban_nong_san: 'Mang nông sản tới Tạp Hóa Làng ở Làng Bông Gòn để bán.',
+  kiem_300_xu: 'Bán cá tại Tiệm Cá hoặc bán nông sản tại Tạp Hóa Làng để kiếm xu.',
   mua_noi_that: 'Ghé Xưởng Mộc ở Làng Bông Gòn để mua 1 món nội thất cho nhà.',
   tham_nha: 'Đứng gần cư dân khác tại Quảng trường Sảnh Chính và bấm "Ngắm đảo".',
   tro_chuyen: 'Mở khung chat góc dưới trái và gửi 3 lời chào tới mọi người trong khu.',
@@ -58,6 +58,9 @@ function resolveQuestTarget(q, ctx) {
     if (!z) return null;
     return { x: (z.x + z.w / 2) * s, y: (z.y + z.h / 2) * s, name: z.name };
   };
+
+  // Đang ở thành phố: nhiệm vụ nào cũng phải bắt xe về làng trước
+  if (world.map_id === 'city') return q.status === 'claimed' ? null : { ...findBuilding('Ga'), label: 'Ra ga bắt xe về làng' };
 
   // Chưa nhận hoặc đã xong -> dẫn tới NPC giao nhiệm vụ
   if (q.status === 'offered' || q.status === 'completed') {

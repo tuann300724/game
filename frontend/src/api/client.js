@@ -97,6 +97,7 @@ export async function request(method, path, body, opts = {}) {
 function lookPayload(l) {
   const look = {};
   for (const k of ['face', 'eyes', 'bottom', 'shoes', 'headwear', 'accessory']) if (l[k]) look[k] = l[k];
+  if (l.onePiece) delete look.bottom; // đồ một mảnh chiếm luôn chỗ quần
   return { hair_color: l.hair, shirt_color: l.shirt, hair_style: l.hairStyle, outfit: l.outfit, look };
 }
 
@@ -113,15 +114,19 @@ export const api = {
   travel: (pos, to) => request('POST', '/travel', { ...pos, to }),
   viewIsland: (characterId) => request('GET', `/islands/${characterId}`),
   createCharacter: (name, look) => request('POST', '/characters', { name, gender: look.gender, body_type: look.bodyType, ...lookPayload(look) }),
-  updateAppearance: (look) => request('PUT', '/characters/me/appearance', lookPayload(look)),
   savePosition: (x, y, opts) => request('PUT', '/characters/me/position', { x, y }, opts),
+  // Giai đoạn 6A — sức khỏe: chỉ số do server tính, client chỉ đọc
+  vitals: () => request('GET', '/characters/me/vitals'),
+  setRelaxed: (relaxed) => request('PUT', '/characters/me/vitals/settings', { relaxed }),
   rest: (mode) => request('POST', '/characters/me/rest', { mode }),
+  useMedicine: (itemCode) => request('POST', '/characters/me/medicine', { item_code: itemCode }),
+  examine: (pos) => request('POST', '/characters/me/examine', pos),
   eat: (itemCode) => request('POST', '/characters/me/eat', { item_code: itemCode }),
   visitBuilding: (pos, buildingName, actionId) =>
     request('POST', '/characters/me/visit-building', { ...pos, building_name: buildingName, action_id: actionId }),
 
   // Giai đoạn 3 — mọi hành động gửi kèm vị trí hiện tại để server kiểm tra
-  environment: () => request('GET', '/world/environment', undefined, { timeoutMs: 5000 }),
+  environment: (mapId = '') => request('GET', `/world/environment${mapId ? `?map=${mapId}` : ''}`, undefined, { timeoutMs: 5000 }),
   inventory: () => request('GET', '/inventory'),
   fishingCast: (pos) => request('POST', '/fishing/cast', pos),
   fishingReel: (sessionId, toggles) => request('POST', '/fishing/reel', { session_id: sessionId, toggles }),
@@ -132,13 +137,42 @@ export const api = {
   farmPlant: (pos, tile, cropId) => request('POST', '/farm/plant', { ...pos, tile_x: tile.x, tile_y: tile.y, crop_id: cropId }),
   farmWater: (pos, tile) => request('POST', '/farm/water', { ...pos, tile_x: tile.x, tile_y: tile.y }),
   farmHarvest: (pos, tile) => request('POST', '/farm/harvest', { ...pos, tile_x: tile.x, tile_y: tile.y }),
-  shopBuy: (pos, shopId, itemCode, quantity) => request('POST', '/shop/buy', { ...pos, shop_id: shopId, item_code: itemCode, quantity }),
-  shopSell: (pos, shopId, itemCode, quantity) => request('POST', '/shop/sell', { ...pos, shop_id: shopId, item_code: itemCode, quantity }),
+  shopBuy: (pos, shopId, itemCode, quantity, deliver = false) =>
+    request('POST', '/shop/buy', { ...pos, shop_id: shopId, item_code: itemCode, quantity, deliver }),
+  shopSell: (pos, shopId, items) => request('POST', '/shop/sell-many', { ...pos, shop_id: shopId, items }),
+
+  // Giai đoạn 6B — cửa hàng theo giỏ và tủ đồ. Giá, tồn kho, quyền sở hữu do server quyết
+  shop: (shopId) => request('GET', `/shops/${shopId}`),
+  setBasket: (pos, shopId, itemCode, quantity) => request('PUT', `/shops/${shopId}/basket`, { ...pos, item_code: itemCode, quantity }),
+  cancelBasket: () => request('DELETE', '/shops/basket'),
+  checkout: (pos, shopId, deliver = false) => request('POST', `/shops/${shopId}/checkout`, { ...pos, deliver }),
+  tryOn: (pos, shopId, itemCodes) => request('POST', `/shops/${shopId}/try-on`, { ...pos, item_codes: itemCodes }),
+  changeHair: (pos, shopId, hair) => request('POST', `/shops/${shopId}/hair`, { ...pos, ...hair }),
+  wardrobe: () => request('GET', '/wardrobe'),
+  wear: (itemCodes) => request('POST', '/wardrobe/wear', { item_codes: itemCodes }),
+  savePreset: (slot, name) => request('PUT', `/wardrobe/presets/${slot}`, { name }),
+  wearPreset: (slot) => request('POST', `/wardrobe/presets/${slot}/wear`),
+  deletePreset: (slot) => request('DELETE', `/wardrobe/presets/${slot}`),
+
+  // Giai đoạn 7 — trạm xe đi Thành phố Mây Xanh. Giá vé, hạn vé do server quyết
+  transport: () => request('GET', '/transport'),
+  buyTicket: (pos, line) => request('POST', '/transport/tickets', { ...pos, line }),
+  ride: (pos, ticketId) => request('POST', '/transport/ride', { ...pos, ticket_id: ticketId }),
+
+  // Giai đoạn 6C — balo và kho đồ ở nhà. Khối lượng, số ô, quyền mở kho do server kiểm tra
+  upgradeBag: (pos) => request('POST', '/inventory/bag/upgrade', pos),
+  storage: () => request('GET', '/storage'),
+  storageTransfer: (containerId, direction, itemCode, quantity) =>
+    request('POST', `/storage/${containerId}/transfer`, { direction, item_code: itemCode, quantity }),
+  storeAll: (containerId) => request('POST', `/storage/${containerId}/store-all`),
 
   // Giai đoạn 4 — nhà ở & nội thất
   houseLots: () => request('GET', '/houses/lots'),
   buyHouse: (pos, lotIndex, templateId) => request('POST', '/houses/buy', { ...pos, lot_index: lotIndex, template_id: templateId }),
   upgradeHouse: (pos, templateId) => request('POST', '/houses/me/upgrade', { ...pos, template_id: templateId }),
+  upgradePreview: (templateId) => request('GET', `/houses/me/upgrade-preview?template_id=${encodeURIComponent(templateId)}`),
+  changeFloor: (floor) => request('POST', '/houses/me/floor', { floor }),
+  useFixture: (id, itemCode = null) => request('POST', `/houses/me/fixtures/${id}/use`, { item_code: itemCode }),
   myHouse: () => request('GET', '/houses/me'),
   viewHouse: (id) => request('GET', `/houses/${id}`),
   saveInterior: (body) => request('PUT', '/houses/me/interior', body),

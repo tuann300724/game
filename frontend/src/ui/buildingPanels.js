@@ -20,6 +20,15 @@ export const BUILDING_ICONS = {
   'Quán Kem': '🍨',
   'Khách Sạn Mây': '🏨',
   'Nhà Hàng Biển': '🦞',
+  'Nhà Thuốc': '💊',
+  'Trạm Xe Làng': '🚏',
+  'Ga Mây Xanh': '🚉',
+  'Lumi Basic': '👕',
+  'Nova Street': '🛹',
+  'Hana Mode': '👗',
+  'Atlas Outdoor': '🏔️',
+  'Kéo Vàng Salon': '✂️',
+  'Nhà Thuốc Mây Xanh': '💊',
 };
 
 const SERVICE_MENUS = {
@@ -62,7 +71,8 @@ const SERVICE_MENUS = {
   'Khách Sạn Mây': {
     subtitle: 'Nghỉ ngơi trên chiếc giường mây êm ái nhất đảo.',
     items: [
-      { id: 'cloud_nap', icon: '🛏️', name: 'Thuê phòng nghỉ trưa', desc: 'Hồi đầy 100/100⚡ · +4 EXP', cost: 40 },
+      { id: 'cloud_nap', icon: '🛏️', name: 'Thuê phòng nghỉ trưa', desc: 'Hồi đầy 100/100⚡ · đỡ bệnh nhiều · +4 EXP', cost: 40 },
+      { id: 'hot_bath', icon: '🛁', name: 'Ngâm bồn nước nóng', desc: 'Ấm người, khô ráo, đỡ bệnh · +20⚡ · +2 EXP', cost: 25 },
     ],
   },
   'Tiệm Hoa': {

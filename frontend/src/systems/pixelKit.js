@@ -73,6 +73,7 @@ export class Pix {
 
   set(x, y, color, alpha) {
     if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.data[y * this.w + x] = pack(color, alpha);
+    return this;
   }
 
   get(x, y) {
@@ -237,15 +238,6 @@ export function fitIcon(src, size, pad = 4) {
   const h = Math.round(src.height * k);
   ctx.drawImage(src, Math.floor((size - w) / 2), Math.floor((size - h) / 2), w, h);
   return c.toDataURL();
-}
-
-/** Icon vuông size×size cho DOM: vẽ bằng điểm ảnh to gấp đôi. draw vẽ theo hệ tọa độ size×size. */
-export function pixelIcon(size, draw) {
-  const n = Math.ceil(size / 2);
-  return upscale(pixelize(n, n, (ctx) => {
-    ctx.scale(n / size, n / size);
-    draw(ctx);
-  }));
 }
 
 /** Phóng đôi canvas, giữ cạnh sắc. */

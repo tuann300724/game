@@ -1,6 +1,6 @@
 // Người chơi khác: tạo sprite chibi theo màu, nội suy giữa các snapshot (trễ vài trăm ms cho mượt),
 // tư thế ngồi/nằm/câu, bong bóng chat trên đầu.
-import { BUBBLE_Y, CHIBI_ORIGIN_Y, CHIBI_SCALE, EMOTES, SIT_CROP, TAG_Y, ensureChibiTexture, ensureEmoteAnim, idleFrame, lookOf } from './chibi.js';
+import { BUBBLE_Y, CHIBI_ORIGIN_Y, CHIBI_SCALE, EMOTES, REST_FACING, SLEEP_FRAME, TAG_Y, ensureChibiTexture, ensureEmoteAnim, idleFrame, lookOf, sitFrame } from './chibi.js';
 import { serverNow } from './serverTime.js';
 
 const BUFFER_MAX = 30;
@@ -36,7 +36,7 @@ export class RemotePlayers {
   upsert(p, t) {
     let rp = this.players.get(p.id);
     if (!rp) {
-      const key = ensureChibiTexture(this.scene, lookOf(p));
+      const key = ensureChibiTexture(this.scene, lookOf(p, p.m));
       const sprite = this.scene.add.sprite(p.x, p.y, key, idleFrame(p.f)).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE);
       const tag = this.scene.add
         .text(p.x, p.y - TAG_Y, p.name, {
@@ -56,7 +56,7 @@ export class RemotePlayers {
       this.scene.tweens.add({ targets: sprite, alpha: 1, duration: 250 });
     }
     // Người chơi vừa thay đồ: đổi sang spritesheet mới, giữ nguyên khung đang hiển thị
-    rp.look = lookOf(p);
+    rp.look = lookOf(p, p.m);
     const lookKey = ensureChibiTexture(this.scene, rp.look);
     if (lookKey !== rp.key) {
       rp.key = lookKey;
@@ -210,9 +210,7 @@ export class RemotePlayers {
     const s = rp.sprite;
     s.setPosition(x, y).setDepth(y);
     if (st.a !== rp.pose) {
-      s.setCrop().setAngle(0);
-      if (st.a === 'sit') s.setCrop(0, 0, s.frame.width, s.frame.height * SIT_CROP);
-      if (st.a === 'sleep') s.setAngle(-90);
+      s.setAngle(st.a === 'sleep' ? REST_FACING.indexOf(st.f) * 90 : 0);
       const emote = st.a.startsWith('e_') ? EMOTES[st.a.slice(2)] : null;
       if (emote) emoteSymbol(this.scene, emote, x, y);
       rp.pose = st.a;
@@ -225,7 +223,7 @@ export class RemotePlayers {
       if (s.anims.currentAnim?.key !== anim || !s.anims.isPlaying) s.play(anim);
     } else {
       if (s.anims.isPlaying) s.stop();
-      s.setTexture(rp.key, idleFrame(st.a === 'sit' || st.a === 'sleep' ? 'down' : st.f));
+      s.setTexture(rp.key, st.a === 'sit' ? sitFrame(st.f) : st.a === 'sleep' ? SLEEP_FRAME : idleFrame(st.f));
     }
     rp.tag.setPosition(x, y - TAG_Y).setVisible(this.opts.showNames());
     rp.bubble?.setPosition(x, y - BUBBLE_Y);

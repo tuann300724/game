@@ -53,3 +53,27 @@ export function openPanel({ title, content, onClose, wide = false }) {
     setContent: (node) => body.replaceChildren(node),
   };
 }
+
+/**
+ * Hỏi xác nhận bằng cửa sổ trong game.
+ * @returns {Promise<boolean>} đóng cửa sổ kiểu gì khác nút đồng ý đều là false
+ */
+export function confirmPanel({ title, text, ok, cancel }) {
+  return new Promise((resolve) => {
+    let answer = false;
+    const button = (label, cls, value) => {
+      const b = h('button', { type: 'button', class: `btn ${cls}` }, label);
+      b.addEventListener('click', () => {
+        answer = value;
+        closePanel();
+      });
+      return b;
+    };
+    openPanel({
+      title,
+      content: h('div', { class: 'confirm-box' }, h('p', {}, text),
+        h('div', { class: 'menu-row' }, button(cancel, 'btn-primary', false), button(ok, 'confirm-ok', true))),
+      onClose: () => resolve(answer),
+    });
+  });
+}

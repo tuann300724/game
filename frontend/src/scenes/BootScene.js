@@ -1,5 +1,6 @@
 // Scene khởi động: tải số liệu game, kiểm tra phiên đăng nhập, điều hướng.
 import { api, getToken } from '../api/client.js';
+import { loadClothing } from '../systems/manifest.js';
 import { enterGame } from '../systems/session.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -41,6 +42,7 @@ export class BootScene extends Phaser.Scene {
 
   async start() {
     const data = await this.withRetry(() => api.gameData());
+    await loadClothing(data);
     this.registry.set('gameData', data);
 
     if (!getToken()) {

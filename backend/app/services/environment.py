@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from app.services.game_data import EnvironmentConfig, PhaseDef
+from app.services.game_data import EnvironmentConfig, PhaseDef, SeasonDef
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,12 @@ def game_clock(now: datetime, cfg: EnvironmentConfig) -> GameClock:
     return GameClock(day=day, hour=int(hour_float), minute=int(minute_of_day % 60), hour_float=hour_float, phase=phase)
 
 
+def season_at(now: datetime, cfg: EnvironmentConfig) -> SeasonDef:
+    """Mùa hiện tại, tính theo ngày trong game."""
+    seasons = cfg.seasons
+    return seasons.order[math.floor(game_clock(now, cfg).day / seasons.length_days) % len(seasons.order)]
+
+
 def hour_in_ranges(hour: float, ranges: list[tuple[float, float]]) -> bool:
     """Giờ có nằm trong một trong các khoảng [start, end) không; hỗ trợ khoảng qua nửa đêm như (19, 5)."""
     for start, end in ranges:
@@ -50,10 +56,10 @@ class WeatherTimeline:
     """Thời tiết theo từng khung giờ cố định (slot), chọn bằng hash có seed — tất định cho mọi người."""
 
     def __init__(self, cfg: EnvironmentConfig) -> None:
+        self.cfg = cfg
         self.epoch = cfg.clock.epoch
         self.slot = timedelta(minutes=cfg.weather.slot_minutes)
         self.seed = cfg.weather.seed
-        self.types = cfg.weather.types
 
     def slot_index(self, t: datetime) -> int:
         return math.floor((t - self.epoch) / self.slot)
@@ -64,12 +70,13 @@ class WeatherTimeline:
     def weather_for_slot(self, index: int) -> str:
         digest = hashlib.sha256(f"{self.seed}:{index}".encode()).digest()
         u = int.from_bytes(digest[:8], "big") / 2**64
+        chances = season_at(self.slot_start(index), self.cfg).weather
         acc = 0.0
-        for t in self.types:
-            acc += t.chance
+        for weather, chance in chances.items():
+            acc += chance
             if u < acc:
-                return t.id
-        return self.types[-1].id
+                return weather
+        return next(iter(chances))
 
     def weather_at(self, t: datetime) -> str:
         return self.weather_for_slot(self.slot_index(t))
@@ -83,6 +90,7 @@ def environment_payload(now: datetime, cfg: EnvironmentConfig) -> dict[str, Any]
     """Thông tin môi trường gửi cho client."""
     clock = game_clock(now, cfg)
     timeline = WeatherTimeline(cfg)
+    season = season_at(now, cfg)
     names = {t.id: t.name for t in cfg.weather.types}
     index = timeline.slot_index(now)
     current = timeline.weather_for_slot(index)
@@ -95,6 +103,7 @@ def environment_payload(now: datetime, cfg: EnvironmentConfig) -> dict[str, Any]
         "day_length_minutes": cfg.clock.day_length_minutes,
         "clock": {"day": clock.day, "hour": clock.hour, "minute": clock.minute, "hour_float": round(clock.hour_float, 4)},
         "phase": {"id": clock.phase.id, "name": clock.phase.name, "tint": clock.phase.tint, "alpha": clock.phase.alpha},
+        "season": {"id": season.id, "name": season.name},
         "weather": {"id": current, "name": names[current]},
         "next_weather_change_at": timeline.next_change(now).isoformat() + "Z",
         "forecast": forecast,

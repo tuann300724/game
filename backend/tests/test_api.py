@@ -139,37 +139,8 @@ def test_character_gender_and_body_type(client: TestClient) -> None:
     assert me.json()["character"]["body_type"] == "chubby"
 
 
-def test_wardrobe_update_appearance(client: TestClient) -> None:
-    data = get_game_data()
-    cfg = data.character
-    token = _register(client, "be_tu_do")
-    created = client.post(
-        "/api/v1/characters",
-        json={"name": "Tu Do", "hair_color": cfg.hair_colors[0].hex, "shirt_color": cfg.shirt_colors[0].hex},
-        headers=_auth(token),
-    )
-    assert created.status_code == 201, created.text
-    ch = created.json()["character"]
-    assert ch["hair_style"] == "classic" and ch["outfit"] == "tee"
-
-    look = {"hair_color": cfg.hair_colors[2].hex, "shirt_color": cfg.shirt_colors[3].hex,
-            "hair_style": "ponytail", "outfit": "overalls"}
-    res = client.put("/api/v1/characters/me/appearance", json=look, headers=_auth(token))
-    assert res.status_code == 200, res.text
-    ch = res.json()["character"]
-    assert (ch["hair_color"], ch["shirt_color"], ch["hair_style"], ch["outfit"]) == tuple(look.values())
-    assert client.get("/api/v1/characters/me", headers=_auth(token)).json()["character"]["outfit"] == "overalls"
-
-    bad = client.put("/api/v1/characters/me/appearance", json={**look, "hair_style": "mohawk_xl"}, headers=_auth(token))
-    assert bad.status_code == 422 and bad.json()["error_code"] == "INVALID_HAIR_STYLE"
-    bad = client.put("/api/v1/characters/me/appearance", json={**look, "outfit": "armor"}, headers=_auth(token))
-    assert bad.status_code == 422 and bad.json()["error_code"] == "INVALID_OUTFIT"
-    bad = client.put("/api/v1/characters/me/appearance", json={**look, "hair_color": "#123456"}, headers=_auth(token))
-    assert bad.status_code == 422 and bad.json()["error_code"] == "INVALID_HAIR_COLOR"
-
-
 def test_pixel_look(client: TestClient) -> None:
-    """Ngoại hình pixel: chọn lúc tạo, đổi trong tủ đồ, giá trị lạ bị từ chối."""
+    """Ngoại hình pixel: chọn lúc tạo, giá trị lạ bị từ chối."""
     cfg = get_game_data().character
     token = _register(client, "be_pixel")
     base = {"name": "Be Pixel", "hair_color": cfg.hair_colors[0].hex, "shirt_color": cfg.shirt_colors[0].hex}
@@ -182,9 +153,23 @@ def test_pixel_look(client: TestClient) -> None:
     assert res.status_code == 201, res.text
     ch = res.json()["character"]
     assert (ch["hair_style"], ch["outfit"], ch["look"]) == ("twintails", "hoodie_cat", look)
+    gone = client.put("/api/v1/characters/me/appearance", json=base, headers=_auth(token))
+    assert gone.status_code in (404, 405)  # không còn đường đổi ngoại hình tự do
 
-    wear = {"hair_color": base["hair_color"], "shirt_color": base["shirt_color"], "hair_style": "bob", "outfit": "sailor"}
-    kept = client.put("/api/v1/characters/me/appearance", json=wear, headers=_auth(token)).json()["character"]
-    assert kept["look"] == look  # không gửi look thì giữ nguyên
-    new = client.put("/api/v1/characters/me/appearance", json={**wear, "look": {"headwear": "none"}}, headers=_auth(token))
-    assert new.json()["character"]["look"] == {"headwear": "none"}
+
+def test_gendered_choices_at_creation(client: TestClient) -> None:
+    """Nam, nữ có tóc, mặt, quần áo riêng; trung tính chọn được cả hai."""
+    cfg = get_game_data().character
+    base = {"hair_color": cfg.hair_colors[0].hex, "shirt_color": cfg.shirt_colors[0].hex}
+    for gender in ("female", "male"):
+        for slot in ("hair_style", "outfit", "bottom"):
+            assert sum(o.suits(gender) and not o.shop_only for o in cfg.wear_options(slot)) >= 6
+    headers = _auth(_register(client, "gioitinh1"))
+    wrong = [{"gender": "male", "hair_style": "twintails"}, {"gender": "male", "outfit": "dress"},
+             {"gender": "male", "look": {"bottom": "skirt_pink"}}, {"gender": "female", "look": {"face": "smirk"}}]
+    for body in wrong:
+        res = client.post("/api/v1/characters", json={"name": "Meo Thu", **base, **body}, headers=headers)
+        assert res.json()["error_code"] == "WRONG_GENDER", body
+    ok = client.post("/api/v1/characters", headers=headers, json={
+        "name": "Meo Thu", **base, "gender": "neutral", "hair_style": "twintails", "outfit": "suit", "look": {"face": "smirk"}})
+    assert ok.status_code == 201

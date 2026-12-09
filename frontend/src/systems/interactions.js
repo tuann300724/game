@@ -17,15 +17,14 @@ export class InteractionFinder {
     this.farm = farmView;
     this.s = this.world.tile_size;
     this.waterTiles = new Set(Object.values(gameData.fish.locations).flatMap((l) => l.tiles));
-    // Tiệm chỉ có ở Sảnh chính (đảo riêng không có tòa nhà nào)
-    const shopNames = new Set(gameData.shops.shops.map((s) => s.building));
-    this.shops = gameData.shops.shops
-      .map((shop) => ({ shop, b: (this.world.buildings ?? []).find((x) => x.name === shop.building) }))
-      .filter(({ b }) => b)
-      .map(({ shop, b }) => ({ shop, door: { x: (b.x + b.w / 2) * this.s, y: (b.y + b.h) * this.s } }));
-    this.buildings = (this.world.buildings ?? [])
-      .filter((b) => !shopNames.has(b.name))
-      .map((b) => ({ building: b, door: { x: (b.x + b.w / 2) * this.s, y: (b.y + b.h) * this.s } }));
+    // Tiệm chỉ có ở Sảnh chính và thành phố (đảo riêng không có tòa nhà nào)
+    this.stations = new Set(gameData.travel.stations.map((s) => s.building));
+    const shops = new Map(gameData.shops.shops.map((s) => [s.building, s]));
+    this.doors = (this.world.buildings ?? []).map((b) => ({
+      building: b,
+      shop: shops.get(b.name) ?? null,
+      door: { x: (b.x + b.w / 2) * this.s, y: (b.y + b.h) * this.s },
+    }));
     this.dockReach = (gameData.home.rules?.dock_reach_px ?? 56) - MARGIN;
   }
 
@@ -77,14 +76,15 @@ export class InteractionFinder {
     return best;
   }
 
-  nearShop(pos) {
-    const reach = this.data.shops.interact_reach_px - MARGIN;
-    return this.shops.find(({ door }) => Math.hypot(pos.x - door.x, pos.y - door.y) <= reach)?.shop ?? null;
-  }
-
-  nearBuilding(pos) {
-    const reach = this.data.shops.interact_reach_px - MARGIN;
-    return this.buildings.find(({ door }) => Math.hypot(pos.x - door.x, pos.y - door.y) <= reach)?.building ?? null;
+  /** Cửa tiệm gần nhất trong tầm → hành động bước vào trong. */
+  doorTarget(pos, reach = this.data.shops.interact_reach_px - MARGIN) {
+    let best = null;
+    for (const t of this.doors) {
+      const d = Math.hypot(pos.x - t.door.x, pos.y - t.door.y);
+      if (d <= reach && (!best || d < best.d)) best = { ...t, d };
+    }
+    if (best && this.stations.has(best.building.name)) return { kind: 'station', icon: '🚏', label: `Mua vé ở ${best.building.name}`, building: best.building };
+    return best && { kind: 'enter_shop', icon: '🚪', label: `Vào ${best.building.name}`, building: best.building, shop: best.shop };
   }
 
   /** Gắn HousesView để nhận diện cửa nhà và lô đất. */
@@ -132,10 +132,8 @@ export class InteractionFinder {
     }
     const house = this.houseTarget(pos);
     if (house) return house;
-    const shop = this.nearShop(pos);
-    if (shop) return { kind: 'shop', icon: '🛍️', label: `Vào ${shop.name}`, shop };
-    const bld = this.nearBuilding(pos);
-    if (bld) return { kind: 'building', icon: '🏠', label: `Vào ${bld.name}`, building: bld };
+    const door = this.doorTarget(pos);
+    if (door) return door;
     const water = this.waterPoint(pos);
     if (water) return { kind: 'fish', icon: '🎣', label: 'Câu cá', water };
     return null;

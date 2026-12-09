@@ -52,6 +52,14 @@ cd backend
 pytest -q
 ```
 
+Test giao diện trang trí nhà (Playwright, dùng Chrome/Edge có sẵn, database tạm; ảnh chụp ở `backend/e2e/screenshots/`):
+
+```bash
+cd backend
+pip install -r requirements-e2e.txt
+pytest e2e -q
+```
+
 ## Cấu trúc thư mục
 
 ```
@@ -78,12 +86,18 @@ data/                số liệu cân bằng (JSON)
   actions.json       tốc độ, cooldown, rate limit, tham số chống gian lận
   leveling.json      đường cong exp nhân vật
   skills.json        kỹ năng (Câu cá, Làm nông) + đường cong exp kỹ năng
-  environment.json   độ dài ngày, múi giờ, các pha ngày/đêm, xác suất mưa
+  environment.json   độ dài ngày, múi giờ, các pha ngày/đêm, 4 mùa và thời tiết theo mùa
+  climate.json       nhiệt độ theo mùa/giờ/thời tiết, tốc độ ướt và khô (chỉ số trang phục nằm trong character.json)
+  vitals.json        hồi thể lực, sức khỏe, giới hạn offline, ngất, chế độ thư giãn, câu nhắc
+  stamina_costs.json thể lực tốn cho từng hành động
+  illnesses.json     khả năng mắc bệnh, ủ bệnh, giai đoạn, biến chứng, đồ ấm giúp đỡ bệnh
+  medicines.json     7 món ở Nhà Thuốc: trị bệnh nào, giãn cách liều, số liều mỗi ngày
   fish.json          cá (độ hiếm, địa điểm, khung giờ, thời tiết, giá), cần câu, minigame
   crops.json         cây trồng (giá hạt, giá bán, thời gian lớn, giai đoạn), luật tưới/héo
   shops.json         cửa hàng NPC gắn với tòa nhà trong làng (kể cả Xưởng Mộc bán nội thất)
-  housing.json       mẫu nhà, luật nhà ở, bảng màu ngoại thất, sàn/giấy dán tường/ánh sáng, điểm độ đẹp
-  furniture.json     46 món nội thất: danh mục, phong cách, độ hiếm, giá, kích thước, kiểu đặt
+  house_templates.json 4 mẫu nhà: tầng, phòng, cửa, cầu thang, thiết bị cố định, giới hạn đồ, giá, cấp
+  housing.json       luật nhà ở, bảng màu ngoại thất, sàn/giấy dán tường/ánh sáng, điểm độ đẹp
+  furniture.json     60 món nội thất: danh mục, phong cách, độ hiếm, giá, kích thước, kiểu đặt
   realtime.json      WebSocket (tick, bán kính quan tâm, giới hạn gói), chat (từ cấm, tốc độ), bảng xếp hạng (cache)
   npcs.json          NPC: tên, màu, đường đi tuần, câu chào
   quests.json        nhiệm vụ hằng ngày theo NPC: sự kiện, bộ lọc, số lượng, phần thưởng, giờ reset
@@ -129,6 +143,7 @@ Mọi hành động gửi kèm `x, y` hiện tại; server kiểm tra vị trí 
 | GET | `/api/v1/farm` | Các ô ruộng (đã quyết toán tăng trưởng tới hiện tại) |
 | POST | `/api/v1/farm/till` · `/plant` · `/water` · `/harvest` | `{x, y, tile_x, tile_y[, crop_id]}` |
 | POST | `/api/v1/shop/buy` · `/shop/sell` | `{x, y, shop_id, item_code, quantity}` |
+| POST | `/api/v1/shop/sell-many` | Bán nhiều loại một lần `{x, y, shop_id, items: {mã: số lượng}}` |
 
 ### Quy tắc chính
 
@@ -156,7 +171,7 @@ Mọi hành động gửi kèm `x, y` hiện tại; server kiểm tra vị trí 
 
 ### Luật đặt nội thất (server kiểm tra, client chỉ xem trước)
 
-- Sàn là lưới W×H ô của mẫu nhà (mỗi tầng một lưới); tường sau có `wall_rows` hàng ô; vườn có `garden_slots` ô.
+- Mỗi tầng một lưới ô, chia thành các phòng; `wall_rows` hàng ô ngay trên mỗi phòng là mặt tường của phòng đó; vườn có `garden_slots` ô.
 - Lớp: `rug` (thảm, đồ khác đặt lên được) · `floor` · `top` (đồ để bàn, phải nằm trọn trên mặt bàn/kệ có `surface`) · `wall` (đồ treo tường) · `garden`.
 - Không ra ngoài phòng, không trùng ô trong cùng lớp, không chắn ô cửa, không xoay đồ không xoay được, không vượt `furniture_limit`, phải thật sự có món đồ trong kho.
 - Một lần "Lưu" = một transaction: mọi thao tác được áp vào bản nháp trong bộ nhớ và kiểm tra toàn bộ trước khi ghi; sai một thao tác thì không có gì thay đổi.
@@ -200,6 +215,91 @@ Chống gian lận và tối ưu:
 - **Bộ đếm & thành tựu:** mọi hoạt động (câu cá, gieo/thu hoạch, bán hàng, mua nội thất, mua nhà, thăm nhà, chat) ghi vào bảng `quest_progress`. Đạt ngưỡng thì tự mở khóa (`achievements`, mỗi thành tựu một lần) và nhận thưởng.
 - **NPC đi tuần:** vị trí là hàm của thời gian thực (`npc_service.npc_position` = `npcs.js`), nên server kiểm tra được bạn có thật sự đứng cạnh NPC không.
 
+## Nhà chia phòng
+
+- **Mẫu nhà** nằm trong `data/house_templates.json`. `rect` của phòng là `[x, y, rộng, cao]` tính theo ô 32px. Tường suy ra từ các hình chữ nhật phòng; cặp phòng trong `open` thông nhau, không có tường. Sai mặt bằng (phòng đè nhau, cửa không nối hai phòng, lối đi bị chặn) thì server báo lỗi lúc khởi động.
+- **Luật phòng:** món có `rooms` chỉ đặt đúng loại phòng; ban công chỉ nhận món có `outdoor`. Thiết bị cố định không dời, cất hay bán được, chỉ đổi kiểu.
+- **Thiết bị:** vòi sen/bồn tắm làm khô và ấm người (chờ 10 phút), bếp hâm món ăn ấm có trong túi (3 phút), giường cộng thêm thể lực (10 phút). Thời gian chờ lưu ở server.
+- **Ban công** là ngoài trời: mưa thì ướt.
+- **Chuyển nhà cũ:** chạy một lần lúc khởi động server, sau migration 0017; mỗi nhà một transaction, đếm đủ đồ mới lưu, món không vừa thì vào kho.
+
+| Method | Đường dẫn | Mô tả |
+| --- | --- | --- |
+| GET | `/api/v1/houses/templates` | Danh sách mẫu nhà |
+| GET | `/api/v1/houses/me/upgrade-preview?template_id=` | Món nào về phòng nào, món nào vào kho; chưa đổi gì |
+| POST | `/api/v1/houses/me/floor` | Đổi tầng bằng cầu thang |
+| POST | `/api/v1/houses/me/fixtures/{id}/use` | Dùng thiết bị |
+
+## Giai đoạn 6A: sức khỏe, thời tiết và nhà thuốc
+
+- **Server giữ mọi chỉ số** (bảng `character_vitals`, `status_effects`, migration 0013): thể lực, sức khỏe, thân nhiệt (35–39°C), độ ướt. Client không gửi chỉ số nào. Server tính tiếp từ lần cập nhật trước mỗi khi có yêu cầu và đẩy gói `vitals` qua WebSocket khoảng 10 giây một lần.
+- **Thời tiết:** 4 mùa (mỗi mùa 7 ngày trong game), có tuyết và gió lạnh. Mưa, tuyết làm ướt; đứng dưới hiên hoặc vào nhà thì khô. Trang phục có độ giữ ấm, chống nước, thoáng.
+- **Bệnh:** cảm lạnh → sốt → viêm phổi nếu để lâu. Bệnh ủ vài phút trước khi phát, nghỉ ấm kịp thì không ốm.
+- **Chữa:** Dược Sĩ An ở Nhà Thuốc khám và gợi ý thuốc. Sai bệnh, uống quá sớm hoặc quá liều thì server từ chối và không trừ thuốc. Nằm giường, đồ ăn ấm, tắm nóng cũng giúp đỡ bệnh.
+- **Không phạt nặng:** offline chỉ tính bệnh tối đa 30 phút và sức khỏe không xuống dưới 20. Ngất thì được đưa về chỗ an toàn, phí tối đa 30 xu. Chế độ thư giãn (Cài đặt): ít ốm, không ngất, không bị chậm.
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/v1/characters/me/vitals` | Chỉ số hiện tại |
+| PUT | `/api/v1/characters/me/vitals/settings` | Bật/tắt chế độ thư giãn |
+| POST | `/api/v1/characters/me/rest` | Ngồi `sit`, ngủ `sleep` (phải ở trong nhà có đặt giường), đứng dậy `idle` |
+| POST | `/api/v1/characters/me/examine` | Khám bệnh ở Nhà Thuốc |
+| POST | `/api/v1/characters/me/medicine` | Dùng thuốc trong túi |
+
+`chop` và `mine` mới có số liệu, game chưa có tính năng chặt cây / đào mỏ. Biểu cảm ho, sốt, lạnh, mệt và clip ho, run, mệt vẽ bằng code trong `pixelChibi.js` (`MOODS`), không cần file PNG.
+
+## Giai đoạn 6B: tủ đồ, khung cửa hàng và giỏ mua sắm
+
+- **Tủ đồ** tách khỏi túi đồ. Mã món mặc là `<chỗ mặc>:<id>` (`hair_style`, `outfit`, `bottom`, `shoes`, `headwear`, `accessory`). Trong `data/character.json`: `starter` = ai cũng có sẵn (chỉ còn `none`; mọi món khác và mọi màu tóc đều phải mua), `one_piece` = chiếm cả áo và quần, `seasons` = mùa hợp mặc. Server chỉ cho mặc đồ đã có.
+- **Thay đồ chỉ ở nhà** (đảo của mình hoặc trong nhà mình): chạm món trong Túi đồ → Quần áo, hoặc mở tủ quần áo trong nhà (`interact: "wardrobe"`). **Tóc chỉ đổi ở Kéo Vàng Salon**: kiểu mới mất xu, kiểu và màu đã có thì đổi miễn phí ở tab "Tóc của tôi" (`POST /api/v1/shops/salon/hair`). Khuôn mặt, mắt và màu áo chọn lúc tạo nhân vật.
+- Nhân vật mới được tặng bộ chọn lúc tạo. Nhân vật cũ giữ bộ đang mặc, kiểu và màu tóc đang dùng và các bộ đã lưu (migration `0014`, `0018`).
+- **Cửa hàng** khai báo trong `data/shops.json`: `categories`, `catalog` (`price`, `daily_stock`), `discounts` theo mùa, `fitting_room`. Tồn kho dùng chung cả server, đầy lại mỗi ngày trong game. Thêm tiệm mới chỉ cần thêm dữ liệu (và một căn nhà trong `world.json`).
+- **Giỏ** là phiên trên server: giá chốt lúc bỏ vào giỏ, hạn 15 phút, tối đa 30 món. Thanh toán trừ xu, trừ kho và giao hàng trong một transaction. Rời tiệm hoặc tải lại trang thì giỏ bị hủy.
+- **Vật cầm tay** (`basket`, `bag_small`, `bag_large`) vẽ trong `pixelChibi.js` → `HELD`, gắn vào tay phải (`armR`); ngưỡng số món ở `shops.json` → `basket.carry`.
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/v1/shops/{id}` | Kệ hàng: giá hôm nay, tồn kho, giỏ hiện tại |
+| PUT | `/api/v1/shops/{id}/basket` | Đặt số lượng một món `{x, y, item_code, quantity}` (0 = bỏ ra) |
+| DELETE | `/api/v1/shops/basket` | Hủy giỏ |
+| POST | `/api/v1/shops/{id}/checkout` | Thanh toán `{x, y}` |
+| POST | `/api/v1/shops/{id}/try-on` | Thử đồ `{x, y, item_codes}`, không trừ xu |
+| GET | `/api/v1/wardrobe` | Đồ đã có, đồ đang mặc, chỉ số, bộ đã lưu |
+| POST | `/api/v1/wardrobe/wear` | Mặc đồ `{item_codes}` |
+| PUT / DELETE | `/api/v1/wardrobe/presets/{slot}` | Lưu bộ đang mặc `{name}` / xóa (6 ô) |
+| POST | `/api/v1/wardrobe/presets/{slot}/wear` | Mặc bộ đã lưu |
+
+## Giai đoạn 6C: khối lượng mang theo và kho đồ ở nhà
+
+- **Khối lượng** của từng món, cỡ balo, mức nặng và phí giao nằm trong `data/items.json`. Mỗi ô chứa tối đa 50 món cùng loại. Từ 70% sức chứa: đi chậm còn 0,75, tốn thể lực gấp 1,5 (chế độ thư giãn thì không chậm). Đầy thì không nhận thêm (`BAG_FULL`).
+- **Tủ kho** là nội thất có `storage` (`data/furniture.json`, mua ở Xưởng Mộc). Nhà lớn hơn thì chứa nhiều hơn (`storage_mult` trong `data/housing.json`). Tủ còn đồ thì không dọn đi được. Chỉ chủ nhà, khi đang ở trong nhà, mới chuyển được đồ.
+- **Gửi về nhà**: phí 10 xu + 2 xu/kg. Kho không đủ chỗ thì cả đơn bị hủy, xu và giỏ còn nguyên.
+- **Dáng đi nặng**: `chibi.js` → `walkPose`. Migration: `0015`.
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/v1/storage` | Các ngăn kho của mình |
+| POST | `/api/v1/storage/{id}/transfer` | Chuyển đồ `{direction: store/take, item_code, quantity}` |
+| POST | `/api/v1/storage/{id}/store-all` | Cất tất cả |
+| POST | `/api/v1/inventory/bag/upgrade` | Đổi balo lớn hơn ở Tạp Hóa Làng `{x, y}` |
+| POST | `/api/v1/shops/{id}/checkout`, `/api/v1/shop/buy` | Thêm `deliver: true` để gửi về nhà |
+
+## Giai đoạn 7: Thành phố Mây Xanh và tiệm thời trang
+
+- **Đi lại**: mua vé xe buýt hoặc tàu ở Trạm Xe Làng (Sảnh) và Ga Mây Xanh. Giá, thời gian đi, hạn vé nằm trong `data/travel.json`. Vé lưu ở `travel_tickets` (migration `0016`), tiền vé ghi vào `currency_transactions` (`travel_ticket`). Đang ở thành phố mà không đủ tiền thì xe buýt về làng miễn phí.
+- **Bản đồ**: `data/city.json` (`map_id = city`). Cả thành phố là một phòng `thanh_pho`: mọi người thấy nhau và chat chung. Thời tiết, mùa chung với 6A; nhiệt độ lệch theo `data/climate.json → zone_offset`.
+- **Tiệm** (`data/shops.json`): `seasonal` lọc hàng theo mùa, `daily_items` là số món luân phiên mỗi ngày, `salon` thì thanh toán xong là đổi tóc luôn. Giá và tồn kho do server tính.
+- **Quần áo**: `data/clothing.json`. Thêm món = thêm một dòng JSON + thả PNG vào `frontend/assets/clothing/`; quy cách ảnh ở [ASSET_SPEC.md](ASSET_SPEC.md).
+- **Màu nhuộm**: `data/character.json → hair_dyes`, chỉ dùng được khi đã mua ở salon. 10 màu cơ bản vẫn miễn phí.
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/v1/transport` | Trạm, tuyến, giá và vé còn hạn của mình |
+| POST | `/api/v1/transport/tickets` | Mua vé `{x, y, line: bus/train}` |
+| POST | `/api/v1/transport/ride` | Lên xe `{x, y, ticket_id}` |
+| GET | `/api/v1/shops` | Danh sách tiệm, số món hôm nay, giảm giá theo mùa |
+| GET / PUT / POST | `/api/v1/shops/{id}`, `/basket`, `/try-on`, `/checkout` | API giỏ hàng của 6B, dùng cho cả salon |
+
 ## Bảo mật đã áp dụng
 
 - **Mật khẩu:** bcrypt; tài khoản mới tối thiểu 8 ký tự.
@@ -213,11 +313,13 @@ Chống gian lận và tối ưu:
 
 - Mọi hình đều vẽ bằng code, 1 điểm ảnh = 1 đơn vị bản đồ. Bộ công cụ chung: `frontend/src/systems/pixelKit.js`.
 - `terrain.js`: mặt đất, biển, vách đá. `pixelProps.js`: cây, đá, núi, đồi, đồ ngoài phố. `houseArt.js`: nhà và cửa tiệm. `yardArt.js`: sân nhà. `roomArt.js`: sàn, giấy dán tường.
+- `itemArt.js`: cá (mỗi loài một hình), nông sản, túi hạt, thuốc, cần câu, lưới 24×24. Cá mới chưa có hình riêng thì dùng dáng cá thường theo `color`.
 - Ô bản đồ `n` là đồi (các ô liền nhau thành một quả đồi chữ nhật), `P` là cây dừa, `^` là núi; cả ba đều chắn đường.
+- Bên trong cửa hàng ở Sảnh: `scenes/ShopScene.js` (đi lại, gặp chủ quán), `systems/shopRooms.js` (chủ quán, lời thoại, đồ bày của từng tiệm), `systems/shopArt.js` (quầy, kệ). Cảnh này chỉ có ở client; với server, nhân vật vẫn đứng trước cửa tiệm.
 
 ## Nhân vật pixel
 
-- Vẽ hoàn toàn bằng code trên lưới 48×56 điểm ảnh (`frontend/src/systems/pixelChibi.js`), ghép lớp theo ảnh mẫu trong `model/`; game không tải ảnh ngoài.
+- Vẽ hoàn toàn bằng code trên lưới 48×56 điểm ảnh (`frontend/src/systems/pixelChibi.js`), ghép lớp theo ảnh mẫu trong `model/`. Chỉ quần áo trong `data/clothing.json` có thể dùng lớp PNG (xem [ASSET_SPEC.md](ASSET_SPEC.md)).
 - Lựa chọn nằm ở `data/character.json`: kiểu tóc, trang phục, màu, và `look_options` (khuôn mặt, màu mắt, quần/váy, giày, đội đầu, phụ kiện). Server chỉ nhận giá trị có trong file này, lưu ở cột `characters.look` (migration 0012).
 - Thêm món mới: khai báo id trong `character.json` **và** vẽ id đó trong `pixelChibi.js` (bảng `HAIR`, `FACES`, `BOTTOMS`, `SHOES`, `drawTorso`, `drawHeadwear`…).
 - Biểu cảm (nút 😊 hoặc phím **G**): khai báo ở `EMOTES` và thêm `e_<id>` vào `ANIMS` trong `websocket/hub.py`.
@@ -225,10 +327,10 @@ Chống gian lận và tối ưu:
 ## Đảo riêng & Sảnh chính
 
 - **Đảo riêng** (`data/home_island.json`, `map_id = home`): mỗi người chơi có một hòn đảo của riêng mình — căn nhà to được
-  tặng sẵn (mẫu `housing.rules.starting_template`, mặc định *Nhà hai tầng*, còn trống để tự trang trí), vườn rau (ô `F`), ao cá (`w`),
+  tặng sẵn (mẫu `housing.rules.starting_template`, mặc định *Nhà hai tầng*, bày sẵn nội thất cơ bản theo `housing.starting_furniture`), vườn rau (ô `F`), ao cá (`w`),
   biển (`~`) và bến thuyền. Người mới xuất hiện ngay trước cửa nhà. Không ai khác lên được đảo hay vào nhà.
-- **Sảnh chính** (`data/world.json`, `map_id = hub`): một thị trấn nhỏ — Làng Bông Gòn ở giữa, Phố Kẹo Ngọt và Phố Mây Hồng với dãy cửa hàng trang trí, đường lát đá (ô `r`), đèn đường sáng về đêm, ghế, bồn hoa (`world.props`), Công Viên Đồng Hoa; nơi gặp gỡ — chat, NPC nhiệm vụ, Tiệm Tạp Hóa / Tiệm Cá / Xưởng Mộc để
-  **bán** nông sản, cá và **mua** hạt giống, nội thất, nâng cần câu. Hồ và biển ở Sảnh vẫn câu cá được.
+- **Sảnh chính** (`data/world.json`, `map_id = hub`): một thị trấn nhỏ — Làng Bông Gòn ở giữa, Phố Kẹo Ngọt và Phố Mây Hồng với dãy cửa hàng vào được bên trong, đường lát đá (ô `r`), đèn đường sáng về đêm, ghế, bồn hoa (`world.props`), Công Viên Đồng Hoa; nơi gặp gỡ — chat, NPC nhiệm vụ, Tạp Hóa Làng / Tiệm Cá / Xưởng Mộc để
+  **bán** nông sản, cá và **mua** hạt giống, quần áo, nội thất, nâng cần câu. Hồ và biển ở Sảnh vẫn câu cá được.
 - **Đi thuyền:** đứng ở bến (trong `rules.dock_reach_px`) và bấm nút ⛵ → `POST /travel {x, y, to}`. Server kiểm tra vị trí như mọi hành động,
   đổi bản đồ, đặt nhân vật ở `arrival` của bản đồ đích và cập nhật luôn trạng thái realtime.
 - **Ngắm đảo (chỉ xem):** ở Sảnh, đứng gần người khác (≤ `rules.view_reach_px`) sẽ có nút 🏝️ → `GET /islands/{character_id}` trả ảnh chụp
@@ -334,8 +436,8 @@ Sao lưu PostgreSQL hằng ngày (cron): `pg_dump -Fc daokeobong > /backup/dkb-$
 
 ## Điều khiển
 
-- Máy tính: **WASD** hoặc **phím mũi tên** để đi, **E / Space** để hành động (cuốc, gieo, tưới, thu hoạch, câu cá, vào tiệm), **I** túi đồ, **B** sổ cá, **Esc** đóng cửa sổ.
+- Máy tính: **WASD** hoặc **phím mũi tên** để đi, **E / Space** để hành động (cuốc, gieo, tưới, thu hoạch, câu cá, vào tiệm), **I** túi đồ, **B** sổ cá, **R** ngồi nghỉ / đứng dậy, **Esc** đóng cửa sổ.
 - Điện thoại / màn hẹp (≤ 900px): **joystick ảo** (chạm nửa dưới bên trái rồi kéo) + **nút hành động** tròn góc dưới phải. Bật/tắt trong ⚙️ Cài đặt → *Joystick ảo: Tự động / Luôn hiện / Ẩn* (chuột kéo cũng điều khiển được).
 - Minigame câu cá: giữ chuột / chạm / Space để kéo vùng xanh lên, giữ cá trong vùng xanh đến khi đầy thanh.
 - **Enter** mở ô chat (Esc để thoát), **Q** nhiệm vụ, nút 🏆 bảng xếp hạng, ⚙️ cài đặt (âm lượng, bong bóng chat, tên người chơi, xem lại hướng dẫn, đăng xuất).
-- Trong nhà (chế độ trang trí): chọn đồ trong kho rồi bấm vào phòng để đặt, kéo đồ để di chuyển, **R** xoay, **Delete** cất, **Esc** bỏ món đang cầm, **Ctrl+Z / Ctrl+Y** hoàn tác/làm lại.
+- Trong nhà (chế độ trang trí): chạm để chọn, kéo (hoặc nhấn giữ 0,4 giây) để di chuyển, kéo chỗ trống để dời khung nhìn, chụm hai ngón / lăn chuột để phóng. **R** xoay, **Delete** cất, **Esc** bỏ chọn, **Ctrl+Z / Ctrl+Y** hoàn tác/làm lại. Bán nội thất được `furniture_sell_ratio` (data/housing.json) giá mua, tính khi bấm Lưu.

@@ -8,6 +8,7 @@ chỉ khi hợp lệ mới ghi xuống database trong cùng một transaction; l
 """
 from __future__ import annotations
 
+import logging
 import math
 import re
 import threading
@@ -24,6 +25,7 @@ from app.models import (
     FurnitureInventory,
     GuestbookEntry,
     House,
+    HouseFixtureSkin,
     HouseLayout,
     HouseLike,
     PlacedFurniture,
@@ -32,12 +34,14 @@ from app.models import (
 from app.services import character_service, clock
 from app.services.errors import GameError
 from app.services.game_data import HOME_MAP, HUB_MAP, GameData, HouseTemplate, get_game_data
-from app.services.house_rules import LayoutError, Spec, compute_beauty, fit_to_template, validate_layout
+from app.services.house_rules import LayoutError, Spec, compute_beauty, fit_legacy, fit_to_template, room_of, validate_layout
 from app.services.interaction import begin_action, distance_to_rect
 from app.services.inventory_service import change_coins
 from app.services.progress_service import record, record_max
 from app.services.rate_limit import cooldowns
 
+logger = logging.getLogger(__name__)
+LAYOUT_VERSION = 2  # bố cục lưu theo tọa độ nhà chia phòng
 _SIGN_ALLOWED = re.compile(r"^[\w !?.,'\-♥]*$", re.UNICODE)
 
 
@@ -86,21 +90,16 @@ def ensure_house(db: Session, character: Character) -> House:
         )
         db.add(house)
         db.flush()
-        recompute_beauty(db, house, [])
+        # Nội thất cơ bản bày sẵn cho người mới
+        db.add_all(_new_row(house.id, Spec(key=i, **f.model_dump()), gift) for i, f in enumerate(data.housing.starting_furniture))
+        db.flush()
+        recompute_beauty(db, house)
         record(db, character.id, "house_bought", 1)
         return house
     current = _template(house.template_id)
     if current.tier < gift.tier:
         # Nhà cũ nhỏ hơn quà tặng: nâng miễn phí, giữ nội thất (món không vừa cất vào kho)
-        specs = _specs(db, house.id)
-        kept, stored = fit_to_template(list(specs.values()), gift, data.furniture.by_id(), rules.wall_rows)
-        storage = storage_map(db, character.id)
-        for s in stored:
-            storage[s.furniture_id] = storage.get(s.furniture_id, 0) + 1
-            db.execute(delete(PlacedFurniture).where(PlacedFurniture.id == s.key))
-        _write_storage(db, character.id, storage)
-        house.template_id = gift.id
-        recompute_beauty(db, house, kept)
+        _apply_fit(db, house, gift, *_fit(db, house, gift))
     return house
 
 
@@ -230,13 +229,15 @@ def house_view(db: Session, house: House, viewer_id: int) -> dict[str, Any]:
             "lighting": house.lighting,
             "lights_on": house.lights_on,
         },
+        "fixtures": {r.fixture_id: r.skin for r in db.scalars(
+            select(HouseFixtureSkin).where(HouseFixtureSkin.house_id == house.id))},
         "access": house.access,
         "beauty_score": house.beauty_score,
         "likes": _likes(db, house.id),
         "liked_by_me": liked,
         "placed": [
             {"id": s.key, "furniture_id": s.furniture_id, "floor": s.floor, "layer": s.layer, "x": s.x, "y": s.y,
-             "rotation": s.rotation}
+             "rotation": s.rotation, "room_id": _room_id(s, _template(house.template_id))}
             for s in specs.values()
         ],
     }
@@ -247,6 +248,122 @@ def refresh_house_blocks(_db: Session) -> None:
     from app.services.movement import set_dynamic_blocked
 
     set_dynamic_blocked(set())
+
+
+# ---------------- Đổi mẫu nhà ----------------
+def _room_id(spec: Spec, template: HouseTemplate) -> str | None:
+    room = room_of(spec, template, _data().housing.rules.wall_rows)
+    return room.id if room else None
+
+
+def _new_row(house_id: int, s: Spec, template: HouseTemplate) -> PlacedFurniture:
+    return PlacedFurniture(house_id=house_id, furniture_id=s.furniture_id, floor=s.floor, room_id=_room_id(s, template),
+                           layer=s.layer, x=s.x, y=s.y, rotation=s.rotation)
+
+
+def _move_row(row: PlacedFurniture, s: Spec, template: HouseTemplate) -> None:
+    row.floor, row.layer, row.x, row.y, row.rotation = s.floor, s.layer, s.x, s.y, s.rotation
+    row.room_id = _room_id(s, template)
+
+
+def _apply_fit(db: Session, house: House, template: HouseTemplate, kept: list[Spec], stored: list[Spec]) -> None:
+    """Ghi kết quả dời đồ (chưa commit): món giữ lại đổi chỗ, món thừa vào kho nội thất. Thiếu món nào thì báo lỗi."""
+    from app.services.storage_service import sync_containers
+
+    rows = {r.id: r for r in db.scalars(select(PlacedFurniture).where(PlacedFurniture.house_id == house.id))}
+    if sorted(rows) != sorted(int(s.key) for s in (*kept, *stored)):
+        raise RuntimeError(f"Nhà {house.id}: số món sau khi dời không khớp")
+    storage = storage_map(db, house.owner_id)
+    for s in kept:
+        _move_row(rows[int(s.key)], s, template)
+    for s in stored:
+        storage[s.furniture_id] = storage.get(s.furniture_id, 0) + 1
+        db.delete(rows[int(s.key)])
+    _write_storage(db, house.owner_id, storage)
+    house.template_id = template.id
+    sync_containers(db, house.id)
+    fixtures = template.fixtures()
+    for row in db.scalars(select(HouseFixtureSkin).where(HouseFixtureSkin.house_id == house.id)):
+        if row.fixture_id not in fixtures:
+            db.delete(row)
+    recompute_beauty(db, house, kept)
+
+
+def _fit(db: Session, house: House, target: HouseTemplate) -> tuple[list[Spec], list[Spec]]:
+    data = _data()
+    return fit_to_template(list(_specs(db, house.id).values()), _template(house.template_id), target,
+                           data.furniture.by_id(), data.housing.rules.wall_rows)
+
+
+def convert_legacy_houses(db: Session) -> tuple[int, int]:
+    """Dời đồ của nhà chưa chia phòng (room_id trống) và bố cục đã lưu sang mẫu nhà mới. Chạy lại nhiều lần vẫn an toàn.
+
+    Mỗi nhà một transaction: lỗi ở nhà nào thì nhà đó giữ nguyên dữ liệu cũ. Trả về (số nhà đã chuyển, số món vào kho).
+    """
+    data = _data()
+    catalog, rows = data.furniture.by_id(), data.housing.rules.wall_rows
+    todo = set(db.scalars(select(PlacedFurniture.house_id).where(
+        PlacedFurniture.room_id.is_(None), PlacedFurniture.layer != "garden").distinct()))
+    layouts = [r for r in db.scalars(select(HouseLayout)) if r.data.get("version") != LAYOUT_VERSION]
+    done = moved = 0
+    for house_id in sorted(todo | {r.house_id for r in layouts}):
+        try:
+            house = db.get(House, house_id, with_for_update=True)
+            template = _template(house.template_id)
+            if house_id in todo:
+                kept, stored = fit_legacy(list(_specs(db, house_id).values()), template, catalog, rows)
+                _apply_fit(db, house, template, kept, stored)
+                moved += len(stored)
+            for row in (r for r in layouts if r.house_id == house_id):
+                old = [Spec(i, x["furniture_id"], x["floor"], x["layer"], x["x"], x["y"], x.get("rotation", 0))
+                       for i, x in enumerate(row.data.get("items", []))]
+                kept, _ = fit_legacy(old, template, catalog, rows)
+                row.data = {**row.data, "items": [_layout_item(s) for s in kept],
+                            "version": LAYOUT_VERSION, "template_id": template.id}
+            db.commit()
+            done += house_id in todo
+        except Exception:
+            db.rollback()
+            logger.exception("Chưa chuyển được nhà %s sang nhà chia phòng, dữ liệu cũ giữ nguyên", house_id)
+    return done, moved
+
+
+def templates_view() -> dict[str, Any]:
+    h = _data().housing
+    return {"templates": [t.model_dump() for t in h.templates], "room_types": h.room_types,
+            "fixture_types": {k: v.model_dump() for k, v in h.fixture_types.items()}}
+
+
+def _upgrade_cost(current: HouseTemplate, target: HouseTemplate) -> int:
+    if target.tier <= current.tier:
+        raise GameError("NOT_AN_UPGRADE", "Chỉ có thể nâng cấp lên nhà lớn hơn.", 409)
+    return max(0, target.price - math.floor(current.price * _data().housing.rules.upgrade_refund_ratio))
+
+
+def upgrade_preview(db: Session, user: User, template_id: str) -> dict[str, Any]:
+    """Nếu nâng lên mẫu này: mỗi món về phòng nào, món nào vào kho. Không ghi gì xuống DB."""
+    character = character_service.get_character(db, user)
+    house = _require_house(db, character.id)
+    current, target = _template(house.template_id), _template(template_id)
+    cost = _upgrade_cost(current, target)
+    before = _specs(db, house.id)
+    kept, stored = _fit(db, house, target)
+    wall_rows, types = _data().housing.rules.wall_rows, _data().housing.room_types
+
+    def where(s: Spec, t: HouseTemplate) -> str:
+        room = room_of(s, t, wall_rows)
+        if room is None:
+            return "Sân vườn"
+        name = room.name or types[room.type]["name"]
+        return f"{name} · {t.floors[s.floor].name}" if len(t.floors) > 1 else name
+
+    return {
+        "template_id": target.id, "cost": cost, "furniture_limit": target.furniture_limit,
+        "can_afford": character.coins >= cost, "level_ok": character.level >= target.required_level,
+        "kept": [{"id": s.key, "furniture_id": s.furniture_id, "from": where(before[int(s.key)], current), "to": where(s, target)}
+                 for s in kept],
+        "stored": [{"id": s.key, "furniture_id": s.furniture_id, "from": where(s, current)} for s in stored],
+    }
 
 
 # ---------------- Lô đất & mua nhà ----------------
@@ -262,33 +379,23 @@ def buy_house(db: Session, user: User, x: float, y: float, lot_index: int, templ
 
 
 def upgrade_house(db: Session, user: User, x: float, y: float, template_id: str) -> dict[str, Any]:
-    data = _data()
-    rules = data.housing.rules
+    rules = _data().housing.rules
     ctx = begin_action(db, user, x, y, cooldown="housing", map_id=HOME_MAP)
     character = ctx.character
     house = _require_house(db, character.id, lock=True)
     current = _template(house.template_id)
     target = _template(template_id)
-    if target.tier <= current.tier:
-        raise GameError("NOT_AN_UPGRADE", "Chỉ có thể nâng cấp lên nhà lớn hơn.", 409)
+    cost = _upgrade_cost(current, target)
     dx, dy = door_point()
     if math.hypot(character.pos_x - dx, character.pos_y - dy) > rules.lot_reach_px:
         raise GameError("TOO_FAR", "Hãy đứng trước cửa nhà để nâng cấp.", 409)
     if character.level < target.required_level:
         raise GameError("LEVEL_TOO_LOW", f"{target.name} cần nhân vật cấp {target.required_level}.", 409)
-    cost = max(0, target.price - math.floor(current.price * rules.upgrade_refund_ratio))
     change_coins(db, character, -cost, "house_upgrade", ref=f"{current.id}->{target.id}")
 
-    # Giữ nội thất; món nào không vừa nhà mới thì cất vào kho
-    specs = _specs(db, house.id)
-    kept, stored = fit_to_template(list(specs.values()), target, data.furniture.by_id(), rules.wall_rows)
-    storage = storage_map(db, character.id)
-    for s in stored:
-        storage[s.furniture_id] = storage.get(s.furniture_id, 0) + 1
-        db.execute(delete(PlacedFurniture).where(PlacedFurniture.id == s.key))
-    _write_storage(db, character.id, storage)
-    house.template_id = target.id
-    recompute_beauty(db, house, kept)
+    # Giữ nội thất (phòng cùng loại, vị trí tương đối); món nào không vừa nhà mới thì cất vào kho
+    kept, stored = _fit(db, house, target)
+    _apply_fit(db, house, target, kept, stored)
     db.commit()
     return {
         "message": f"Đã nâng cấp lên {target.name} (trả {cost} xu)."
@@ -384,22 +491,36 @@ def _validate_interior_settings(settings: dict[str, Any]) -> None:
         raise GameError("INVALID_STYLE", "Kiểu ánh sáng không hợp lệ.", 422)
 
 
+def _save_skins(db: Session, house: House, template: HouseTemplate, skins: dict[str, str]) -> None:
+    fixtures, types = template.fixtures(), _data().housing.fixture_types
+    for fixture_id, skin in skins.items():
+        if fixture_id not in fixtures:
+            raise GameError("UNKNOWN_FIXTURE", "Nhà không có thiết bị này.", 422)
+        if skin not in {s.id for s in types[fixtures[fixture_id][1].type].skins}:
+            raise GameError("INVALID_STYLE", "Kiểu dáng thiết bị không hợp lệ.", 422)
+        db.merge(HouseFixtureSkin(house_id=house.id, fixture_id=fixture_id, skin=skin))
+
+
 def save_interior(db: Session, user: User, ops: list[dict[str, Any]], settings: dict[str, Any]) -> dict[str, Any]:
-    """Áp dụng một loạt thao tác (đặt/di chuyển/xoay/cất) + đổi sàn/tường/ánh sáng trong MỘT transaction."""
+    """Áp dụng một loạt thao tác (đặt/di chuyển/xoay/cất/bán) + đổi sàn/tường/ánh sáng trong MỘT transaction."""
     data = _data()
     rules = data.housing.rules
     catalog = data.furniture.by_id()
     character = character_service.get_character(db, user)
     cooldowns.hit("housing", character.id)
+    if any(op["op"] == "sell" for op in ops):
+        db.refresh(character, with_for_update=True)  # có cộng xu: khóa nhân vật trước nhà như mọi hành động khác
     if len(ops) > rules.max_ops_per_save:
         raise GameError("TOO_MANY_OPS", f"Mỗi lần lưu tối đa {rules.max_ops_per_save} thao tác.", 422)
     _validate_interior_settings(settings)
+    from app.services.storage_service import sync_containers
 
     house = _require_house(db, character.id, lock=True)
     template = _template(house.template_id)
     original = _specs(db, house.id)
     specs: dict[int | str, Spec] = dict(original)
     storage = storage_map(db, character.id)
+    sold: list[str] = []
 
     def fail(code: str, message: str, index: int) -> GameError:
         return GameError(code, f"Thao tác #{index + 1}: {message}", 409, details={"op_index": index})
@@ -421,8 +542,18 @@ def save_interior(db: Session, user: User, ops: list[dict[str, Any]], settings: 
                     raise fail("NOT_OWNED", f"Kho không còn {fdef.name}.", i)
                 storage[fdef.id] -= 1
                 specs[temp] = Spec(temp, fdef.id, op["floor"], op["layer"], op["x"], op["y"], op["rotation"])
+            elif kind == "sell":
+                fdef = catalog.get(op.get("furniture_id") or "")
+                if fdef is None:
+                    raise fail("UNKNOWN_FURNITURE", "Món đồ không tồn tại.", i)
+                if storage.get(fdef.id, 0) < 1:
+                    raise fail("NOT_OWNED", f"Kho không còn {fdef.name}.", i)
+                storage[fdef.id] -= 1
+                sold.append(fdef.id)
             elif kind in ("move", "store"):
                 key = op.get("id")
+                if isinstance(key, str) and key.removeprefix("fx:") in template.fixtures():
+                    raise fail("FIXTURE_LOCKED", "Thiết bị cố định của nhà, không dời hay cất được (chỉ đổi kiểu dáng).", i)
                 if key not in specs or specs[key].layer == "garden":
                     raise fail("UNKNOWN_PLACED", "Không tìm thấy món đồ đã đặt.", i)
                 cur = specs[key]
@@ -445,26 +576,29 @@ def save_interior(db: Session, user: User, ops: list[dict[str, Any]], settings: 
     # Mọi thứ hợp lệ → ghi xuống DB trong cùng transaction
     try:
         new_ids: dict[str, int] = {}
+        for fid in sold:
+            change_coins(db, character, math.floor(catalog[fid].price * rules.furniture_sell_ratio), "furniture_sell", ref=fid)
         rows = {r.id: r for r in db.scalars(select(PlacedFurniture).where(PlacedFurniture.house_id == house.id))}
         for pid, row in rows.items():
             spec = specs.get(pid)
             if spec is None:
                 db.delete(row)
             elif spec != original[pid]:
-                row.floor, row.layer, row.x, row.y, row.rotation = spec.floor, spec.layer, spec.x, spec.y, spec.rotation
+                _move_row(row, spec, template)
         temps = []
         for key, spec in specs.items():
             if isinstance(key, str):
-                row = PlacedFurniture(house_id=house.id, furniture_id=spec.furniture_id, floor=spec.floor,
-                                      layer=spec.layer, x=spec.x, y=spec.y, rotation=spec.rotation)
+                row = _new_row(house.id, spec, template)
                 db.add(row)
                 temps.append((key, row))
         _write_storage(db, character.id, storage)
         for field in ("floor_style", "wallpaper", "lighting", "lights_on"):
             if settings.get(field) is not None:
                 setattr(house, field, settings[field])
+        _save_skins(db, house, template, settings.get("fixtures") or {})
         db.flush()
         new_ids = {key: row.id for key, row in temps}
+        sync_containers(db, house.id)
         recompute_beauty(db, house, list(specs.values()))
         notices = record_max(db, character.id, "beauty_max", house.beauty_score)
         db.commit()
@@ -578,16 +712,18 @@ def _check_slot(slot: int) -> None:
         raise GameError("BAD_SLOT", f"Chỉ có slot 1 đến {_data().housing.rules.layout_slots}.", 422)
 
 
+def _layout_item(s: Spec) -> dict[str, Any]:
+    return {"furniture_id": s.furniture_id, "floor": s.floor, "layer": s.layer, "x": s.x, "y": s.y, "rotation": s.rotation}
+
+
 def save_layout(db: Session, user: User, slot: int, name: str) -> dict[str, Any]:
     _check_slot(slot)
     character = character_service.get_character(db, user)
     house = _require_house(db, character.id)
     clean = " ".join(name.split())[:40] or f"Bố cục {slot}"
-    items = [
-        {"furniture_id": s.furniture_id, "floor": s.floor, "layer": s.layer, "x": s.x, "y": s.y, "rotation": s.rotation}
-        for s in _specs(db, house.id).values() if s.layer != "garden"
-    ]
-    payload = {"items": items, "floor_style": house.floor_style, "wallpaper": house.wallpaper, "lighting": house.lighting}
+    items = [_layout_item(s) for s in _specs(db, house.id).values() if s.layer != "garden"]
+    payload = {"version": LAYOUT_VERSION, "template_id": house.template_id, "items": items,
+               "floor_style": house.floor_style, "wallpaper": house.wallpaper, "lighting": house.lighting}
     row = db.scalar(select(HouseLayout).where(HouseLayout.house_id == house.id, HouseLayout.slot == slot))
     if row is None:
         db.add(HouseLayout(house_id=house.id, slot=slot, name=clean, data=payload, saved_at=clock.utcnow()))
@@ -599,6 +735,8 @@ def save_layout(db: Session, user: User, slot: int, name: str) -> dict[str, Any]
 
 def load_layout(db: Session, user: User, slot: int) -> dict[str, Any]:
     """Cất toàn bộ nội thất vào kho rồi bày lại theo bố cục; món thiếu/không vừa thì bỏ qua. Một transaction."""
+    from app.services.storage_service import sync_containers
+
     _check_slot(slot)
     data = _data()
     catalog = data.furniture.by_id()
@@ -616,34 +754,31 @@ def load_layout(db: Session, user: User, slot: int) -> dict[str, Any]:
     for s in specs.values():
         if s.layer != "garden":
             storage[s.furniture_id] = storage.get(s.furniture_id, 0) + 1
-    kept: list[Spec] = list(garden)
-    skipped = 0
-    order = {"rug": 0, "floor": 1, "wall": 2, "top": 3}
-    for i, item in enumerate(sorted(row.data.get("items", []), key=lambda it: order.get(it.get("layer"), 9))):
+    items = row.data.get("items", [])
+    wanted: list[Spec] = []
+    for i, item in enumerate(items):
         fid = item.get("furniture_id")
-        if storage.get(fid, 0) < 1:
-            skipped += 1
-            continue
-        spec = Spec(f"l{i}", fid, item["floor"], item["layer"], item["x"], item["y"], item.get("rotation", 0))
-        try:
-            validate_layout([*kept, spec], template, catalog, data.housing.rules.wall_rows)
-        except LayoutError:
-            skipped += 1
-            continue
-        kept.append(spec)
-        storage[fid] -= 1
+        if storage.get(fid, 0) > 0:
+            storage[fid] -= 1
+            wanted.append(Spec(f"l{i:04}", fid, item["floor"], item["layer"], item["x"], item["y"], item.get("rotation", 0)))
+    # Bố cục lưu từ mẫu nhà khác thì dời sang phòng tương ứng; món không vừa trả về kho
+    saved_in = data.housing.template(row.data.get("template_id") or "") or template
+    kept, unfit = fit_to_template(wanted, saved_in, template, catalog, data.housing.rules.wall_rows)
+    for s in unfit:
+        storage[s.furniture_id] += 1
+    skipped = len(items) - len(kept)
+    kept += garden
 
     try:
         db.execute(delete(PlacedFurniture).where(PlacedFurniture.house_id == house.id, PlacedFurniture.layer != "garden"))
         for s in kept:
             if s.layer != "garden":
-                db.add(PlacedFurniture(house_id=house.id, furniture_id=s.furniture_id, floor=s.floor, layer=s.layer,
-                                       x=s.x, y=s.y, rotation=s.rotation))
+                db.add(_new_row(house.id, s, template))
         _write_storage(db, character.id, storage)
         for field in ("floor_style", "wallpaper", "lighting"):
             if row.data.get(field):
                 setattr(house, field, row.data[field])
-        db.flush()
+        sync_containers(db, house.id)
         recompute_beauty(db, house)
         db.commit()
     except Exception:

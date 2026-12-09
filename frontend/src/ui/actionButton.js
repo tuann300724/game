@@ -6,7 +6,7 @@ import { h } from './dom.js';
  */
 export function createActionButton({ onPress, keyHint }) {
   const icon = h('span', { class: 'action-icon', 'aria-hidden': 'true' });
-  const label = h('span', { class: 'action-label' });
+  const label = h('span', { class: 'action-label', hidden: true });
   const hint = keyHint ? h('span', { class: 'action-key', 'aria-hidden': 'true' }, 'E') : null;
   const btn = h('button', { type: 'button', class: 'action-btn', hidden: true }, icon, hint);
   const wrap = h('div', { class: 'action-wrap' }, btn, label);

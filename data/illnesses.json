@@ -1,0 +1,55 @@
+{
+  "infection": {
+    "base_chance_per_minute": 0.05,
+    "cold_weight": 1.0,
+    "cold_full_minutes": 10,
+    "wet_weight": 0.5,
+    "wet_above": 50,
+    "tired_weight": 0.4,
+    "tired_below": 30,
+    "immune_minutes": 60,
+    "start_severity": 20,
+    "kinds": {"cold": 0.8, "fever": 0.2}
+  },
+  "incubation_recover_mult": 12,
+  "drift_per_minute": {"exposed": 1.2, "normal": 0.5, "warm": -0.4, "sit": -0.8, "sleep": -4},
+  "illnesses": [
+    {
+      "id": "cold", "name": "Cảm lạnh", "emotion": "cough", "incubation_minutes": 5, "temp_offset": 0,
+      "symptoms": "Ho, sổ mũi",
+      "complication": {"to": "fever", "min_severity": 60, "untreated_minutes": 20},
+      "stages": [
+        {"id": "mild", "name": "nhẹ", "from": 0, "stamina_mult": 1.2, "speed_mult": 1, "health_loss_per_minute": 0, "blocks": []},
+        {"id": "severe", "name": "nặng", "from": 60, "stamina_mult": 1.5, "speed_mult": 0.92, "health_loss_per_minute": 0.2, "blocks": ["mine"]}
+      ]
+    },
+    {
+      "id": "fever", "name": "Sốt", "emotion": "fever", "incubation_minutes": 5, "temp_offset": 1.3,
+      "symptoms": "Người nóng, mệt mỏi",
+      "complication": {"to": "pneumonia", "min_severity": 80, "untreated_minutes": 45},
+      "stages": [
+        {"id": "mild", "name": "nhẹ", "from": 0, "stamina_mult": 1.4, "speed_mult": 0.92, "health_loss_per_minute": 0, "blocks": ["mine"]},
+        {"id": "severe", "name": "cao", "from": 60, "stamina_mult": 1.8, "speed_mult": 0.82, "health_loss_per_minute": 0.8, "blocks": ["mine", "chop", "till"]}
+      ]
+    },
+    {
+      "id": "pneumonia", "name": "Viêm phổi", "emotion": "cough", "incubation_minutes": 0, "temp_offset": 1.0,
+      "symptoms": "Ho nhiều, khó thở",
+      "complication": null,
+      "stages": [
+        {"id": "mild", "name": "nhẹ", "from": 0, "stamina_mult": 1.8, "speed_mult": 0.82, "health_loss_per_minute": 0.8, "blocks": ["mine", "chop", "till"]},
+        {"id": "severe", "name": "nặng", "from": 60, "stamina_mult": 2, "speed_mult": 0.75, "health_loss_per_minute": 2, "blocks": ["mine", "chop", "till", "fish"]}
+      ]
+    }
+  ],
+  "comforts": {
+    "crop:pumpkin": {"warmth": 0.4, "relief": 8},
+    "crop:carrot": {"warmth": 0.1, "relief": 3},
+    "service:Quán Mì:ramen": {"warmth": 0.8, "relief": 10},
+    "service:Quán Mì:seafood_noodle": {"warmth": 0.8, "relief": 12},
+    "service:Nhà Hàng Biển:grilled_fish": {"warmth": 0.5, "relief": 8},
+    "service:Nhà Hàng Biển:seafood_feast": {"warmth": 0.5, "relief": 10},
+    "service:Khách Sạn Mây:cloud_nap": {"warmth": 1, "relief": 25, "dry": 100},
+    "service:Khách Sạn Mây:hot_bath": {"warmth": 2, "relief": 15, "dry": 100}
+  }
+}

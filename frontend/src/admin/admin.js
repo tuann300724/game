@@ -299,7 +299,7 @@ function renderDrawer(u) {
     h('dt', {}, 'Nhân vật'), h('dd', {}, ch ? `${ch.name} · cấp ${ch.level}` : 'Chưa tạo'),
     h('dt', {}, 'Kinh nghiệm'), h('dd', {}, ch ? (ch.exp_to_next ? `${fmtNum(ch.exp)} / ${fmtNum(ch.exp_to_next)} EXP` : 'Cấp tối đa') : '—'),
     h('dt', {}, 'Xu'), h('dd', {}, ch ? fmtNum(ch.coins) : '—'),
-    h('dt', {}, 'Vị trí'), h('dd', {}, ch ? `${ch.map_id === 'hub' ? 'Sảnh chính' : 'Đảo nhà'} · ${ch.x}, ${ch.y}` : '—'));
+    h('dt', {}, 'Vị trí'), h('dd', {}, ch ? `${{ hub: 'Sảnh chính', city: 'Thành phố' }[ch.map_id] ?? 'Đảo nhà'} · ${ch.x}, ${ch.y}` : '—'));
 
   // --- Khóa / mở khóa ---
   const banReason = h('input', { type: 'text', placeholder: 'Lý do (không bắt buộc)', maxlength: 200, 'aria-label': 'Lý do khóa' });

@@ -1,4 +1,4 @@
-"""Cấu hình pytest: database SQLite trong bộ nhớ, tắt auto-migrate, đồng hồ giả lập."""
+"""Cấu hình pytest: database SQLite tạm cho từng test, tắt auto-migrate, đồng hồ giả lập."""
 from __future__ import annotations
 
 import os
@@ -15,12 +15,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import create_engine  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
-from sqlalchemy.pool import StaticPool  # noqa: E402
 
 import app.models  # noqa: E402,F401
-from app.database import Base, get_db  # noqa: E402
+from app.database import Base, build_engine, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services import clock as clock_module  # noqa: E402
 from app.services import rate_limit  # noqa: E402
@@ -56,10 +54,17 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
 
 
 @pytest.fixture()
-def client(clock: FakeClock) -> Generator[TestClient, None, None]:
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
+def empty_house(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nhà tặng không có sẵn nội thất, cho test tự bày đồ."""
+    from app.services.game_data import get_game_data
+
+    monkeypatch.setattr(get_game_data().housing, "starting_furniture", [])
+
+
+@pytest.fixture()
+def client(clock: FakeClock, tmp_path: Path) -> Generator[TestClient, None, None]:
+    # File tạm thay vì ":memory:": mỗi thread có kết nối riêng như khi chạy thật
+    engine = build_engine(f"sqlite:///{(tmp_path / 'test.db').as_posix()}")
     Base.metadata.create_all(engine)
     TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

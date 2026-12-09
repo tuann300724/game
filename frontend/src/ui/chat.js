@@ -6,9 +6,9 @@ import { h } from './dom.js';
 const COLLAPSE_KEY = 'dkb_chat_collapsed';
 
 /**
- * @param {{maxLength: number, onSend: (text: string) => void, isTouch: boolean}} opts
+ * @param {{maxLength: number, onSend: (text: string) => void, isTouch: boolean, pillLabel?: string}} opts pillLabel: chữ cố định trên viên thu gọn (mặc định là tên khu)
  */
-export function createChat({ maxLength, onSend, isTouch }) {
+export function createChat({ maxLength, onSend, isTouch, pillLabel }) {
   const log = h('div', { class: 'chat-log', role: 'log', 'aria-live': 'polite' });
   const room = h('span', { class: 'chat-room' }, 'Khu vực');
   const status = h('span', { class: 'chat-status' });
@@ -42,7 +42,7 @@ export function createChat({ maxLength, onSend, isTouch }) {
   const render = () => {
     box.hidden = collapsed;
     pill.hidden = !collapsed;
-    pillRoom.textContent = roomName;
+    pillRoom.textContent = pillLabel ?? roomName;
     badge.hidden = unread === 0;
     badge.textContent = unread > 9 ? '9+' : String(unread);
   };

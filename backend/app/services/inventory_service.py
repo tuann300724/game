@@ -1,7 +1,9 @@
 """Túi đồ và tiền — mọi thay đổi vật phẩm/tiền đều đi qua đây."""
 from __future__ import annotations
 
-from sqlalchemy import select
+from dataclasses import dataclass
+
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.models import Character, CurrencyTransaction, InventoryItem
@@ -9,11 +11,64 @@ from app.services.errors import GameError
 from app.services.game_data import get_game_data
 
 MAX_STACK = 9999
+_CATEGORY_ORDER = {"seed": 0, "crop": 1, "fish": 2, "medicine": 3}
+
+
+@dataclass(frozen=True)
+class BagLoad:
+    """Túi đang chứa bao nhiêu so với sức chứa của balo."""
+
+    level: int
+    name: str
+    weight: float
+    max_weight: float
+    slots: int
+    max_slots: int
+
+    @property
+    def ratio(self) -> float:
+        return self.weight / self.max_weight
+
+    @property
+    def heavy(self) -> bool:
+        return self.ratio >= get_game_data().carry.load.heavy_from
+
+
+def lock_character(db: Session, character_id: int) -> None:
+    """Khóa hàng nhân vật tới khi commit để các thao tác đồ/xu của cùng người chạy lần lượt."""
+    db.flush()
+    db.execute(update(Character).where(Character.id == character_id).values(coins=Character.coins),
+               execution_options={"synchronize_session": False})
+
+
+def contents_of(db: Session, character_id: int) -> dict[str, int]:
+    rows = db.execute(select(InventoryItem.item_code, InventoryItem.quantity).where(InventoryItem.character_id == character_id))
+    return {code: qty for code, qty in rows}
+
+
+def bag_load(db: Session, character_id: int, contents: dict[str, int] | None = None) -> BagLoad:
+    carry = get_game_data().carry
+    bag = carry.backpack(db.scalar(select(Character.bag_level).where(Character.id == character_id)) or 1)
+    kg, slots = carry.measure(contents_of(db, character_id) if contents is None else contents)
+    return BagLoad(bag.level, bag.name, kg, bag.max_kg, slots, bag.slots)
+
+
+def bag_room(db: Session, character_id: int, item_code: str) -> int:
+    """Túi còn nhận thêm được bao nhiêu món này."""
+    contents = contents_of(db, character_id)
+    load = bag_load(db, character_id, contents)
+    return get_game_data().carry.room_for(contents, item_code, load.max_weight, load.max_slots)
+
+
+def sort_key(item_code: str) -> tuple[int, str]:
+    item = get_game_data().items.get(item_code)
+    return (_CATEGORY_ORDER.get(item.category, 9), item.name) if item else (9, item_code)
 
 
 def _row(db: Session, character_id: int, item_code: str) -> InventoryItem | None:
     return db.scalar(
         select(InventoryItem).where(InventoryItem.character_id == character_id, InventoryItem.item_code == item_code)
+        .execution_options(populate_existing=True)
     )
 
 
@@ -23,11 +78,19 @@ def quantity_of(db: Session, character_id: int, item_code: str) -> int:
 
 
 def add_item(db: Session, character_id: int, item_code: str, qty: int) -> int:
-    """Thêm vật phẩm, trả về số lượng mới."""
+    """Thêm vật phẩm, trả về số lượng mới. Vượt khối lượng hoặc số ô của balo thì báo lỗi, không thêm gì."""
     if item_code not in get_game_data().items:
         raise GameError("UNKNOWN_ITEM", "Vật phẩm không tồn tại.", 422)
     if qty <= 0:
         raise GameError("INVALID_QUANTITY", "Số lượng không hợp lệ.", 422)
+    lock_character(db, character_id)
+    if bag_room(db, character_id, item_code) < qty:
+        load, item = bag_load(db, character_id), get_game_data().items[item_code]
+        if load.weight + item.weight * qty > load.max_weight:
+            why = f"Túi nặng quá rồi ({load.weight:.1f}/{load.max_weight:g} kg)"
+        else:
+            why = f"Túi hết ô trống ({load.slots}/{load.max_slots} ô)"
+        raise GameError("BAG_FULL", f"{why}, không mang thêm {qty} {item.name} được.", 409)
     row = _row(db, character_id, item_code)
     if row is None:
         row = InventoryItem(character_id=character_id, item_code=item_code, quantity=0)
@@ -67,8 +130,7 @@ def list_items(db: Session, character_id: int) -> list[dict[str, object]]:
             continue
         out.append({"item_code": r.item_code, "name": item.name, "category": item.category, "quantity": r.quantity,
                     "sell_price": item.sell_price, "color": item.color})
-    order = {"seed": 0, "crop": 1, "fish": 2, "unknown": 3}
-    out.sort(key=lambda e: (order.get(str(e["category"]), 9), str(e["name"])))
+    out.sort(key=lambda e: sort_key(str(e["item_code"])))
     return out
 
 

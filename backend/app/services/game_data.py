@@ -7,14 +7,24 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, ValidationError, field_validator, model_validator
 
 from app.config import get_settings
+from app.services.vitals_config import (
+    ClimateConfig,
+    IllnessConfig,
+    MedicinesConfig,
+    Season,
+    StaminaCosts,
+    VitalsConfig,
+    Weather,
+)
 
 
 class GameDataError(RuntimeError):
@@ -31,6 +41,35 @@ class ChoiceOption(BaseModel):
     id: str = Field(min_length=1, max_length=16)
     name: str
     icon: str = ""
+    # Chỉ số trang phục: giữ ấm (độ), chống nước (%), độ thoáng (độ)
+    insulation: float = Field(default=0, ge=0, le=30)
+    waterproof: float = Field(default=0, ge=0, le=100)
+    breathability: float = Field(default=0, ge=0, le=15)
+    # Tủ đồ: starter = ai cũng có sẵn (chỉ "none": không đội / không đeo gì), còn lại phải mua; one_piece = đồ một mảnh, chiếm cả chỗ áo và quần; seasons trống = mặc quanh năm
+    starter: bool = False
+    one_piece: bool = False
+    seasons: list[Season] = Field(default_factory=list)
+    gender: Literal["unisex", "female", "male"] = "unisex"  # dành cho ai lúc tạo nhân vật và trong tủ đồ
+    shop_only: bool = False  # đồ trong clothing.json: phải mua, không chọn được lúc tạo nhân vật
+
+    def suits(self, gender: str) -> bool:
+        """Nhân vật trung tính chọn được cả đồ nam lẫn đồ nữ."""
+        return gender not in ("female", "male") or self.gender in ("unisex", gender)
+
+
+class HairDye(BaseModel):
+    """Màu tóc bán ở salon; mã trong tủ đồ = "hair_color:<id>"."""
+
+    id: str = Field(pattern=r"^[a-z0-9_]{1,16}$")
+    hex: str = Field(pattern=r"^#[0-9a-f]{6}$")
+    name: str
+
+
+DYE_PREFIX = "hair_color:"
+
+
+# Các chỗ mặc đồ; mã món đồ = "<chỗ>:<id>", vd. "outfit:puffer"
+WEAR_SLOTS = ("hair_style", "outfit", "bottom", "shoes", "headwear", "accessory")
 
 
 class LookGroup(BaseModel):
@@ -59,7 +98,8 @@ class CharacterConfig(BaseModel):
     starting_stats: StartingStats
     genders: list[ChoiceOption] = Field(min_length=1)
     body_types: list[ChoiceOption] = Field(min_length=1)
-    hair_colors: list[ColorOption] = Field(min_length=1)
+    hair_colors: list[HairDye] = Field(min_length=1)  # chọn được lúc tạo nhân vật
+    hair_dyes: list[HairDye] = Field(default_factory=list)  # chỉ có ở salon
     shirt_colors: list[ColorOption] = Field(min_length=1)
     hair_styles: list[ChoiceOption] = Field(default_factory=lambda: [ChoiceOption(id="classic", name="Mặc định")])
     outfits: list[ChoiceOption] = Field(default_factory=lambda: [ChoiceOption(id="tee", name="Áo thun")])
@@ -67,6 +107,55 @@ class CharacterConfig(BaseModel):
     starting_rod_level: int = Field(default=1, ge=1)
 
     look_options: dict[str, LookGroup] = Field(default_factory=dict)
+    # Đồ mặc sẵn theo giới tính khi người chơi chưa chọn (khớp LOOK_DEFAULTS trong pixelChibi.js)
+    look_defaults: dict[str, dict[str, str]] = Field(default_factory=dict)
+    max_outfit_presets: int = Field(default=6, ge=1, le=20)
+
+    @model_validator(mode="after")
+    def _check_wear(self) -> "CharacterConfig":
+        for slot in WEAR_SLOTS:
+            ids = [o.id for o in self.wear_options(slot)]
+            if dup := {i for i in ids if ids.count(i) > 1}:
+                raise ValueError(f"{slot}: trùng id {sorted(dup)} (character.json và clothing.json)")
+        if any(len({getattr(d, key) for d in self.all_dyes}) < len(self.all_dyes) for key in ("id", "hex")):
+            raise ValueError("hair_colors và hair_dyes không được trùng id hoặc màu")
+        if self.outfits[0].one_piece:
+            raise ValueError("outfits[0] là áo mặc thay khi cởi đồ một mảnh nên không được là one_piece")
+        for gender, look in self.look_defaults.items():
+            for slot, choice in look.items():
+                option = self.wear_option(slot, choice)
+                if option is None:
+                    raise ValueError(f"look_defaults.{gender}.{slot}: không có món '{choice}'")
+                if not option.suits(gender):
+                    raise ValueError(f"look_defaults.{gender}.{slot}: '{choice}' là đồ của giới khác")
+        return self
+
+    @property
+    def all_dyes(self) -> list[HairDye]:
+        return self.hair_colors + self.hair_dyes
+
+    def wear_options(self, slot: str) -> list[ChoiceOption]:
+        if slot == "hair_style":
+            return self.hair_styles
+        if slot == "outfit":
+            return self.outfits
+        group = self.look_options.get(slot)
+        return group.options if group and slot in WEAR_SLOTS else []
+
+    def wear_option(self, slot: str, choice: str) -> ChoiceOption | None:
+        return next((o for o in self.wear_options(slot) if o.id == choice), None)
+
+    def is_one_piece(self, outfit: str) -> bool:
+        option = self.wear_option("outfit", outfit)
+        return option is not None and option.one_piece
+
+    def worn(self, gender: str, hair_style: str, outfit: str, look: dict[str, str]) -> dict[str, str]:
+        """Món đang mặc ở từng chỗ. Đồ một mảnh thì không có quần/váy riêng."""
+        slots = {**self.look_defaults.get(gender, {}), **{k: v for k, v in look.items() if k in WEAR_SLOTS},
+                 "hair_style": hair_style, "outfit": outfit}
+        if self.is_one_piece(outfit):
+            slots.pop("bottom", None)
+        return slots
 
     @property
     def gender_id_set(self) -> set[str]:
@@ -110,9 +199,9 @@ class RateLimitRule(BaseModel):
 
 _REQUIRED_RATE_LIMITS = (
     "api_global", "auth", "character_create", "position_save", "fishing", "farm_action", "shop",
-    "housing", "guestbook", "social", "admin", "travel", "island_view",
+    "housing", "guestbook", "social", "admin", "travel", "island_view", "medicine", "vitals", "basket", "wardrobe",
 )
-_REQUIRED_COOLDOWNS = ("position_save", "fishing_cast", "farm_action", "shop", "housing", "guestbook", "travel", "building_free")
+_REQUIRED_COOLDOWNS = ("position_save", "fishing_cast", "farm_action", "shop", "housing", "guestbook", "travel", "building_free", "medicine")
 
 
 class LoginProtection(BaseModel):
@@ -194,9 +283,10 @@ class PhaseDef(BaseModel):
 
 
 class WeatherType(BaseModel):
-    id: Literal["sunny", "rain"]
+    id: Weather
     name: str
-    chance: float = Field(gt=0, le=1)
+    # Xác suất trung bình để tham khảo; xác suất thật theo từng mùa nằm ở seasons
+    chance: float = Field(ge=0, le=1)
 
 
 class WeatherConfig(BaseModel):
@@ -213,10 +303,30 @@ class WeatherConfig(BaseModel):
         return self
 
 
+class SeasonDef(BaseModel):
+    id: Season
+    name: str
+    weather: dict[Weather, float]
+
+    @model_validator(mode="after")
+    def _sum(self) -> "SeasonDef":
+        if abs(sum(self.weather.values()) - 1) > 1e-6:
+            raise ValueError(f"Mùa {self.id}: tổng xác suất thời tiết phải bằng 1")
+        return self
+
+
+class SeasonsConfig(BaseModel):
+    """Mỗi mùa kéo dài length_days ngày trong game, lặp theo thứ tự trong order."""
+
+    length_days: float = Field(gt=0)
+    order: list[SeasonDef] = Field(min_length=1)
+
+
 class EnvironmentConfig(BaseModel):
     clock: ClockConfig
     phases: list[PhaseDef]
     weather: WeatherConfig
+    seasons: SeasonsConfig
 
     @model_validator(mode="after")
     def _cover_day(self) -> "EnvironmentConfig":
@@ -361,19 +471,172 @@ class CropsConfig(BaseModel):
         return {c.id: c for c in self.crops}
 
 
+# ---------- clothing.json ----------
+_CLOTHING_CATEGORY = {"outfit": ("tops", "Áo & váy liền"), "bottom": ("bottoms", "Quần & chân váy"), "shoes": ("shoes", "Giày"),
+                      "headwear": ("extras", "Phụ kiện"), "accessory": ("extras", "Phụ kiện")}
+
+
+class ClothingItem(BaseModel):
+    """Một dòng clothing.json: vừa là món trong tủ đồ "<type>:<id>", vừa là món trên kệ của tiệm `shop`."""
+
+    id: str = Field(pattern=r"^[a-z0-9_]{1,16}$")
+    name: str
+    shop: str
+    type: Literal["outfit", "bottom", "shoes", "headwear", "accessory"]
+    gender: Literal["unisex", "female", "male"] = "unisex"
+    price: int = Field(ge=1)
+    rarity: Literal["common", "rare", "epic", "legendary"] = "common"
+    seasons: list[Season] = Field(default_factory=list)  # trống = bán và mặc quanh năm
+    insulation: float = Field(default=0, ge=0, le=30)
+    waterproof: float = Field(default=0, ge=0, le=100)
+    breathability: float = Field(default=0, ge=0, le=15)
+    weight_kg: float = Field(gt=0)
+    daily_stock: int | None = Field(default=None, ge=1)
+    one_piece: bool = False
+    icon: str = "👕"
+    # Ảnh trong frontend/assets/clothing (quy cách: ASSET_SPEC.md). Chưa có file thì vẽ bằng code theo art
+    layer: str | None = Field(default=None, pattern=r"^[a-z0-9_]+\.png$")
+    art: dict[str, Any] = Field(default_factory=dict)
+
+
+class ClothingConfig(BaseModel):
+    items: list[ClothingItem]
+
+
+def _merge_clothing(raw: dict[str, Any], layers: Path) -> bytes:
+    """Đưa clothing.json vào tủ đồ (character) và kệ hàng (shops). Trả về nội dung các ảnh để tính phiên bản."""
+    character, shops = raw["character"], {s["id"]: s for s in raw["shops"]["shops"]}
+    images = b""
+    for item in ClothingConfig.model_validate(raw["clothing"]).items:
+        option = item.model_dump(exclude={"shop", "type", "price", "daily_stock"}) | {"shop_only": True}
+        path = layers / item.layer if item.layer else None
+        if path and path.is_file():
+            images += path.read_bytes()
+        else:
+            option["layer"] = None
+        (character["outfits"] if item.type == "outfit" else character["look_options"][item.type]["options"]).append(option)
+        shop = shops.get(item.shop)
+        if shop is None:
+            raise GameDataError(f"clothing.json: {item.id} bán ở tiệm không tồn tại '{item.shop}'")
+        category, label = _CLOTHING_CATEGORY[item.type]
+        if category not in {c["id"] for c in shop.setdefault("categories", [])}:
+            shop["categories"].append({"id": category, "name": label})
+        shop.setdefault("catalog", []).append(
+            {"code": f"{item.type}:{item.id}", "category": category, "price": item.price, "daily_stock": item.daily_stock})
+    return images
+
+
+# ---------- travel.json ----------
+class Station(BaseModel):
+    map: str
+    building: str
+
+
+class TravelLine(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9_]{1,16}$")
+    name: str
+    icon: str = ""
+    price: int = Field(ge=1)
+    ride_seconds: float = Field(ge=0, le=20)
+
+
+class TravelConfig(BaseModel):
+    """Xe buýt và tàu chạy giữa hai trạm."""
+
+    station_reach_px: float = Field(gt=0)
+    ticket_minutes: float = Field(gt=0)
+    stations: list[Station] = Field(min_length=2, max_length=2)
+    lines: list[TravelLine] = Field(min_length=1)
+
+    def station(self, map_id: str) -> Station | None:
+        return next((s for s in self.stations if s.map == map_id), None)
+
+    def other(self, map_id: str) -> Station:
+        return next(s for s in self.stations if s.map != map_id)
+
+    def line(self, line_id: str) -> TravelLine | None:
+        return next((i for i in self.lines if i.id == line_id), None)
+
+
 # ---------- shops.json ----------
-class ShopDef(BaseModel):
+class ShopCategory(BaseModel):
     id: str
     name: str
+
+
+class CatalogEntry(BaseModel):
+    """Một món trên kệ: mã vật phẩm (seed_carrot) hoặc mã đồ mặc (outfit:puffer)."""
+
+    code: str = Field(max_length=64)
+    category: str
+    price: int | None = Field(default=None, ge=1)  # trống = giá mua gốc của vật phẩm
+    daily_stock: int | None = Field(default=None, ge=1)  # trống = không giới hạn; chung cho cả server, đầy lại mỗi ngày
+
+
+class SeasonDiscount(BaseModel):
+    name: str
+    season: Season
+    percent: int = Field(ge=1, le=90)
+    categories: list[str] = Field(default_factory=list)
+    codes: list[str] = Field(default_factory=list)
+
+
+class ShopDef(BaseModel):
+    id: str = Field(max_length=32)
+    name: str
     building: str
-    sells_seeds: bool
-    buys_categories: list[Literal["fish", "crop"]]
-    sells_rods: bool
+    buys_categories: list[Literal["fish", "crop"]] = Field(default_factory=list)
+    # Khung cửa hàng chung (giỏ hàng, thử đồ)
+    categories: list[ShopCategory] = Field(default_factory=list)
+    catalog: list[CatalogEntry] = Field(default_factory=list)
+    discounts: list[SeasonDiscount] = Field(default_factory=list)
+    fitting_room: bool = False
+    seasonal: bool = False  # chỉ bày đồ đúng mùa (theo seasons của món)
+    daily_items: int | None = Field(default=None, ge=1)  # mỗi ngày bày luân phiên chừng này món
+    salon: bool = False  # làm tóc: thanh toán xong đổi kiểu/màu tóc ngay
+    # Tiệm có giao diện riêng từ các giai đoạn trước
+    sells_rods: bool = False
+    sells_bags: bool = False  # nâng cấp balo
     sells_furniture: bool = False
+    sells_medicine: bool = False
+
+    @model_validator(mode="after")
+    def _check(self) -> "ShopDef":
+        cats, codes = {c.id for c in self.categories}, [e.code for e in self.catalog]
+        if len(codes) != len(set(codes)):
+            raise ValueError(f"{self.id}: catalog có mã trùng")
+        if self.salon and any(not c.startswith(("hair_style:", DYE_PREFIX)) for c in codes):
+            raise ValueError(f"{self.id}: salon chỉ bán kiểu tóc và thuốc nhuộm")
+        if unknown := {e.category for e in self.catalog} - cats:
+            raise ValueError(f"{self.id}: danh mục chưa định nghĩa {sorted(unknown)}")
+        for d in self.discounts:
+            if unknown := (set(d.categories) - cats) | (set(d.codes) - set(codes)):
+                raise ValueError(f"{self.id}: giảm giá '{d.name}' có mã lạ {sorted(unknown)}")
+        return self
+
+    def entry(self, code: str) -> CatalogEntry | None:
+        return next((e for e in self.catalog if e.code == code), None)
+
+
+class CarryLevel(BaseModel):
+    held: Literal["basket", "bag_small", "bag_large"]
+    min_items: int = Field(ge=1)
+
+
+class BasketRules(BaseModel):
+    expires_minutes: float = Field(gt=0)
+    max_items: int = Field(ge=1, le=999)
+    carry: list[CarryLevel] = Field(min_length=1)
+
+    def held(self, count: int) -> str | None:
+        """Vật cầm trên tay theo số món trong giỏ."""
+        fit = [c for c in self.carry if count >= c.min_items]
+        return max(fit, key=lambda c: c.min_items).held if fit else None
 
 
 class ShopsConfig(BaseModel):
     interact_reach_px: float = Field(gt=0)
+    basket: BasketRules
     shops: list[ShopDef]
 
 
@@ -387,6 +650,16 @@ class NamedColor(BaseModel):
     color: str
 
 
+class StorageSpec(BaseModel):
+    """Sức chứa gốc của tủ/kệ/hòm (nhân thêm HouseTemplate.storage_mult)."""
+
+    max_kg: float = Field(gt=0)
+    slots: int = Field(ge=1)
+
+
+RoomType = Literal["studio", "living", "kitchen", "bathroom", "bedroom", "hall", "study", "balcony"]
+
+
 class FurnitureDef(BaseModel):
     id: str = Field(pattern=r"^[a-z0-9_]+$")
     name: str
@@ -398,12 +671,15 @@ class FurnitureDef(BaseModel):
     placement: Placement
     surface: bool
     rotatable: bool
-    interact: Literal["sit", "sleep"] | None
+    interact: Literal["sit", "sleep", "storage", "wardrobe"] | None
+    storage: StorageSpec | None = None
     light: bool
     shape: str
     color: str
     accent: str
     min_level: int = Field(ge=1)
+    rooms: list[RoomType] | None = None  # đồ chuyên dụng: chỉ đặt ở các loại phòng này
+    outdoor: bool = False  # để được ngoài ban công
 
     @model_validator(mode="after")
     def _check(self) -> "FurnitureDef":
@@ -414,6 +690,8 @@ class FurnitureDef(BaseModel):
             raise ValueError(f"{self.id}: đồ treo tường/để bàn/sân vườn không được xoay")
         if self.placement in ("tabletop", "garden") and self.size != (1, 1):
             raise ValueError(f"{self.id}: đồ để bàn/sân vườn phải có kích thước 1x1")
+        if (self.storage is not None) != (self.interact == "storage"):
+            raise ValueError(f"{self.id}: đồ chứa phải có cả storage và interact = storage")
         if self.surface and self.placement != "floor":
             raise ValueError(f"{self.id}: chỉ đồ đặt sàn mới có mặt để đồ (surface)")
         return self
@@ -447,6 +725,7 @@ class HousingRules(BaseModel):
     max_houses_per_player: int = Field(ge=1)
     starting_template: str  # nhà tặng sẵn trên đảo riêng cho mọi người chơi
     upgrade_refund_ratio: float = Field(ge=0, le=1)
+    furniture_sell_ratio: float = Field(ge=0, le=1)  # bán nội thất trong kho được bao nhiêu phần giá mua
     lot_reach_px: float = Field(gt=0)
     door_reach_px: float = Field(gt=0)
     wall_rows: int = Field(ge=1, le=4)
@@ -457,25 +736,120 @@ class HousingRules(BaseModel):
     layout_slots: int = Field(ge=1, le=10)
 
 
+class FixtureUse(BaseModel):
+    """Tác dụng khi dùng thiết bị (nối hệ thống sức khỏe); thời gian hồi tính ở server."""
+
+    cooldown_minutes: float = Field(gt=0)
+    stamina: float = Field(default=0, ge=0)
+    warmth: float = Field(default=0, ge=0)
+    dry: float = Field(default=0, ge=0, le=100)
+    relief: float = Field(default=0, ge=0)
+    cooks: bool = False  # cần một nông sản/cá trong túi; hồi thể lực như ăn sống × food_mult
+    food_mult: float = Field(default=1, ge=1)
+    message: str = ""
+
+
+class FixtureSkin(BaseModel):
+    id: str
+    name: str
+    color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+    accent: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+
+
+class FixtureType(BaseModel):
+    name: str
+    size: tuple[int, int]
+    label: str = ""
+    icon: str = ""
+    use: FixtureUse | None = None
+    skins: list[FixtureSkin] = Field(min_length=1)
+
+
+class HouseRoom(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9_]+$", max_length=32)
+    type: RoomType
+    name: str = ""
+    rect: tuple[int, int, int, int]
+
+    def cells(self) -> list[tuple[int, int]]:
+        x, y, w, h = self.rect
+        return [(cx, cy) for cy in range(y, y + h) for cx in range(x, x + w)]
+
+
+class HouseDoor(BaseModel):
+    x: int
+    y: int
+    dir: Literal["h", "v"]
+
+
+class HouseFixture(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9_]+$", max_length=32)
+    type: str
+    x: int
+    y: int
+    to: int | None = None
+
+
+class HouseFloor(BaseModel):
+    name: str
+    grid: tuple[int, int]
+    rooms: list[HouseRoom] = Field(min_length=1)
+    open: list[tuple[str, str]] = Field(default_factory=list)
+    doors: list[HouseDoor] = Field(default_factory=list)
+    fixtures: list[HouseFixture] = Field(default_factory=list)
+
+
 class HouseTemplate(BaseModel):
     id: str = Field(pattern=r"^[a-z0-9_]+$")
     name: str
     tier: int = Field(ge=1)
     price: int = Field(ge=0)
     required_level: int = Field(ge=1)
-    room: tuple[int, int]
-    floors: int = Field(ge=1, le=3)
+    exit: tuple[int, int]  # ô cửa ra vào ở tầng trệt
+    floors: list[HouseFloor] = Field(min_length=1, max_length=4)
     furniture_limit: int = Field(ge=1)
     garden_slots: int = Field(ge=0, le=8)
+    storage_mult: float = Field(default=1, ge=1)  # nhà lớn hơn thì tủ chứa được nhiều hơn
     style: str
     description: str
 
+    _sizes: dict[str, tuple[int, int]] = PrivateAttr(default_factory=dict)
+    _plans: dict[Any, Any] = PrivateAttr(default_factory=dict)
+
     @model_validator(mode="after")
-    def _room(self) -> "HouseTemplate":
-        w, h = self.room
-        if not (4 <= w <= 24 and 4 <= h <= 24):
-            raise ValueError(f"{self.id}: kích thước phòng phải trong 4..24")
+    def _check(self) -> "HouseTemplate":
+        for kind in ("rooms", "fixtures"):
+            ids = [x.id for f in self.floors for x in getattr(f, kind)]
+            if len(ids) != len(set(ids)):
+                raise ValueError(f"{self.id}: trùng id trong {kind}")
+        for i, f in enumerate(self.floors):
+            for s in f.fixtures:
+                if (s.type == "stairs") != (s.to is not None):
+                    raise ValueError(f"{self.id}/{s.id}: chỉ cầu thang mới có (và phải có) to")
+                if s.to is not None and self.stairs(s.to, i) is None:
+                    raise ValueError(f"{self.id}/{s.id}: tầng {s.to} không có thang quay lại tầng {i}")
         return self
+
+    @property
+    def plans(self) -> dict[Any, Any]:
+        """Mặt bằng từng tầng đã tính sẵn (house_rules.plan_of)."""
+        return self._plans
+
+    def set_fixture_sizes(self, sizes: dict[str, tuple[int, int]]) -> None:
+        self._sizes = sizes
+
+    def fixture_size(self, kind: str) -> tuple[int, int]:
+        return self._sizes[kind]
+
+    def fixtures(self) -> dict[str, tuple[int, HouseFixture]]:
+        """id thiết bị → (tầng, thiết bị)."""
+        return {x.id: (i, x) for i, f in enumerate(self.floors) for x in f.fixtures}
+
+    def stairs(self, floor: int, to: int) -> HouseFixture | None:
+        """Thang ở tầng floor dẫn tới tầng to."""
+        if not 0 <= floor < len(self.floors):
+            return None
+        return next((x for x in self.floors[floor].fixtures if x.to == to), None)
 
 
 class HexOption(BaseModel):
@@ -523,10 +897,27 @@ class BeautyConfig(BaseModel):
     template_tier_bonus: float
 
 
+class StartingFurniture(BaseModel):
+    """Một món nội thất bày sẵn trong nhà tặng người mới."""
+
+    furniture_id: str
+    floor: int = 0
+    layer: str = "floor"
+    x: int
+    y: int
+    rotation: int = 0
+
+
 class HousingConfig(BaseModel):
     rules: HousingRules
+    # Từ data/house_templates.json
     templates: list[HouseTemplate] = Field(min_length=1)
+    room_types: dict[RoomType, dict[str, Any]]
+    fixture_types: dict[str, FixtureType]
+    bed_use: FixtureUse
+    fixture_reach_px: float = Field(gt=0)
     defaults: HouseDefaults
+    starting_furniture: list[StartingFurniture] = Field(default_factory=list)
     wall_colors: list[HexOption]
     roof_colors: list[HexOption]
     fence_styles: list[StyleOption]
@@ -556,6 +947,13 @@ class HousingConfig(BaseModel):
         tiers = [t.tier for t in self.templates]
         if len(set(tiers)) != len(tiers):
             raise ValueError("Các mẫu nhà phải có tier khác nhau")
+        for t in self.templates:
+            unknown = {x.type for _, x in t.fixtures().values()} - set(self.fixture_types)
+            if unknown or any(r.type not in self.room_types for f in t.floors for r in f.rooms):
+                raise ValueError(f"{t.id}: loại thiết bị hoặc loại phòng chưa định nghĩa {unknown or ''}")
+            t.set_fixture_sizes({k: v.size for k, v in self.fixture_types.items()})
+        for r in self.room_types.values():
+            r.setdefault("outdoor", False)
         return self
 
     def template(self, template_id: str) -> HouseTemplate | None:
@@ -688,6 +1086,8 @@ class AchievementsConfig(BaseModel):
 # ---------- world.json (sảnh chính) + home_island.json (đảo riêng) ----------
 HUB_MAP = "hub"
 HOME_MAP = "home"
+CITY_MAP = "city"
+TOWN_MAPS = (HUB_MAP, CITY_MAP)  # nơi công cộng: gặp người khác, chat, có cửa tiệm
 
 
 class IslandsConfig(BaseModel):
@@ -806,18 +1206,74 @@ class WorldConfig(BaseModel):
         return None
 
 
+# ---------- items.json: khối lượng, balo, phí giao hàng ----------
+class LoadRules(BaseModel):
+    heavy_from: float = Field(gt=0, lt=1)
+    speed_mult: float = Field(gt=0, le=1)
+    stamina_mult: float = Field(ge=1)
+
+
+class Backpack(BaseModel):
+    level: int
+    name: str
+    slots: int = Field(ge=1)
+    max_kg: float = Field(gt=0)
+    price: int = Field(ge=0)
+
+
+class DeliveryRules(BaseModel):
+    base_fee: int = Field(ge=0)
+    fee_per_kg: float = Field(ge=0)
+
+
+class CarryConfig(BaseModel):
+    stack_size: int = Field(ge=1)
+    load: LoadRules
+    backpacks: list[Backpack] = Field(min_length=1)
+    delivery: DeliveryRules
+    weights_kg: dict[str, float]
+
+    @model_validator(mode="after")
+    def _check(self) -> "CarryConfig":
+        if [b.level for b in self.backpacks] != list(range(1, len(self.backpacks) + 1)):
+            raise ValueError("backpacks phải có level liên tục từ 1")
+        for a, b in zip(self.backpacks, self.backpacks[1:]):
+            if b.slots < a.slots or b.max_kg < a.max_kg:
+                raise ValueError(f"{b.name} phải chứa được nhiều hơn {a.name}")
+        if bad := [c for c, kg in self.weights_kg.items() if not kg > 0]:
+            raise ValueError(f"khối lượng phải lớn hơn 0: {bad}")
+        return self
+
+    def backpack(self, level: int) -> Backpack:
+        return self.backpacks[min(max(level, 1), len(self.backpacks)) - 1]
+
+    def measure(self, contents: dict[str, int]) -> tuple[float, int]:
+        """(tổng kg, số ô đã dùng). Mỗi ô chứa tối đa stack_size món cùng loại."""
+        kg = sum(self.weights_kg.get(code, 0) * qty for code, qty in contents.items())
+        return round(kg, 3), sum(math.ceil(qty / self.stack_size) for qty in contents.values())
+
+    def room_for(self, contents: dict[str, int], code: str, max_kg: float, max_slots: int) -> int:
+        """Còn nhận thêm được bao nhiêu món này, theo cả khối lượng lẫn số ô."""
+        kg, slots = self.measure(contents)
+        have = contents.get(code, 0)
+        spare = -have % self.stack_size
+        by_slot = spare + max(0, max_slots - slots) * self.stack_size
+        return max(0, min(by_slot, math.floor((max_kg - kg) / self.weights_kg[code] + 1e-6)))
+
+
 # ---------- Danh mục vật phẩm (dựng từ fish.json + crops.json) ----------
 class ItemDef(BaseModel):
     code: str
     name: str
-    category: Literal["fish", "crop", "seed"]
+    category: Literal["fish", "crop", "seed", "medicine"]
     ref_id: str
     sell_price: int
     buy_price: int | None
     color: str
+    weight: float = 0  # kg, từ items.json
 
 
-def _build_items(fish: FishConfig, crops: CropsConfig) -> dict[str, ItemDef]:
+def _build_items(fish: FishConfig, crops: CropsConfig, medicines: MedicinesConfig) -> dict[str, ItemDef]:
     items: dict[str, ItemDef] = {}
     for f in fish.fish:
         items[f"fish_{f.id}"] = ItemDef(code=f"fish_{f.id}", name=f.name, category="fish", ref_id=f.id,
@@ -827,12 +1283,17 @@ def _build_items(fish: FishConfig, crops: CropsConfig) -> dict[str, ItemDef]:
                                         sell_price=c.sell_price, buy_price=None, color=c.produce)
         items[f"seed_{c.id}"] = ItemDef(code=f"seed_{c.id}", name=f"Hạt {c.name.lower()}", category="seed",
                                         ref_id=c.id, sell_price=0, buy_price=c.seed_price, color=c.leaf)
+    for m in medicines.medicines:
+        items[f"med_{m.id}"] = ItemDef(code=f"med_{m.id}", name=m.name, category="medicine", ref_id=m.id,
+                                       sell_price=0, buy_price=m.price, color=m.color)
     return items
 
 
 _FILES = (
     "character", "actions", "leveling", "world", "home_island", "environment", "skills", "fish", "crops", "shops",
-    "furniture", "housing", "realtime", "npcs", "quests", "achievements",
+    "furniture", "housing", "house_templates", "realtime", "npcs", "quests", "achievements",
+    "stamina_costs", "vitals", "climate", "illnesses", "medicines", "items",
+    "city", "clothing", "travel",
 )
 
 
@@ -842,7 +1303,8 @@ class GameData:
     def __init__(self, data_dir: Path) -> None:
         self.data_dir = data_dir
         raw: dict[str, Any] = {}
-        hasher = hashlib.sha256()
+        # Tính cả file này: public_payload đổi cấu trúc thì trình duyệt không được dùng bản cũ trong cache
+        hasher = hashlib.sha256(Path(__file__).read_bytes())
         for name in _FILES:
             path = data_dir / f"{name}.json"
             try:
@@ -854,12 +1316,15 @@ class GameData:
                 raise GameDataError(f"File {path.name} không phải JSON hợp lệ: {exc}") from exc
             hasher.update(content)
         try:
+            hasher.update(_merge_clothing(raw, get_settings().frontend_dir / "assets" / "clothing"))
             self.character = CharacterConfig.model_validate(raw["character"])
             self.actions = ActionsConfig.model_validate(raw["actions"])
             self.leveling = LevelingConfig.model_validate(raw["leveling"])
             # world.json = Sảnh chính (dùng chung, gặp gỡ, mua bán); home_island.json = khuôn đảo riêng của mỗi người
             self.world = WorldConfig.model_validate(raw["world"])
             self.home = WorldConfig.model_validate(raw["home_island"])
+            self.city = WorldConfig.model_validate(raw["city"])
+            self.travel = TravelConfig.model_validate(raw["travel"])
             self.islands = IslandsConfig.model_validate(raw["home_island"].get("rules", {}))
             self.environment = EnvironmentConfig.model_validate(raw["environment"])
             self.skills = SkillsConfig.model_validate(raw["skills"])
@@ -867,16 +1332,30 @@ class GameData:
             self.crops = CropsConfig.model_validate(raw["crops"])
             self.shops = ShopsConfig.model_validate(raw["shops"])
             self.furniture = FurnitureConfig.model_validate(raw["furniture"])
+            raw["housing"].update({k: v for k, v in raw["house_templates"].items() if not k.startswith("_")})
             self.housing = HousingConfig.model_validate(raw["housing"])
             self.realtime = RealtimeConfig.model_validate(raw["realtime"])
             self.npcs = NpcConfig.model_validate(raw["npcs"])
             self.quests = QuestsConfig.model_validate(raw["quests"])
             self.achievements = AchievementsConfig.model_validate(raw["achievements"])
+            self.stamina_costs = StaminaCosts.model_validate(raw["stamina_costs"])
+            self.vitals = VitalsConfig.model_validate(raw["vitals"])
+            self.climate = ClimateConfig.model_validate(raw["climate"])
+            self.illnesses = IllnessConfig.model_validate(raw["illnesses"])
+            self.medicines = MedicinesConfig.model_validate(raw["medicines"])
+            self.carry = CarryConfig.model_validate(raw["items"])
         except ValidationError as exc:
             raise GameDataError(f"Số liệu trong data/ không hợp lệ:\n{exc}") from exc
 
-        self.items = _build_items(self.fish, self.crops)
-        self.maps: dict[str, WorldConfig] = {self.world.map_id: self.world, self.home.map_id: self.home}
+        self.items = _build_items(self.fish, self.crops, self.medicines)
+        if diff := set(self.items) ^ set(self.carry.weights_kg):
+            raise GameDataError(f"items.json → weights_kg thiếu hoặc thừa vật phẩm: {sorted(diff)}")
+        for code, item in self.items.items():
+            item.weight = self.carry.weights_kg[code]
+        self.wear: dict[str, ChoiceOption] = {
+            f"{slot}:{o.id}": o for slot in WEAR_SLOTS for o in self.character.wear_options(slot)
+        } | {f"{DYE_PREFIX}{d.id}": ChoiceOption(id=d.id, name=f"Nhuộm {d.name}", icon="🎨") for d in self.character.all_dyes}
+        self.maps: dict[str, WorldConfig] = {m.map_id: m for m in (self.world, self.home, self.city)}
         self._cross_check()
         self.raw = raw
         self.version = hasher.hexdigest()[:12]
@@ -884,15 +1363,27 @@ class GameData:
     def map(self, map_id: str) -> WorldConfig | None:
         return self.maps.get(map_id)
 
+    def shop_map(self, shop: ShopDef) -> str:
+        """Bản đồ có tòa nhà của tiệm (tên tòa nhà không trùng giữa các bản đồ)."""
+        return next(m.map_id for m in self.maps.values() if m.building_door(shop.building))
+
     def _cross_check(self) -> None:
         """Kiểm tra tham chiếu chéo giữa các file."""
-        if self.world.map_id != HUB_MAP or self.home.map_id != HOME_MAP:
-            raise GameDataError(f"map_id phải là '{HUB_MAP}' (world.json) và '{HOME_MAP}' (home_island.json)")
+        if (self.world.map_id, self.home.map_id, self.city.map_id) != (HUB_MAP, HOME_MAP, CITY_MAP):
+            raise GameDataError(f"map_id phải là '{HUB_MAP}' (world.json), '{HOME_MAP}' (home_island.json) và '{CITY_MAP}' (city.json)")
+        names = [b["name"] for m in self.maps.values() for b in m.buildings]
+        if len(names) != len(set(names)):
+            raise GameDataError("Tên tòa nhà không được trùng giữa các bản đồ")
+        for st in self.travel.stations:
+            if st.map not in TOWN_MAPS or self.maps[st.map].building_door(st.building) is None:
+                raise GameDataError(f"travel.json: không có trạm '{st.building}' trên bản đồ '{st.map}'")
+        if len({st.map for st in self.travel.stations}) != 2:
+            raise GameDataError("travel.json: hai trạm phải ở hai bản đồ khác nhau")
         for m in self.maps.values():
             for label, p in (("spawn", m.spawn), ("arrival", m.arrival)):
                 if not m.is_walkable(p.x, p.y):
                     raise GameDataError(f"{m.map_id}: điểm {label} nằm trên ô không đi được")
-            if not m.docks:
+            if not m.docks and m is not self.city:
                 raise GameDataError(f"{m.map_id}: cần ít nhất một bến thuyền (docks)")
             for d in m.docks:
                 if d.to not in self.maps or d.to == m.map_id:
@@ -901,14 +1392,41 @@ class GameData:
             raise GameDataError("home_island.json thiếu home_lot (lô nhà riêng)")
         if self.housing.rules.starting_template not in {t.id for t in self.housing.templates}:
             raise GameDataError("housing.rules.starting_template không có trong templates")
+        from app.services.house_rules import LayoutError, Spec, plan_of, validate_layout  # house_rules import ngược lại file này
+
+        try:
+            for t in self.housing.templates:
+                for i in range(len(t.floors)):
+                    plan_of(t, i, self.housing.rules.wall_rows)
+        except ValueError as exc:
+            raise GameDataError(f"house_templates.json: {exc}") from exc
+        try:
+            validate_layout([Spec(key=i, **f.model_dump()) for i, f in enumerate(self.housing.starting_furniture)],
+                            self.housing.template(self.housing.rules.starting_template),
+                            self.furniture.by_id(), self.housing.rules.wall_rows)
+        except LayoutError as exc:
+            raise GameDataError(f"housing.starting_furniture: món #{exc.key}: {exc.message}") from exc
         for code in self.character.starting_items:
             if code not in self.items:
                 raise GameDataError(f"starting_items có vật phẩm không tồn tại: {code}")
         if self.character.starting_rod_level > len(self.fish.rods):
             raise GameDataError("starting_rod_level vượt số cấp cần câu")
         for shop in self.shops.shops:
-            if self.world.building_door(shop.building) is None:
-                raise GameDataError(f"Cửa hàng {shop.id}: không có tòa nhà '{shop.building}' trong world.json")
+            if not any(m.building_door(shop.building) for m in self.maps.values()):
+                raise GameDataError(f"Cửa hàng {shop.id}: không có tòa nhà '{shop.building}' trên bản đồ nào")
+            for e in shop.catalog:
+                item = self.items.get(e.code)
+                if item is None and e.code not in self.wear:
+                    raise GameDataError(f"Cửa hàng {shop.id}: không có món '{e.code}'")
+                if e.price is None and (item is None or item.buy_price is None):
+                    raise GameDataError(f"Cửa hàng {shop.id}: món '{e.code}' thiếu giá")
+        for town in TOWN_MAPS:
+            if not any(s.sells_medicine and self.shop_map(s) == town for s in self.shops.shops):
+                raise GameDataError(f"shops.json: bản đồ '{town}' cần một tiệm bán thuốc (sells_medicine)")
+        illness_ids = {i.id for i in self.illnesses.illnesses}
+        for m in self.medicines.medicines:
+            if set(m.treats) - illness_ids:
+                raise GameDataError(f"Thuốc {m.id}: chữa bệnh chưa định nghĩa {sorted(set(m.treats) - illness_ids)}")
         for loc_id, loc in self.fish.locations.items():
             for t in loc.tiles:
                 if t not in self.world.tiles:
@@ -949,7 +1467,10 @@ class GameData:
             "skills": self.raw["skills"],
             "world": self.raw["world"],
             "home": self.raw["home_island"],
-            "environment": {"phases": self.raw["environment"]["phases"]},
+            "city": self.raw["city"],
+            "travel": self.raw["travel"],
+            "environment": {"phases": self.raw["environment"]["phases"],
+                            "seasons": [{"id": s.id, "name": s.name} for s in self.environment.seasons.order]},
             "fish": {
                 "reach_px": self.fish.config.reach_px,
                 "rarities": self.raw["fish"]["rarities"],
@@ -962,6 +1483,9 @@ class GameData:
             "furniture": self.raw["furniture"],
             "housing": self.raw["housing"],
             "npcs": self.raw["npcs"],
+            "medicines": self.raw["medicines"],
+            "body": self.raw["climate"]["body"],
+            "food": self.raw["vitals"]["food"],
             "quests": {"events": self.raw["quests"]["events"]},
             "achievements": self.raw["achievements"],
             "realtime": {
@@ -975,6 +1499,7 @@ class GameData:
                 },
                 "leaderboard": self.raw["realtime"]["leaderboard"]["kinds"],
             },
+            "carry": {k: self.raw["items"][k] for k in ("stack_size", "load", "backpacks", "delivery")},
             "items": {code: item.model_dump() for code, item in self.items.items()},
         }
 

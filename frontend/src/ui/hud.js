@@ -2,55 +2,48 @@
 import { h } from './dom.js';
 import { audio } from '../systems/audio.js';
 import { EMOTES, drawChibiPreview, lookOf } from '../systems/chibi.js';
+import { vitals } from '../systems/vitals.js';
+import { createVitalsHud, createVitalsMini, vitalIcon } from './vitalsHud.js';
 
 const fmt = new Intl.NumberFormat('vi-VN');
 
-function conditionFor(energy, maxEnergy) {
-  const ratio = maxEnergy > 0 ? energy / maxEnergy : 1;
-  if (ratio >= 0.8) return { cls: 'cond-great', label: '✨ Sung sức' };
-  if (ratio >= 0.4) return { cls: 'cond-good', label: '😊 Khỏe khoắn' };
-  if (ratio >= 0.15) return { cls: 'cond-tired', label: '😪 Hơi mệt' };
-  return { cls: 'cond-low', label: '🥱 Kiệt sức' };
-}
-
 /**
- * @param {{character: object, onBag?: Function, onBook?: Function, onFriends?: Function, onQuests?: Function,
+ * @param {{character: object, gameData: object, onSit?: Function, onBag?: Function, onBook?: Function, onFriends?: Function, onQuests?: Function,
  *   onLeaderboard?: Function, onSettings?: Function, onOnline?: Function}} opts
  */
-export function createHud({ character, onBag, onBook, onFriends, onQuests, onLeaderboard, onSettings, onOnline, onEmote }) {
+export function createHud({ character, gameData, onSit, onBag, onBook, onFriends, onQuests, onLeaderboard, onSettings, onOnline, onEmote }) {
   const avatar = h('canvas', { class: 'hud-avatar-px', width: 108, height: 108, 'aria-hidden': 'true' });
   let avatarLook = '';
   const name = h('div', { class: 'hud-name' });
   const level = h('span', { class: 'hud-level' });
   const expFill = h('div', { class: 'hud-exp-fill' });
   const expText = h('span', { class: 'hud-exp-text' });
-  const energyFill = h('div', { class: 'hud-energy-fill' });
-  const energyText = h('span', { class: 'hud-energy-text' });
-  const energyBar = h('div', { class: 'hud-energy', title: 'Thể lực — nghỉ ngơi ở nhà hoặc ăn nông sản để hồi' }, energyFill, energyText);
-  const conditionBadge = h('span', { class: 'hud-cond' });
   const coins = h('span', { class: 'hud-coins-value' });
 
   // Nút góc phải: mỗi nút một cửa sổ (Đăng xuất + âm thanh nằm trong Cài đặt)
   const btn = (icon, label, fn) => {
-    const b = h('button', { type: 'button', class: 'btn btn-round', 'aria-label': label, title: label }, icon);
+    const b = h('button', { type: 'button', class: 'btn btn-round', 'aria-label': label, title: label }, icon, h('span', { class: 'hud-btn-label' }, label.replace(/ \(.\)$/, '')));
     b.addEventListener('click', () => {
       audio.click();
+      closeSmall();
       fn?.();
     });
     return b;
   };
-  const actions = h('div', { class: 'hud-actions' },
-    btn('🎒', 'Túi đồ (I)', onBag),
+  // Điện thoại: chỉ còn Túi đồ và Menu, các nút khác nằm trong menu xổ xuống
+  const more = h('div', { class: 'hud-more' },
     btn('📖', 'Sổ cá (B)', onBook),
     btn('📜', 'Nhiệm vụ (Q)', onQuests),
     btn('🏆', 'Bảng xếp hạng', onLeaderboard),
     btn('👥', 'Bạn bè', onFriends),
     btn('😊', 'Biểu cảm (G)', () => toggleEmotes()),
     btn('⚙️', 'Cài đặt', onSettings));
+  const menuBtn = h('button', { type: 'button', class: 'btn btn-round hud-menu', 'aria-label': 'Menu', 'aria-expanded': 'false' }, '☰');
+  const actions = h('div', { class: 'hud-actions' }, btn('🎒', 'Túi đồ (I)', onBag), more, menuBtn);
   // Thanh biểu cảm: vẫy tay, nhảy mừng, thả tim…
   const emoteBar = h('div', { class: 'emote-bar', role: 'group', 'aria-label': 'Biểu cảm', hidden: true },
     Object.entries(EMOTES).map(([id, e]) => {
-      const b = h('button', { type: 'button', class: 'emote-btn', title: e.name, 'aria-label': e.name }, e.icon);
+      const b = h('button', { type: 'button', class: 'emote-btn', title: e.name, 'aria-label': e.name }, e.svg ? vitalIcon(e.svg) : e.icon);
       b.addEventListener('click', () => {
         onEmote?.(id);
         b.blur();
@@ -64,7 +57,10 @@ export function createHud({ character, onBag, onBook, onFriends, onQuests, onLea
   const adminBtn = btn('🛡️', 'Trang quản trị', () => window.open('/admin', '_blank', 'noopener'));
   adminBtn.hidden = true;
   adminBtn.classList.add('hud-admin');
-  actions.append(adminBtn);
+  // Viên "đang online" ẩn trên điện thoại nên danh sách nằm trong menu
+  const onlineBtn = btn('🟢', 'Đang online', onOnline);
+  onlineBtn.classList.add('hud-online');
+  more.append(onlineBtn, adminBtn);
 
   const zonePill = h('div', { class: 'zone-pill', 'aria-live': 'polite' });
   const envPill = h('div', { class: 'env-pill' }, '…');
@@ -74,12 +70,39 @@ export function createHud({ character, onBag, onBook, onFriends, onQuests, onLea
     onOnline?.();
   });
 
+  // Viên nhân vật cho điện thoại: chạm để mở thẻ đầy đủ
+  const miniAvatar = h('canvas', { class: 'mini-avatar', width: 72, height: 72, 'aria-hidden': 'true' });
+  const miniLevel = h('span', { class: 'mini-level' });
+  const miniCoins = h('span', {});
+  const mini = h('button', { type: 'button', class: 'hud-mini', 'aria-expanded': 'false' });
+  const miniVitals = createVitalsMini((low, text) => {
+    mini.dataset.low = low ? '1' : '0';
+    mini.setAttribute('aria-label', `${text}. Chạm để xem chi tiết`);
+  });
+  mini.append(miniAvatar, miniLevel, h('span', { class: 'mini-info' }, miniVitals.el,
+    h('span', { class: 'mini-coins' }, h('span', { class: 'coin-icon', 'aria-hidden': 'true' }), miniCoins)));
+  /** Chỉ một trong hai (thẻ nhân vật, menu) mở cùng lúc. */
+  const setSmall = (which) => {
+    el.dataset.open = which;
+    mini.setAttribute('aria-expanded', String(which === 'card'));
+    menuBtn.setAttribute('aria-expanded', String(which === 'menu'));
+  };
+  const closeSmall = () => setSmall('');
+  for (const [b, which] of [[mini, 'card'], [menuBtn, 'menu']]) {
+    b.addEventListener('click', () => {
+      audio.click();
+      setSmall(el.dataset.open === which ? '' : which);
+      b.blur();
+    });
+  }
+
   const el = h(
     'div',
     { class: 'hud' },
     h(
       'div',
       { class: 'hud-top-left' },
+      mini,
       h(
         'div',
         { class: 'hud-card' },
@@ -89,39 +112,42 @@ export function createHud({ character, onBag, onBook, onFriends, onQuests, onLea
           { class: 'hud-info' },
           h('div', { class: 'hud-row' }, name, level),
           h('div', { class: 'hud-exp', title: 'Kinh nghiệm' }, expFill, expText),
-          energyBar,
-          h('div', { class: 'hud-coins-row' },
-            h('div', { class: 'hud-coins' }, h('span', { class: 'coin-icon', 'aria-hidden': 'true' }), coins, ' xu'),
-            conditionBadge),
+          h('div', { class: 'hud-coins' }, h('span', { class: 'coin-icon', 'aria-hidden': 'true' }), coins, ' xu'),
+          createVitalsHud(gameData, { onSit }),
         ),
       ),
-      h('div', { class: 'hud-pills' }, envPill, onlinePill),
+      h('div', { class: 'hud-pills' }, envPill, miniVitals.signs, onlinePill),
     ),
     actions,
     emoteBar,
     zonePill,
   );
 
+  // Chạm ra ngoài thì đóng thẻ/menu
+  const onOutside = (e) => {
+    if (el.dataset.mounted && !el.isConnected) {
+      document.removeEventListener('pointerdown', onOutside, true);
+      return;
+    }
+    el.dataset.mounted = '1';
+    if (el.dataset.open && !e.target.closest?.('.hud-mini, .hud-card, .hud-actions')) closeSmall();
+  };
+  document.addEventListener('pointerdown', onOutside, true);
+
   const update = (c) => {
-    const look = lookOf(c);
+    const look = lookOf(c, vitals.mood);
     if (JSON.stringify(look) !== avatarLook) {
       avatarLook = JSON.stringify(look);
       drawChibiPreview(avatar, look, 'down', { x: 6, y: 4, w: 36, h: 36 });
+      drawChibiPreview(miniAvatar, look, 'down', { x: 6, y: 4, w: 36, h: 36 });
     }
     name.textContent = c.name;
     level.textContent = `Cấp ${c.level}`;
+    miniLevel.textContent = c.level;
+    miniCoins.textContent = fmt.format(c.coins);
     const pct = c.exp_to_next > 0 ? Math.min(100, (c.exp / c.exp_to_next) * 100) : 100;
     expFill.style.width = `${pct}%`;
     expText.textContent = c.exp_to_next > 0 ? `${fmt.format(c.exp)}/${fmt.format(c.exp_to_next)} EXP` : 'Cấp tối đa';
-    const maxE = c.max_energy ?? 100;
-    const curE = Math.max(0, Math.min(maxE, c.energy ?? maxE));
-    const ePct = (curE / maxE) * 100;
-    energyFill.style.width = `${ePct}%`;
-    energyFill.dataset.low = ePct < 20 ? '1' : '0';
-    energyText.textContent = `⚡ ${curE}/${maxE}`;
-    const cond = conditionFor(curE, maxE);
-    conditionBadge.className = `hud-cond ${cond.cls}`;
-    conditionBadge.textContent = cond.label;
     coins.textContent = fmt.format(c.coins);
   };
   update(character);
@@ -145,6 +171,7 @@ export function createHud({ character, onBag, onBook, onFriends, onQuests, onLea
     onlinePill.textContent = status === 'online' ? `🟢 ${count ?? 1} đang online`
       : status === 'connecting' ? '🟡 Đang kết nối…' : '🔴 Mất kết nối realtime';
     onlinePill.classList.toggle('off', status !== 'online');
+    onlineBtn.lastChild.textContent = status === 'online' ? `${count ?? 1} online` : 'Online';
   };
 
   const setAdmin = (isAdmin) => {

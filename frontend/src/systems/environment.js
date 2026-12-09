@@ -6,8 +6,9 @@ const SYNC_MS = 60000;
 
 export class EnvironmentClock extends EventTarget {
   /** @param {{phases: object[]}} envData phần environment trong /game-data */
-  constructor(envData) {
+  constructor(envData, mapId = '') {
     super();
+    this.mapId = mapId; // thành phố ấm hơn làng một chút
     this.phases = envData.phases;
     this.base = null;
     this.syncedAt = 0;
@@ -28,7 +29,7 @@ export class EnvironmentClock extends EventTarget {
   async sync() {
     try {
       const prevWeather = this.base?.weather?.id;
-      this.base = await api.environment();
+      this.base = await api.environment(this.mapId);
       this.syncedAt = performance.now();
       setServerTime(this.base.server_time);
       // Hẹn đồng bộ lại ngay khi thời tiết có thể đổi
@@ -66,13 +67,16 @@ export class EnvironmentClock extends EventTarget {
     return this.weather().id === 'rain';
   }
 
-  /** Chuỗi hiển thị trên HUD, ví dụ "🌙 20:35 · 🌧️ Mưa". */
+  /** Chuỗi hiển thị trên HUD, ví dụ "🌙 20:35 · Đông · 🌨️ Tuyết 3°C". */
   label() {
     const h = this.hour();
     const hh = String(Math.floor(h)).padStart(2, '0');
     const mm = String(Math.floor((h % 1) * 60)).padStart(2, '0');
     const phaseIcon = { night: '🌙', dawn: '🌅', day: '☀️', dusk: '🌇' }[this.phase().id] ?? '🕒';
     const w = this.weather();
-    return `${phaseIcon} ${hh}:${mm} · ${w.id === 'rain' ? '🌧️' : '🌤️'} ${w.name}`;
+    const icon = { rain: '🌧️', snow: '🌨️', cold_wind: '🌬️' }[w.id] ?? '🌤️';
+    const season = this.base ? ` · ${this.base.season.name}` : '';
+    const temp = this.base ? ` ${Math.round(this.base.temperature)}°C` : '';
+    return `${phaseIcon} ${hh}:${mm}${season} · ${icon} ${w.name}${temp}`;
   }
 }
