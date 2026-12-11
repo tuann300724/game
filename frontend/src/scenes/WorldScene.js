@@ -6,6 +6,7 @@
 import { api, clearToken } from '../api/client.js';
 import { audio } from '../systems/audio.js';
 import { PositionAutosave } from '../systems/autosave.js';
+import { worldZoom } from '../systems/camera.js';
 import { CHIBI_ORIGIN_Y, CHIBI_SCALE, EMOTES, MOODS, TAG_Y, ensureChibiTexture, ensureEmoteAnim, idleFrame, lookOf, sitFrame } from '../systems/chibi.js';
 import { WalkGrid } from '../systems/collision.js';
 import { toolTextures } from '../systems/cropTextures.js';
@@ -252,9 +253,7 @@ export class WorldScene extends Phaser.Scene {
 
   applyZoom() {
     const { width, height } = this.scale;
-    // Zoom nguyên lần để mọi điểm ảnh to bằng nhau
-    const fit = Math.min(width / 720, height / 480);
-    this.cameras.main.setZoom(fit >= 2.75 ? 3 : fit >= 1.25 ? 2 : 1).setRoundPixels(true);
+    this.cameras.main.setZoom(worldZoom(width, height)).setRoundPixels(true);
   }
 
   syncSprite() {

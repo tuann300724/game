@@ -6,9 +6,9 @@ import { h } from './dom.js';
 const COLLAPSE_KEY = 'dkb_chat_collapsed';
 
 /**
- * @param {{maxLength: number, onSend: (text: string) => void, isTouch: boolean, pillLabel?: string}} opts pillLabel: chữ cố định trên viên thu gọn (mặc định là tên khu)
+ * @param {{maxLength: number, onSend: (text: string) => void, isTouch: boolean}} opts
  */
-export function createChat({ maxLength, onSend, isTouch, pillLabel }) {
+export function createChat({ maxLength, onSend, isTouch }) {
   const log = h('div', { class: 'chat-log', role: 'log', 'aria-live': 'polite' });
   const room = h('span', { class: 'chat-room' }, 'Khu vực');
   const status = h('span', { class: 'chat-status' });
@@ -42,7 +42,8 @@ export function createChat({ maxLength, onSend, isTouch, pillLabel }) {
   const render = () => {
     box.hidden = collapsed;
     pill.hidden = !collapsed;
-    pillRoom.textContent = pillLabel ?? roomName;
+    document.body.classList.toggle('chat-open', !collapsed); // CSS nhường chỗ giữa khung chat và nút hành động
+    pillRoom.textContent = roomName;
     badge.hidden = unread === 0;
     badge.textContent = unread > 9 ? '9+' : String(unread);
   };
@@ -125,6 +126,9 @@ export function createChat({ maxLength, onSend, isTouch, pillLabel }) {
     setStatus: (text) => {
       status.textContent = text;
     },
-    destroy: () => window.removeEventListener('keydown', onGlobalKey),
+    destroy: () => {
+      window.removeEventListener('keydown', onGlobalKey);
+      document.body.classList.remove('chat-open');
+    },
   };
 }

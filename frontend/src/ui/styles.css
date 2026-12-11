@@ -1772,8 +1772,6 @@ input[type='search']:focus {
   touch-action: manipulation;
 }
 
-.house-ui .chat-pill { height: 44px; }
-
 body.in-house #game canvas {
   image-rendering: pixelated;
 }
@@ -1908,7 +1906,7 @@ body.in-house #game canvas {
 .house-fit {
   position: absolute;
   right: var(--safe-r);
-  bottom: calc(var(--safe-b) + 132px);
+  bottom: calc(var(--safe-b) + 144px);
   display: none;
 }
 
@@ -1962,8 +1960,7 @@ button.plan-room:hover { filter: brightness(1.06); }
 .preview-stored { padding: 8px; border-radius: 10px; background: #ffeede; }
 .preview-actions { margin-top: 12px; }
 
-/* Đang trang trí: cất khung chat, đang lưu: khóa nút */
-.house-ui.decorating .chat-wrap,
+/* Đang trang trí: cất nút hành động, đang lưu: khóa nút */
 .house-ui.decorating .action-wrap {
   display: none;
 }
@@ -2274,6 +2271,7 @@ button.plan-room:hover { filter: brightness(1.06); }
 
 .chat-box {
   width: min(340px, 70vw);
+  grid-template-columns: minmax(0, 1fr); /* ô nhập co theo khung, không đẩy nút Gửi ra ngoài */
   background: rgba(255, 250, 242, 0.88);
   border: 3px solid #fff;
   border-radius: 18px;
@@ -2572,10 +2570,36 @@ button.plan-room:hover { filter: brightness(1.06); }
   width: 100%;
 }
 
-/* Có joystick: nhường góc dưới trái cho joystick, khung chat sang phải cạnh nút hành động */
+/* Có joystick: nhường góc dưới trái cho joystick, khung chat sang phải cạnh nút hành động.
+   Nhãn hành động dài ngắn tùy chỗ nên đưa lên trên nút, hàng dưới chỉ còn nút và viên chat. */
 body.has-joystick .chat-wrap {
   left: auto;
-  right: 108px;
+  right: calc(max(18px, env(safe-area-inset-right)) + 90px);
+}
+
+body.has-joystick .action-wrap {
+  justify-items: end; /* nút luôn sát mép phải dù nhãn rộng bao nhiêu */
+}
+
+body.has-joystick .action-label {
+  order: -1;
+  max-width: min(60vw, 100vw - 150px); /* chừa chỗ cho joystick trên màn rất hẹp */
+}
+
+/* Mở khung chat: nằm trên nhãn hành động; màn thấp không đủ chỗ thì tạm ẩn nhãn */
+body.has-joystick.chat-open .chat-wrap {
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 126px);
+}
+
+@media (max-height: 500px) {
+  body.has-joystick.chat-open .chat-wrap {
+    right: calc(max(18px, env(safe-area-inset-right)) + 90px);
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  body.has-joystick.chat-open .action-label {
+    visibility: hidden;
+  }
 }
 
 @media (pointer: coarse) {

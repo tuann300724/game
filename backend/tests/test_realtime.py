@@ -199,6 +199,38 @@ def test_websocket_auth_and_speed(client: TestClient, clock: FakeClock) -> None:
         hub.session_factory = old_factory
 
 
+def test_bad_coordinates_do_not_stop_realtime(client: TestClient, clock: FakeClock, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tọa độ hỏng (NaN, vô cực, không phải số) bị bỏ qua: không ngắt người gửi, không làm chết vòng tick của mọi người."""
+    monkeypatch.setattr(hub, "session_factory", client.session_factory)
+    monkeypatch.setattr(get_game_data().realtime.websocket, "max_messages_per_second", 1000)  # test gửi dồn dập
+    headers, cid, token = make_player(client, "toa_do_hong")
+    house_id = client.get("/api/v1/houses/me", headers=headers).json()["house"]["id"]
+    bad = ("NaN", "Infinity", "-Infinity", "1e999", "1" + "0" * 400, '"abc"', "null", "[]", "999999")
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "auth", "token": token})
+        _recv_until(ws, "welcome")
+
+        def check(scene: str, pos: tuple[float, float]) -> None:
+            ws.send_json({"type": "ping", "t": 1})
+            _recv_until(ws, "pong")  # vẫn còn kết nối
+            peer = hub.peers[cid]
+            assert peer.scene == scene and (peer.x, peer.y) == pos
+            client.portal.call(hub.tick)
+
+        start = (hub.peers[cid].x, hub.peers[cid].y)
+        for v in bad:  # bước vào nhà với tọa độ hỏng
+            ws.send_text(f'{{"type":"scene","scene":"house:{house_id}","x":{v},"y":100}}')
+            check("island", start)
+            ws.send_text(f'{{"type":"scene","scene":"house:{house_id}","x":100,"y":{v}}}')
+            check("island", start)
+        ws.send_json({"type": "scene", "scene": f"house:{house_id}", "x": 208, "y": 432})
+        check(f"house:{house_id}", (208, 432))
+        for v in bad:  # đi lại trong nhà với tọa độ hỏng
+            hub.peers[cid].last_move_msg = 0  # không để giới hạn tần suất che mất phép kiểm tra
+            ws.send_text(f'{{"type":"move","x":{v},"y":100}}')
+            check(f"house:{house_id}", (208, 432))
+
+
 def test_chat_filter() -> None:
     banned = get_game_data().realtime.chat.banned_words
     text, flagged = filter_text("chào cả nhà, đm mệt quá", banned, "***")

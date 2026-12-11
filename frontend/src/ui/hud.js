@@ -3,7 +3,7 @@ import { h } from './dom.js';
 import { audio } from '../systems/audio.js';
 import { EMOTES, drawChibiPreview, lookOf } from '../systems/chibi.js';
 import { vitals } from '../systems/vitals.js';
-import { createVitalsHud, createVitalsMini, vitalIcon } from './vitalsHud.js';
+import { createVitalsHud, createVitalsMini } from './vitalsHud.js';
 
 const fmt = new Intl.NumberFormat('vi-VN');
 
@@ -42,8 +42,8 @@ export function createHud({ character, gameData, onSit, onBag, onBook, onFriends
   const actions = h('div', { class: 'hud-actions' }, btn('🎒', 'Túi đồ (I)', onBag), more, menuBtn);
   // Thanh biểu cảm: vẫy tay, nhảy mừng, thả tim…
   const emoteBar = h('div', { class: 'emote-bar', role: 'group', 'aria-label': 'Biểu cảm', hidden: true },
-    Object.entries(EMOTES).map(([id, e]) => {
-      const b = h('button', { type: 'button', class: 'emote-btn', title: e.name, 'aria-label': e.name }, e.svg ? vitalIcon(e.svg) : e.icon);
+    Object.entries(EMOTES).filter(([, e]) => e.icon).map(([id, e]) => { // ho, sốt, run, mệt tự chạy theo sức khỏe, không cho chọn
+      const b = h('button', { type: 'button', class: 'emote-btn', title: e.name, 'aria-label': e.name }, e.icon);
       b.addEventListener('click', () => {
         onEmote?.(id);
         b.blur();

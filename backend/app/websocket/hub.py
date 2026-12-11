@@ -166,6 +166,20 @@ def zone_name(zone_id: str) -> str:
     return "Sảnh chính"
 
 
+def _read_xy(msg: dict[str, Any]) -> tuple[float, float] | None:
+    """Tọa độ client gửi, hoặc None nếu hỏng. Phải chặn NaN/vô cực: lọt vào Peer là vòng tick của mọi người lỗi theo."""
+    try:
+        x, y = float(msg["x"]), float(msg["y"])
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+    return (x, y) if math.isfinite(x) and math.isfinite(y) else None
+
+
+def _in_house_bounds(pos: tuple[float, float]) -> bool:
+    """Trong nhà chỉ chặn số vô lý (không ảnh hưởng tiền/vật phẩm)."""
+    return all(-200 <= v <= 2000 for v in pos)
+
+
 class Hub:
     def __init__(self) -> None:
         self.peers: dict[int, Peer] = {}
@@ -383,10 +397,10 @@ class Hub:
         if now - peer.last_move_msg < 0.8 / cfg.max_move_hz:
             return
         peer.last_move_msg = now
-        try:
-            x, y = float(msg["x"]), float(msg["y"])
-        except (KeyError, TypeError, ValueError):
+        pos = _read_xy(msg)
+        if pos is None:
             return
+        x, y = pos
         facing = msg.get("f") if msg.get("f") in FACINGS else peer.facing
         anim = msg.get("a") if msg.get("a") in ANIMS else "idle"
 
@@ -404,8 +418,8 @@ class Hub:
                     await self._send_room(peer)
             peer.db_dirty = True
             peer.last_move_wall = clock.utcnow()
-        elif not (math.isfinite(x) and math.isfinite(y) and -200 <= x <= 2000 and -200 <= y <= 2000):
-            return  # trong nhà: chỉ chặn số vô lý (không ảnh hưởng tiền/vật phẩm)
+        elif not _in_house_bounds(pos):
+            return
         step = math.hypot(x - peer.x, y - peer.y)
         peer.moved_px += step
         peer.rest_px += step
@@ -446,6 +460,9 @@ class Hub:
                 house_id = int(scene.split(":", 1)[1])
             except ValueError:
                 return
+            pos = _read_xy(msg)
+            if pos is None or not _in_house_bounds(pos):
+                return
             template_id = await asyncio.to_thread(self._house_template, peer.character_id, house_id)
             if template_id is None:
                 return
@@ -454,7 +471,7 @@ class Hub:
             peer.scene, peer.house_template = scene, template_id
             floor = msg.get("floor")  # nối lại mạng giữa chừng: đang đứng ở tầng trên
             peer.house_floor = floor if isinstance(floor, int) and 0 <= floor < 10 else 0
-            peer.x, peer.y = float(msg.get("x", 0)), float(msg.get("y", 0))
+            peer.x, peer.y = pos
         elif scene == "island":
             if peer.island_pos is None:
                 return

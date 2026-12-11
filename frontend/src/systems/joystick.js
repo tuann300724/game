@@ -6,8 +6,9 @@ const RADIUS = 48;
 const DEADZONE = 0.15;
 const NARROW_SCREEN = 900; // px — màn hẹp (điện thoại xoay ngang, cửa sổ nhỏ) cũng tự bật joystick
 
+/** Thao tác chính bằng ngón tay. Laptop màn cảm ứng vẫn dùng chuột là chính nên không tính (muốn joystick thì bật trong Cài đặt). */
 export function isTouchDevice() {
-  return window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  return window.matchMedia('(pointer: coarse)').matches;
 }
 
 /** Có hiện joystick không: theo cài đặt 'on' / 'off' / 'auto'. */

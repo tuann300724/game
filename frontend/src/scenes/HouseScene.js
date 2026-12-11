@@ -8,6 +8,7 @@ import { FURN_SCALE, blanketTexture, fixtureDef, furnitureTexture, isTopDown } f
 import { CanvasGestures } from '../systems/gestures.js';
 import { cellsOf, floorPlan, footprint, roomAllows, roomName, validateLayout } from '../systems/houseRules.js';
 import { MoveInput } from '../systems/input.js';
+import { worldZoom } from '../systems/camera.js';
 import { realtime } from '../systems/net.js';
 import { vitals } from '../systems/vitals.js';
 import { createVitalsChip } from '../ui/vitalsHud.js';
@@ -18,7 +19,6 @@ import { getSettings } from '../systems/settings.js';
 import { isTouchDevice } from '../systems/joystick.js';
 import { uiIcon } from '../systems/uiIcons.js';
 import { createActionButton } from '../ui/actionButton.js';
-import { createChat } from '../ui/chat.js';
 import { createDecorDock, createLayoutSheet, createStorageSheet, createStyleSheet, iconButton } from '../ui/decorUI.js';
 import { h, mountForScene } from '../ui/dom.js';
 import { openCookPanel, openGuestbook } from '../ui/housePanels.js';
@@ -32,7 +32,7 @@ const T = 32;
 const SPEED = 120;
 const BODY_HW = 7;
 const BODY_HH = 4;
-const WALK_ZOOM = 0.7; // cả tầng phải thu nhỏ hơn mức này mới vừa màn hình thì lúc đi lại camera bám theo người
+const WALK_ZOOM = 0.7; // thu cả tầng vừa màn hình mà nhỏ hơn mức này (so với cỡ nhân vật ngoài trời) thì lúc đi lại camera bám theo người
 const LANDSCAPE_PHONE = '(orientation: landscape) and (max-height: 500px)'; // khớp với styles.css
 const GREEN = 0x7fd8b9;
 const RED = 0xff8a8a;
@@ -69,6 +69,7 @@ export class HouseScene extends Phaser.Scene {
     this.fixed = null; // id thiết bị cố định đang chọn
     this.room = null;
     this.focus = null;
+    this.overview = false;
     this.changing = false;
     this.climbed = false;
     this.mapBtn = null;
@@ -88,7 +89,6 @@ export class HouseScene extends Phaser.Scene {
     this.env.start();
     this.events.once('shutdown', () => {
       for (const [type, fn] of this.netListeners ?? []) realtime.removeEventListener(type, fn);
-      this.chat?.destroy();
       this.env.stop();
       closePanel();
     });
@@ -222,15 +222,16 @@ export class HouseScene extends Phaser.Scene {
     }
     let zoom = Math.min((box.right - box.left) / (this.roomW + 24), (box.bottom - box.top) / (this.roomH + 24), 4);
     zoom = zoom >= 0.95 ? Math.max(1, Math.floor((zoom + 0.02) * 2) / 2) : Math.max(zoom, 0.3);
-    this.fit = { box, zoom };
+    const walk = worldZoom(width, height);
+    this.fit = { box, zoom, walk };
     this.view = {
       zoom,
       x: (box.left + box.right - this.roomW * zoom) / 2,
       y: (box.top + box.bottom - this.roomH * zoom) / 2,
     };
     this.focus = null;
-    this.following = !this.decorMode && zoom < WALK_ZOOM;
-    if (this.following) this.follow(1);
+    this.following = !this.decorMode && !this.overview && zoom < walk * WALK_ZOOM;
+    if (this.following) this.follow(walk);
     else this.applyView(false);
   }
 
@@ -446,21 +447,15 @@ export class HouseScene extends Phaser.Scene {
       tool('door', 'Ra ngoài', () => this.tryExit()));
     this.topBar = h('div', { class: 'house-top' },
       h('div', { class: 'house-title' }, this.info, createVitalsChip(this.gameData)), this.history, actions);
-    this.fitBtn = iconButton('fit', 'Vừa khung', () => this.fitCamera(), { cls: 'house-btn house-fit' });
+    this.fitBtn = iconButton('fit', 'Vừa khung', () => {
+      this.overview = true; // người chơi muốn nhìn cả tầng: giữ vậy tới khi ra khỏi nhà
+      this.fitCamera();
+    }, { cls: 'house-btn house-fit' });
     this.ui.append(this.topBar, this.fitBtn);
 
     this.moveInput = new MoveInput(this, this.ui);
     this.actionButton = createActionButton({ onPress: () => this.doAction(), keyHint: !isTouchDevice() });
     this.ui.append(this.actionButton.el);
-    this.chat = createChat({
-      maxLength: this.gameData.realtime.chat.max_length,
-      isTouch: isTouchDevice(),
-      pillLabel: 'Chat', // tên khu "Trong nhà" đã có ở thanh trên
-      onSend: (text) => {
-        if (!realtime.send({ type: 'chat', text })) this.chat.system('Chưa kết nối được máy chủ chat.');
-      },
-    });
-    this.ui.append(this.chat.el);
 
     const typing = () => isPanelOpen() || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? '');
     const key = (name, fn) => this.input.keyboard.on(`keydown-${name}`, (e) => !typing() && fn(e));
@@ -707,7 +702,7 @@ export class HouseScene extends Phaser.Scene {
     if (!this.pose) this.player.setPosition(this.pos.x, this.pos.y).setDepth(this.pos.y);
     if (moving) {
       this.trackRoom();
-      if (this.fit.zoom < WALK_ZOOM || this.focus) {
+      if (this.fit.zoom < this.fit.walk * WALK_ZOOM || this.focus) {
         this.focus = null;
         this.follow();
       }
@@ -896,17 +891,9 @@ export class HouseScene extends Phaser.Scene {
       realtime.addEventListener(type, handler);
       this.netListeners.push([type, handler]);
     };
-    const me = this.registry.get('character');
     on('snapshot', (m) => this.remotes.onSnapshot(m));
     on('gone', (m) => m.ids.forEach((id) => this.remotes.remove(id)));
-    on('room', (m) => this.chat.setRoom(m.room_name, m.history));
-    on('chat', (m) => {
-      this.chat.add(m.name, m.text);
-      this.remotes.bubble(m.from, m.text, m.from === me.id ? this.player : undefined);
-    });
-    on('chat_error', (m) => this.chat.system(m.message));
     on('welcome', () => this.enterRoom());
-    this.chat.setRoom('Trong nhà');
     this.enterRoom();
   }
 
