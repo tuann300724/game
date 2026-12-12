@@ -136,10 +136,12 @@ Mọi hành động gửi kèm `x, y` hiện tại; server kiểm tra vị trí 
 |---|---|---|
 | GET | `/api/v1/world/environment` | Giờ trong game, ngày/đêm, thời tiết, dự báo (giống nhau cho mọi người) |
 | GET | `/api/v1/inventory` | Túi đồ + thông tin nhân vật |
-| POST | `/api/v1/fishing/cast` | Quăng cần `{x, y}` → `session_id`, thời gian chờ cá cắn, thông số minigame kèm `seed` |
+| POST | `/api/v1/fishing/cast` | Quăng cần `{x, y, facing, power, bait, request_id}` → server tính điểm phao rơi. Xuống nước: trừ 1 mồi, 1 độ bền, trả `session_id`, thời gian chờ cá cắn, thông số minigame kèm `seed`. Rơi trên đất: `landed: false`, không mất gì. Gửi lại cùng `request_id` thì nhận lại lượt cũ, không trừ lần nữa |
 | POST | `/api/v1/fishing/reel` | `{session_id, toggles: [tick...]}` → server **chạy lại minigame** từ seed để tự biết thắng/thua, rồi mới chọn loài cá |
 | GET | `/api/v1/fishing/collection` | Sổ sưu tầm cá |
-| POST | `/api/v1/fishing/rod/upgrade` | Nâng cần câu (đứng trước Tiệm Cá) |
+| POST | `/api/v1/fishing/rods/buy` · `/rods/repair` | `{x, y, level}` — mua, sửa cần (đứng trước Tiệm Cá) |
+| POST | `/api/v1/fishing/bait/free` | Nhận mồi miễn phí khi hết mồi và không đủ xu, mỗi ngày một lần |
+| POST | `/api/v1/fishing/equip` | `{rod_level?, bait?}` — đổi cần, mồi đang dùng |
 | GET | `/api/v1/farm` | Các ô ruộng (đã quyết toán tăng trưởng tới hiện tại) |
 | POST | `/api/v1/farm/till` · `/plant` · `/water` · `/harvest` | `{x, y, tile_x, tile_y[, crop_id]}` |
 | POST | `/api/v1/shop/buy` · `/shop/sell` | `{x, y, shop_id, item_code, quantity}` |
@@ -148,6 +150,7 @@ Mọi hành động gửi kèm `x, y` hiện tại; server kiểm tra vị trí 
 ### Quy tắc chính
 
 - **Câu cá:** server hẹn giờ cá cắn (ngẫu nhiên theo cần câu) và cấp một `seed`. Minigame là mô phỏng **tất định**: bước cố định 60Hz, bộ sinh số mulberry32, viết giống hệt nhau ở `services/fishing_sim.py` và `systems/fishingSim.js`. Client chỉ gửi các tick bấm/thả. Server chạy lại đúng ván đó để quyết thắng/thua, và từ chối nếu kết quả cần nhiều thời gian chơi hơn thời gian thực đã trôi qua. Luật "dây chùng": không giữ liên tục quá `slack_seconds` (và trước lần giật cần đầu tiên) thì không tính tiến độ, nên ngồi im không thắng được. Server cũng từ chối nếu kéo trước lúc cá cắn, sớm hơn `min_reel_seconds` hoặc trễ hơn `max_reel_seconds`. Loài cá được quay theo trọng số: độ hiếm × thưởng cần câu × thưởng thời tiết ưa thích, lọc theo địa điểm, giờ trong game và cấp cần câu.
+- **Cần và mồi:** mỗi cần có tầm quăng, độ bền; mỗi mồi làm cá cắn nhanh hơn, tăng tỉ lệ cá hiếm. Mồi là vật phẩm trong túi (`bait_<id>`), cần đã mua nằm ở bảng `character_rods`, `characters.rod_level` là cần đang cầm. Giữ nút để lấy lực: quăng quá 70% tầm thì dễ gặp cá hiếm hơn, đúng 90–100% thì cá cắn nhanh hơn 15%. Mọi con số ở `data/fish.json` (`rods`, `baits`, `casting`, `free_help`).
 - **Làm nông:** cây lớn theo thời gian thực (kể cả khi offline). Đất ẩm trong `wet_duration_minutes` sau khi tưới. Mưa tự tưới, và đất còn ẩm thêm chừng ấy sau khi tạnh. Đất khô thì cây lớn chậm (`dry_growth_rate`); khô liên tục quá `wither_after_minutes` thì cây héo. Cây đã chín thì không héo.
 - **Ngày/đêm & thời tiết:** tính từ đồng hồ server. `day_length_minutes = 1440` nghĩa là trùng giờ thực Việt Nam; đặt nhỏ hơn (ví dụ 48) để ngày trôi nhanh khi thử nghiệm.
 
@@ -330,7 +333,7 @@ Chống gian lận và tối ưu:
   tặng sẵn (mẫu `housing.rules.starting_template`, mặc định *Nhà hai tầng*, bày sẵn nội thất cơ bản theo `housing.starting_furniture`), vườn rau (ô `F`), ao cá (`w`),
   biển (`~`) và bến thuyền. Người mới xuất hiện ngay trước cửa nhà. Không ai khác lên được đảo hay vào nhà.
 - **Sảnh chính** (`data/world.json`, `map_id = hub`): một thị trấn nhỏ — Làng Bông Gòn ở giữa, Phố Kẹo Ngọt và Phố Mây Hồng với dãy cửa hàng vào được bên trong, đường lát đá (ô `r`), đèn đường sáng về đêm, ghế, bồn hoa (`world.props`), Công Viên Đồng Hoa; nơi gặp gỡ — chat, NPC nhiệm vụ, Tạp Hóa Làng / Tiệm Cá / Xưởng Mộc để
-  **bán** nông sản, cá và **mua** hạt giống, quần áo, nội thất, nâng cần câu. Hồ và biển ở Sảnh vẫn câu cá được.
+  **bán** nông sản, cá và **mua** hạt giống, quần áo, nội thất, nâng cần câu. Câu cá ở hồ và biển của Sảnh hoặc bờ biển đảo nhà; ao nhà chỉ để nuôi cá.
 - **Đi thuyền:** đứng ở bến (trong `rules.dock_reach_px`) và bấm nút ⛵ → `POST /travel {x, y, to}`. Server kiểm tra vị trí như mọi hành động,
   đổi bản đồ, đặt nhân vật ở `arrival` của bản đồ đích và cập nhật luôn trạng thái realtime.
 - **Ngắm đảo (chỉ xem):** ở Sảnh, đứng gần người khác (≤ `rules.view_reach_px`) sẽ có nút 🏝️ → `GET /islands/{character_id}` trả ảnh chụp

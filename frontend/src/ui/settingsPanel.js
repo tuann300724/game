@@ -94,7 +94,7 @@ export function openSettings(actions) {
 const STEPS = [
   ['👋', 'Chào mừng tới Đảo Kẹo Bông!', 'Đi lại bằng WASD / phím mũi tên. Trên điện thoại, chạm và kéo ở nửa dưới bên trái màn hình (bật/tắt joystick trong ⚙️ Cài đặt).'],
   ['🏝️', 'Đảo của riêng bạn', 'Bạn có một hòn đảo riêng với căn nhà to, vườn rau và ao cá. Lại gần ruộng, mép nước, cửa nhà — nút tròn góc phải sẽ đổi theo. Bấm nút hoặc phím E / Space.'],
-  ['🎣', 'Câu cá & làm nông', 'Đứng sát ao/biển để câu, giữ cá trong vùng xanh. Ở Vườn rau: cuốc đất → gieo hạt → tưới → chờ cây lớn (kể cả khi bạn offline).'],
+  ['🎣', 'Câu cá & làm nông', 'Đứng sát hồ ở Sảnh chính hoặc bờ biển, giữ nút để lấy lực rồi thả ra để quăng cần; cá cắn thì giữ cá trong vùng xanh. Mỗi lần quăng tốn một mồi và một độ bền, mua mồi và sửa cần ở Tiệm Cá. Cá câu được có thể thả vào ao nhà để nuôi. Ở Vườn rau: cuốc đất → gieo hạt → tưới → chờ cây lớn (kể cả khi bạn offline).'],
   ['⛵', 'Sảnh chính', 'Ra bến thuyền để đi tới Sảnh chính: gặp mọi người, chat, bán nông sản/cá và mua hạt giống, nội thất. NPC ở đó giao nhiệm vụ hằng ngày (! là việc mới, ? là đã xong). Đứng gần ai đó để “Ngắm đảo” của họ.'],
   ['🧥', 'Giữ sức khỏe', 'Làm việc tốn thể lực: ngồi nghỉ (R), ăn uống hoặc ngủ trên giường để hồi. Trời mưa, tuyết thì về nhà mặc đồ ấm (Túi đồ → Quần áo, hoặc tủ quần áo trong nhà). Lỡ ốm thì ghé Nhà Thuốc ở Sảnh chính. Muốn chơi nhẹ nhàng hơn, bật Chế độ thư giãn trong Cài đặt.'],
   ['🏠', 'Nhà của bạn', 'Nhà đã có sẵn nội thất cơ bản — sắm thêm ở Xưởng Mộc (Sảnh chính) rồi về trang trí thật xinh. Nhấn Enter để chat khi ở Sảnh. Chúc vui!'],

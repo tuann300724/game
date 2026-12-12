@@ -16,13 +16,13 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.models import CollectionEntry, FishingSession, User
-from app.services import character_service, clock
+from app.services import character_service, clock, gear_service
 from app.services.environment import WeatherTimeline, game_clock, hour_in_ranges
 from app.services.fishing_sim import TICK_HZ, MinigameParams, simulate
 from app.services.errors import GameError
-from app.services.game_data import HUB_MAP, FishConfig, FishDef, WorldConfig, get_game_data
+from app.services.game_data import HOME_MAP, BaitDef, FishConfig, FishDef, WorldConfig, get_game_data
 from app.services.interaction import begin_action, distance_to_rect
-from app.services.inventory_service import add_item, bag_room, change_coins, lock_character
+from app.services.inventory_service import add_item, bag_room, lock_character, quantity_of, remove_item
 from app.services.progression import add_character_exp, add_skill_exp, get_skills
 from app.services.vitals_service import spend
 
@@ -35,22 +35,36 @@ def is_fish_available(fish: FishDef, location: str, hour: float, rod_level: int)
     return location in fish.locations and rod_level >= fish.min_rod_level and hour_in_ranges(hour, fish.hours)
 
 
-def fish_weights(cfg: FishConfig, location: str, hour: float, weather: str, rod_level: int) -> dict[str, float]:
-    """Trọng số từng loài: trọng số độ hiếm × thưởng của cần câu × thưởng thời tiết ưa thích."""
-    rod = cfg.rod(rod_level)
+def rarity_bonus(cfg: FishConfig, rod_level: int, bait: BaitDef | None = None, power: float = 0) -> dict[str, float]:
+    """Hệ số cá hiếm / huyền thoại: cần × mồi × quăng xa, không vượt trần trong data."""
+    rod, rules = cfg.rod(rod_level), cfg.casting
+    out = {}
+    for rarity, cap in rules.max_bonus.items():
+        bonus = rod.rarity_bonus.get(rarity, 1.0) * (bait.rarity_bonus.get(rarity, 1.0) if bait else 1.0)
+        if rarity == "rare" and power > rules.far_from:
+            bonus *= rules.far_rare_mult
+        out[rarity] = min(bonus, cap)
+    return out
+
+
+def fish_weights(cfg: FishConfig, location: str, hour: float, weather: str, rod_level: int,
+                 bait: BaitDef | None = None, power: float = 0) -> dict[str, float]:
+    """Trọng số từng loài: trọng số độ hiếm × thưởng của cần, mồi, quăng xa × thưởng thời tiết ưa thích."""
+    bonus = rarity_bonus(cfg, rod_level, bait, power)
     weights: dict[str, float] = {}
     for f in cfg.fish:
         if not is_fish_available(f, location, hour, rod_level):
             continue
-        w = cfg.rarities[f.rarity].weight * rod.rarity_bonus.get(f.rarity, 1.0)
+        w = cfg.rarities[f.rarity].weight * bonus.get(f.rarity, 1.0)
         if f.weather and weather in f.weather:
             w *= cfg.config.weather_bonus
         weights[f.id] = w
     return weights
 
 
-def fish_probabilities(cfg: FishConfig, location: str, hour: float, weather: str, rod_level: int) -> dict[str, float]:
-    weights = fish_weights(cfg, location, hour, weather, rod_level)
+def fish_probabilities(cfg: FishConfig, location: str, hour: float, weather: str, rod_level: int,
+                       bait: BaitDef | None = None, power: float = 0) -> dict[str, float]:
+    weights = fish_weights(cfg, location, hour, weather, rod_level, bait, power)
     total = sum(weights.values())
     return {k: v / total for k, v in weights.items()} if total > 0 else {}
 
@@ -89,20 +103,61 @@ def find_fishing_location(world: WorldConfig, cfg: FishConfig, x: float, y: floa
     return None
 
 
+_FACING = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
+
+
+def landing_spot(world: WorldConfig, x: float, y: float, facing: str, power: float, range_tiles: float) -> tuple[float, float]:
+    """Điểm phao rơi: theo hướng đang nhìn, xa theo lực, không quá tầm của cần và không ra ngoài bản đồ."""
+    dx, dy = _FACING[facing]
+    reach = min(max(power, 0.0), 1.0) * range_tiles * world.tile_size
+    edge_x, edge_y = world.width * world.tile_size - 1, world.height * world.tile_size - 1
+    return min(max(x + dx * reach, 0.0), edge_x), min(max(y + dy * reach, 0.0), edge_y)
+
+
+def location_at(world: WorldConfig, cfg: FishConfig, x: float, y: float) -> str | None:
+    """Địa điểm câu của đúng ô chứa điểm (x, y), hoặc None nếu là đất."""
+    ch = world.tile_char(int(x // world.tile_size), int(y // world.tile_size))
+    return next((loc_id for loc_id, loc in cfg.locations.items() if ch in loc.tiles), None)
+
+
 # ---------------- Luồng nghiệp vụ ----------------
-def cast(db: Session, user: User, x: float, y: float) -> dict[str, Any]:
+def cast(db: Session, user: User, x: float, y: float, facing: str, power: float, bait_id: str,
+         request_id: str) -> dict[str, Any]:
     data = get_game_data()
+    cfg = data.fish
+    character = character_service.get_character(db, user)
+    lock_character(db, character.id)
+    # Gửi lại vì mất mạng hoặc bấm trùng: trả đúng phiên cũ, không trừ mồi và độ bền lần nữa
+    again = db.scalar(select(FishingSession).where(FishingSession.character_id == character.id,
+                                                   FishingSession.request_id == request_id))
+    if again is not None:
+        return _cast_payload(again)
     ctx = begin_action(db, user, x, y, cooldown="fishing_cast")
     character = ctx.character
-    from app.services.character_service import map_of
+    db.refresh(character, ["rod_level", "bait_id"])
 
-    location = find_fishing_location(map_of(character), data.fish, character.pos_x, character.pos_y)
+    rod = cfg.rod(character.rod_level)
+    owned = gear_service.owned_rod(db, character.id, rod.level)
+    if owned is None or owned.durability <= 0:
+        raise GameError("ROD_BROKEN", f"{rod.name} gãy mất rồi. Mang tới Tiệm Cá sửa, hoặc đổi cần khác nhé.", 409)
+    bait = gear_service.require_bait(db, character, bait_id)
+
+    world = character_service.map_of(character)
+    spot = landing_spot(world, character.pos_x, character.pos_y, facing, power, rod.range_tiles)
+    location = location_at(world, cfg, *spot)
     if location is None:
-        raise GameError("NOT_NEAR_WATER", "Hãy đứng sát mép hồ hoặc biển để quăng cần nhé.", 409)
-
-    if not any(bag_room(db, character.id, f"fish_{f.id}") for f in data.fish.fish if location in f.locations):
+        db.commit()  # chỉ lưu vị trí; hụt thì không mất mồi, độ bền, thể lực
+        return {"landed": False, "message": "Hụt rồi! Phao rơi trên đất mất."}
+    if location == "lake" and character.map_id == HOME_MAP:
+        raise GameError("HOME_POND", "Ao nhà chỉ để nuôi cá thôi, muốn câu thì ra hồ ở Sảnh hoặc bờ biển nhé.", 409)
+    if not any(bag_room(db, character.id, f"fish_{f.id}") for f in cfg.fish if location in f.locations):
         raise GameError("BAG_FULL", "Túi đầy rồi, không chứa thêm được con cá nào. Bán bớt hoặc cất vào kho nhé.", 409)
     spend(db, character, "fish", "fishing_cast")
+
+    owned.durability -= 1
+    remove_item(db, character.id, bait.item_code, 1)
+    character.bait_id = bait.id
+    switched = gear_service.settle_bait(db, character)
 
     # Mỗi nhân vật chỉ có một phiên câu đang mở
     db.execute(
@@ -110,31 +165,51 @@ def cast(db: Session, user: User, x: float, y: float) -> dict[str, Any]:
         .where(FishingSession.character_id == character.id, FishingSession.status == "active")
         .values(status="cancelled", resolved_at=ctx.now)
     )
-    rod = data.fish.rod(character.rod_level)
-    delay = rng.uniform(*rod.bite_seconds)
-    seed = rng.getrandbits(32)
+    delay = rng.uniform(*rod.bite_seconds) * (1 - bait.bite_faster)
+    if power >= cfg.casting.perfect_from:
+        delay *= cfg.casting.perfect_bite_mult
     session = FishingSession(
-        seed=seed,
         id=str(uuid.uuid4()),
+        request_id=request_id,
+        seed=rng.getrandbits(32),
         character_id=character.id,
         location=location,
-        rod_level=character.rod_level,
+        rod_level=rod.level,
+        bait_id=bait.id,
+        power=power,
+        spot_x=spot[0],
+        spot_y=spot[1],
         cast_at=ctx.now,
         bite_at=ctx.now + timedelta(seconds=delay),
         status="active",
     )
     db.add(session)
     db.commit()
+    out_of = quantity_of(db, character.id, bait.item_code) == 0
+    notice = None
+    if switched:
+        notice = f"Hết {bait.name}, đã chuyển sang {switched.name}."
+    elif out_of:
+        notice = f"Đây là con {bait.name} cuối cùng. Nhớ ghé Tiệm Cá mua thêm mồi nhé!"
+    return {**_cast_payload(session), "notice": notice}
 
-    loc = data.fish.locations[location]
-    params = minigame_params(location, character.rod_level)
+
+def _cast_payload(session: FishingSession) -> dict[str, Any]:
+    cfg = get_game_data().fish
+    params = minigame_params(session.location, session.rod_level)
     return {
+        "landed": True,
         "session_id": session.id,
-        "location": location,
-        "location_name": loc.name,
-        "bite_in_seconds": round(delay, 3),
-        "minigame": {**params.__dict__, "seed": seed, "tick_hz": TICK_HZ,
-                     "max_seconds": data.fish.config.max_reel_seconds},
+        "location": session.location,
+        "location_name": cfg.locations[session.location].name,
+        "spot": {"x": session.spot_x, "y": session.spot_y},
+        "rod_level": session.rod_level,
+        "bait": session.bait_id,
+        "perfect": (session.power or 0) >= cfg.casting.perfect_from,
+        "notice": None,
+        "bite_in_seconds": max(0.0, round((session.bite_at - clock.utcnow()).total_seconds(), 2)),
+        "minigame": {**params.__dict__, "seed": session.seed, "tick_hz": TICK_HZ,
+                     "max_seconds": cfg.config.max_reel_seconds},
     }
 
 
@@ -210,7 +285,8 @@ def reel(db: Session, user: User, session_id: str, toggles: list[int]) -> dict[s
     env = data.environment
     hour = game_clock(session.bite_at, env).hour_float
     weather = WeatherTimeline(env).weather_at(session.bite_at)
-    probs = fish_probabilities(cfg, session.location, hour, weather, session.rod_level)
+    probs = fish_probabilities(cfg, session.location, hour, weather, session.rod_level,
+                               cfg.baits_by_id().get(session.bait_id), session.power or 0)
     fish_id = roll_fish(rng, probs)
     if fish_id is None:
         return finish("escaped", "Lúc này chẳng có con cá nào quanh đây…")
@@ -297,27 +373,3 @@ def collection(db: Session, user: User) -> dict[str, Any]:
             "best_size": e.best_size if e else None,
         })
     return {"total": len(cfg.fish), "caught": len(entries), "fish": out}
-
-
-def upgrade_rod(db: Session, user: User, x: float, y: float) -> dict[str, Any]:
-    """Nâng cấp cần câu ở Tiệm Cá: cần đủ cấp kỹ năng câu cá và đủ xu."""
-    from app.services.shop_service import require_shop_nearby
-
-    data = get_game_data()
-    ctx = begin_action(db, user, x, y, cooldown="shop", map_id=HUB_MAP)
-    character = ctx.character
-    shop = require_shop_nearby(character, lambda s: s.sells_rods)
-    if character.rod_level >= len(data.fish.rods):
-        raise GameError("ROD_MAX", "Cần câu của bạn đã là loại tốt nhất rồi!", 409)
-    nxt = data.fish.rod(character.rod_level + 1)
-    fishing_level = get_skills(db, character.id)["fishing"].level
-    if fishing_level < nxt.required_fishing_level:
-        raise GameError(
-            "SKILL_TOO_LOW",
-            f"Cần kỹ năng Câu cá cấp {nxt.required_fishing_level} để dùng {nxt.name}.",
-            409,
-        )
-    change_coins(db, character, -nxt.price, "rod_upgrade", ref=f"{shop.id}:{nxt.level}")
-    character.rod_level = nxt.level
-    db.commit()
-    return {"message": f"Đã nâng cấp lên {nxt.name}!", "rod_level": nxt.level, "rod_name": nxt.name}

@@ -21,11 +21,28 @@
     "lake": {"name": "Hồ",   "tiles": ["w"], "minigame": {"fish_speed": 0.58, "progress_gain": 0.36, "progress_loss": 0.10}},
     "sea":  {"name": "Biển", "tiles": ["~"], "minigame": {"fish_speed": 0.72, "progress_gain": 0.34, "progress_loss": 0.12}}
   },
+  "casting": {
+    "cycle_seconds": 1.0,
+    "perfect_from": 0.9,
+    "perfect_bite_mult": 0.85,
+    "far_from": 0.7,
+    "far_rare_mult": 1.2,
+    "low_durability": 0.2,
+    "bait_fill_to": 50,
+    "max_bonus": {"rare": 4.0, "legendary": 6.0}
+  },
+  "free_help": {"bait": "worm", "bait_quantity": 5, "rod_level": 1},
+  "baits": [
+    {"id": "worm",    "name": "Giun đất",      "price": 3,  "required_fishing_level": 1, "bite_faster": 0,   "rarity_bonus": {"rare": 1.0, "legendary": 1.0}, "color": "#e07a8a"},
+    {"id": "dough",   "name": "Bột bánh thơm", "price": 10, "required_fishing_level": 2, "bite_faster": 0.2, "rarity_bonus": {"rare": 1.2, "legendary": 1.0}, "color": "#f3c46b"},
+    {"id": "shrimp",  "name": "Tép tươi",      "price": 25, "required_fishing_level": 4, "bite_faster": 0.3, "rarity_bonus": {"rare": 1.6, "legendary": 1.3}, "color": "#ff8a5c"},
+    {"id": "sparkle", "name": "Mồi Lấp Lánh",  "price": 80, "required_fishing_level": 8, "bite_faster": 0.4, "rarity_bonus": {"rare": 2.0, "legendary": 2.0}, "color": "#9d7bff", "glow": true}
+  ],
   "rods": [
-    {"level": 1, "name": "Cần Tre",          "price": 0,     "required_fishing_level": 1,  "bite_seconds": [2.0, 11.0], "zone_size": 0.38, "rarity_bonus": {"common": 1, "rare": 1.0, "legendary": 1.0}},
-    {"level": 2, "name": "Cần Gỗ Thông",     "price": 800,   "required_fishing_level": 3,  "bite_seconds": [1.8, 9.0],  "zone_size": 0.42, "rarity_bonus": {"common": 1, "rare": 1.4, "legendary": 1.5}},
-    {"level": 3, "name": "Cần Bạc Lấp Lánh", "price": 3000,  "required_fishing_level": 6,  "bite_seconds": [1.5, 7.5],  "zone_size": 0.46, "rarity_bonus": {"common": 1, "rare": 1.8, "legendary": 2.5}},
-    {"level": 4, "name": "Cần Cầu Vồng",     "price": 10000, "required_fishing_level": 10, "bite_seconds": [1.2, 6.0],  "zone_size": 0.50, "rarity_bonus": {"common": 1, "rare": 2.2, "legendary": 4.0}}
+    {"level": 1, "name": "Cần Tre",          "price": 0,     "required_fishing_level": 1,  "bite_seconds": [2.0, 11.0], "zone_size": 0.38, "rarity_bonus": {"common": 1, "rare": 1.0, "legendary": 1.0}, "range_tiles": 3, "durability": 40, "repair_cost": 20, "line_color": "#f4ead2"},
+    {"level": 2, "name": "Cần Gỗ Thông",     "price": 800,   "required_fishing_level": 3,  "bite_seconds": [1.8, 9.0],  "zone_size": 0.42, "rarity_bonus": {"common": 1, "rare": 1.4, "legendary": 1.5}, "range_tiles": 4.5, "durability": 60, "repair_cost": 60, "line_color": "#d8f0c8"},
+    {"level": 3, "name": "Cần Bạc Lấp Lánh", "price": 3000,  "required_fishing_level": 6,  "bite_seconds": [1.5, 7.5],  "zone_size": 0.46, "rarity_bonus": {"common": 1, "rare": 1.8, "legendary": 2.5}, "range_tiles": 6, "durability": 90, "repair_cost": 150, "line_color": "#cfe6ff"},
+    {"level": 4, "name": "Cần Cầu Vồng",     "price": 10000, "required_fishing_level": 10, "bite_seconds": [1.2, 6.0],  "zone_size": 0.50, "rarity_bonus": {"common": 1, "rare": 2.2, "legendary": 4.0}, "range_tiles": 8, "durability": 130, "repair_cost": 350, "line_color": "#ffc2ea"}
   ],
   "fish": [
     {"id": "ro_phi_hong",  "name": "Cá Rô Phi Hồng",      "rarity": "common",    "locations": ["lake"], "hours": [[0, 24]],          "weather": [],        "price": 30,   "exp": 6,   "size": [12, 28],   "min_rod_level": 1, "color": "#ffb3c7"},

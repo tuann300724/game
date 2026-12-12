@@ -17,10 +17,10 @@ function rewardText(r) {
 const STATUS = { offered: 'Chưa nhận', accepted: 'Đang làm', completed: 'Xong — về gặp NPC', claimed: 'Đã nhận thưởng' };
 
 const QUEST_HINTS = {
-  cau_3_ca: 'Đứng sát mép Hồ Ánh Trăng hoặc Bờ Biển, nhấn E / Space để quăng cần câu.',
-  cau_ca_ho: 'Đến Hồ Ánh Trăng (phía Bắc Sảnh Chính) hoặc Ao cá ở Đảo Nhà để câu cá hồ.',
+  cau_3_ca: 'Đứng sát mép Hồ Ánh Trăng hoặc Bờ Biển, giữ E / Space (hoặc nút câu) rồi thả ra để quăng cần.',
+  cau_ca_ho: 'Đến Hồ Ánh Trăng (phía Bắc Sảnh Chính) để câu cá hồ. Ao ở Đảo Nhà chỉ để nuôi cá.',
   cau_ca_bien: 'Ra Bờ Biển (phía Đông / Nam đảo) và quăng cần để câu cá biển.',
-  cau_ca_hiem: 'Dùng cần câu cấp cao, câu vào khung giờ đặc biệt hoặc trời mưa để dễ gặp cá hiếm.',
+  cau_ca_hiem: 'Dùng cần và mồi xịn, quăng xa, câu vào khung giờ đặc biệt hoặc trời mưa để dễ gặp cá hiếm.',
   gieo_4_hat: 'Về Đảo Nhà, ra khu Vườn rau, cuốc đất (E) rồi chọn hạt giống để gieo.',
   thu_hoach_5: 'Về Đảo Nhà, tưới nước cho ruộng và thu hoạch nông sản khi cây chín.',
   thu_hoach_ca_rot: 'Về Đảo Nhà, gieo hạt Cà rốt ở Vườn rau, tưới nước và thu hoạch 3 củ.',
@@ -78,15 +78,17 @@ function resolveQuestTarget(q, ctx) {
   // Đang làm -> dẫn tới khu vực thực hiện nhiệm vụ
   switch (q.quest_id) {
     case 'cau_ca_ho':
-      return isHub
-        ? { x: 47 * s + 16, y: 18 * s + 16, name: 'Hồ Ánh Trăng', label: 'Chỉ đường tới Hồ Ánh Trăng' }
-        : findZone('pond') || findZone('lake');
+      if (!isHub) {
+        const dock = dockTarget();
+        return dock ? { ...dock, label: 'Ra Sảnh câu cá hồ' } : null;
+      }
+      return { x: 47 * s + 16, y: 15 * s + 16, name: 'Hồ Ánh Trăng', label: 'Chỉ đường tới Hồ Ánh Trăng' };
     case 'cau_ca_bien':
     case 'cau_3_ca':
     case 'cau_ca_hiem':
       return isHub
-        ? { x: 58 * s + 16, y: 24 * s + 16, name: 'Bờ Biển', label: 'Chỉ đường tới Bờ Biển' }
-        : findZone('pond') || { x: 35 * s, y: 12 * s, name: 'Ao cá / Bờ biển' };
+        ? { x: 62 * s + 16, y: 24 * s + 16, name: 'Bờ Biển', label: 'Chỉ đường tới Bờ Biển' }
+        : { x: 2 * s + 16, y: 13 * s + 16, name: 'Bờ Biển', label: 'Chỉ đường tới Bờ Biển' };
     case 'gieo_4_hat':
     case 'thu_hoach_5':
     case 'thu_hoach_ca_rot':

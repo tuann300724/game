@@ -1,0 +1,55 @@
+{
+  "levels": [
+    {"level": 1, "capacity": 8,  "price": 0},
+    {"level": 2, "capacity": 12, "price": 1500},
+    {"level": 3, "capacity": 16, "price": 4000},
+    {"level": 4, "capacity": 20, "price": 9000}
+  ],
+  "fed_hours": 24,
+  "sizes": [
+    {"id": "small",  "name": "Bé",  "after_fed_hours": 0,   "scale": 0.62},
+    {"id": "medium", "name": "Vừa", "after_fed_hours": 48,  "scale": 0.8},
+    {"id": "large",  "name": "Lớn", "after_fed_hours": 120, "scale": 1}
+  ],
+  "large_price_mult": 1.5,
+  "nickname_max_length": 16,
+  "styles": {
+    "school": {"speed": 26, "turn": 3.0, "beat": 2.6, "sway": 0.11, "width": 0.3,  "tail": "fork",  "glide": 0.25, "depth": [0.15, 0.6]},
+    "cruise": {"speed": 19, "turn": 2.1, "beat": 1.8, "sway": 0.12, "width": 0.34, "tail": "round", "glide": 0.4,  "depth": [0.15, 0.75]},
+    "slow":   {"speed": 13, "turn": 1.3, "beat": 1.2, "sway": 0.12, "width": 0.34, "tail": "round", "glide": 0.5,  "depth": [0.3, 0.9]},
+    "eel":    {"speed": 16, "turn": 2.2, "beat": 1.7, "sway": 0.17, "width": 0.16, "tail": "taper", "glide": 0.1,  "depth": [0.4, 0.9]},
+    "hover":  {"speed": 8,  "turn": 1.6, "beat": 1.4, "sway": 0.07, "width": 0.62, "tail": "stub",  "glide": 0.3,  "depth": [0.1, 0.6], "fin_beat": 6},
+    "ray":    {"speed": 14, "turn": 1.2, "beat": 0.9, "sway": 0.08, "width": 0.8,  "tail": "whip",  "glide": 0.5,  "depth": [0.5, 0.95]},
+    "legend": {"speed": 17, "turn": 1.7, "beat": 1.3, "sway": 0.15, "width": 0.28, "tail": "veil",  "glide": 0.35, "depth": [0.1, 0.6]},
+    "bottom": {"speed": 0,  "turn": 0,   "beat": 0,   "sway": 0,    "width": 1,    "tail": "none",  "glide": 0,    "depth": [1, 1]}
+  },
+  "species": {
+    "ro_phi_hong":  {"style": "cruise", "length": 27, "pattern": "bands"},
+    "diec_bac":     {"style": "school", "length": 23, "pattern": "scales"},
+    "chep_keo":     {"style": "cruise", "length": 31, "pattern": "patches", "mark": "#ff8fb0"},
+    "bong_sua":     {"style": "school", "length": 21, "pattern": "dots"},
+    "trau_xanh":    {"style": "cruise", "length": 30, "pattern": "bands", "mark": "#4f9a78"},
+    "sac_buom":     {"style": "school", "length": 22, "pattern": "bands", "mark": "#6f9df0"},
+    "com_lap_lanh": {"style": "school", "length": 20, "pattern": "line", "mark": "#5f9fd8"},
+    "thu_may":      {"style": "cruise", "length": 32, "pattern": "scales", "mark": "#4f72b8"},
+    "noc_bong":     {"style": "hover",  "length": 23, "pattern": "dots", "mark": "#d89a3a"},
+    "trich_bac":    {"style": "school", "length": 23, "pattern": "line", "mark": "#5f8fa8"},
+    "chuon_bien":   {"style": "school", "length": 25, "pattern": "line", "mark": "#4a8fc0", "fins": 1.7},
+    "so_hong":      {"style": "bottom", "length": 16},
+    "koi_dao":      {"style": "cruise", "length": 33, "pattern": "patches", "base": "#fff4ea", "mark": "#ff7d55"},
+    "tre_dem":      {"style": "slow",   "length": 35, "pattern": "dots", "mark": "#4d3f60"},
+    "tai_tuong":    {"style": "slow",   "length": 34, "pattern": "scales", "mark": "#e8699a"},
+    "luon_vang":    {"style": "eel",    "length": 42, "pattern": "dots", "mark": "#d0902a"},
+    "he_cam":       {"style": "school", "length": 21, "pattern": "bands", "mark": "#fffaf5"},
+    "muc_dau":      {"style": "hover",  "length": 28, "pattern": "dots", "mark": "#ffe08a"},
+    "kiem_bac":     {"style": "slow",   "length": 40, "pattern": "line", "mark": "#5f74b0"},
+    "ngua_bien":    {"style": "hover",  "length": 20, "pattern": "bands", "mark": "#ff9f6a"},
+    "duoi_lam":     {"style": "ray",    "length": 38, "pattern": "dots", "mark": "#dffaf4"},
+    "cau_vong":     {"style": "legend", "length": 46, "pattern": "rainbow"},
+    "rong_ngoc":    {"style": "legend", "length": 52, "pattern": "scales", "mark": "#3fae92"},
+    "thien_nga":    {"style": "legend", "length": 47, "pattern": "line", "mark": "#ffc2d4"},
+    "mat_trang":    {"style": "legend", "length": 44, "pattern": "dots", "mark": "#cfd4ee"},
+    "nang_tien":    {"style": "legend", "length": 49, "pattern": "patches", "mark": "#ffd6f0"},
+    "voi_bong":     {"style": "slow",   "length": 58, "pattern": "patches", "mark": "#fff6fa", "fins": 1.3}
+  }
+}

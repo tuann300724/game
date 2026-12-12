@@ -11,9 +11,10 @@ const MAX_CATCHUP_TICKS = 6; // tab bị khựng thì chỉ chạy bù tối đa
 /**
  * Mọi thông số (kể cả vật lý, seed, giới hạn tick) đến từ server, gốc ở data/fish.json.
  * @param {object} params minigame trong kết quả /fishing/cast
+ * @param {(sim: object, holding: boolean) => void} [onFrame] gọi mỗi khung hình để cảnh chơi vẽ giằng co; chỉ được đọc sim
  * @returns {Promise<{toggles: number[], result: 'win'|'lose'|'giveup'}>}
  */
-export function playFishingMinigame(params) {
+export function playFishingMinigame(params, onFrame) {
   return new Promise((resolve) => {
     const zone = h('div', { class: 'fm-zone', style: { height: `${params.zone_size * 100}%` } });
     const fish = h('img', { class: 'fm-fish', src: fishIcon('', '#8fb8de'), alt: '' });
@@ -56,7 +57,8 @@ export function playFishingMinigame(params) {
     const onKey = (e) => {
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
         e.preventDefault();
-        holding = e.type === 'keydown';
+        // Phím còn giữ từ trước lúc mở bảng chỉ phát keydown lặp lại: không tính là đang kéo
+        if (!e.repeat) holding = e.type === 'keydown';
       }
     };
     overlay.addEventListener('pointerdown', press);
@@ -115,6 +117,7 @@ export function playFishingMinigame(params) {
           : '';
 
       if (sim.result) return finish(sim.result);
+      onFrame?.(sim, simHolding);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);

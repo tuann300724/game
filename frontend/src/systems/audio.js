@@ -149,6 +149,71 @@ class AudioFX {
     this.tone(1318, 0.12, { type: 'square', volume: 0.12, delay: 0.1 });
   }
 
+  /** Vung cần: vút một cái. */
+  whoosh() {
+    this.noise(0.22, { freq: 700, q: 1.2, volume: 0.22, sweepTo: 3200 });
+  }
+
+  /** Quăng hoàn hảo: tiếng ngân trong veo. */
+  perfect() {
+    [1047, 1568, 2093].forEach((f, i) => this.tone(f, 0.35, { type: 'triangle', volume: 0.2, delay: i * 0.07 }));
+  }
+
+  /** Cần câu gãy "rắc". */
+  crack() {
+    this.noise(0.08, { freq: 2200, q: 0.8, volume: 0.4 });
+    this.noise(0.18, { freq: 900, q: 0.7, volume: 0.35, type: 'lowpass', sweepTo: 200, delay: 0.06 });
+    this.tone(240, 0.2, { type: 'square', volume: 0.15, slideTo: 70, delay: 0.03 });
+  }
+
+  /** Giọt nước nhỏ "tõm". */
+  plop(volume = 0.22) {
+    this.tone(420 + Math.random() * 160, 0.11, { volume, slideTo: 900 });
+  }
+
+  /** Cá đớp mồi. */
+  munch() {
+    this.tone(300 + Math.random() * 80, 0.06, { volume: 0.14, slideTo: 620 });
+    this.noise(0.05, { freq: 1600, q: 2, volume: 0.06, delay: 0.03 });
+  }
+
+  /** Vật rơi xuống nước "bõm". */
+  plunge(power = 1) {
+    this.tone(190, 0.22, { volume: 0.3 * power, slideTo: 70 });
+    this.noise(0.35, { freq: 1200, q: 0.7, volume: 0.26 * power, type: 'lowpass', sweepTo: 350, delay: 0.02 });
+    this.tone(500, 0.1, { volume: 0.12 * power, slideTo: 950, delay: 0.12 });
+  }
+
+  /** Cá rỉa mồi. */
+  nibble() {
+    this.tone(720, 0.05, { type: 'triangle', volume: 0.12, slideTo: 560 });
+  }
+
+  /** Dây căng kêu ken két; level 0..1. */
+  strain(level) {
+    this.tone(150 + level * 130, 0.07, { type: 'sawtooth', volume: 0.025 + level * 0.03, slideTo: 170 + level * 190 });
+  }
+
+  /** Giật cần: bật cần + nước nổ tung; power 1 = cá thường .. 2 = huyền thoại. */
+  yank(power = 1) {
+    this.tone(180, 0.18, { type: 'triangle', volume: 0.3, slideTo: 760 });
+    this.noise(0.2, { freq: 900, q: 1, volume: 0.25, sweepTo: 4200 });
+    this.noise(0.3 + power * 0.25, { freq: 2600, q: 0.6, volume: 0.28 + power * 0.1, type: 'lowpass', sweepTo: 380, delay: 0.05 });
+    this.tone(95, 0.25, { volume: Math.min(0.5, 0.3 * power), slideTo: 48, delay: 0.04 });
+    for (let i = 0; i < 5; i++) this.tone(700 + Math.random() * 700, 0.06, { volume: 0.06, slideTo: 1500, delay: 0.3 + i * 0.07 });
+  }
+
+  /** Dây câu đứt. */
+  snap() {
+    this.tone(1400, 0.09, { type: 'square', volume: 0.12, slideTo: 240 });
+    this.noise(0.1, { freq: 3500, q: 2, volume: 0.2 });
+  }
+
+  /** Cá hiếm, huyền thoại lên khỏi mặt nước. */
+  wonder() {
+    [784, 988, 1175, 1568, 1976].forEach((f, i) => this.tone(f, 0.5, { volume: 0.14, delay: i * 0.09 }));
+  }
+
   reelTick() {
     this.tone(1800, 0.02, { type: 'square', volume: 0.04 });
   }

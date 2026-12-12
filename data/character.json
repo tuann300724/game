@@ -613,7 +613,8 @@
   ],
   "starting_items": {
     "seed_carrot": 6,
-    "seed_sunflower": 3
+    "seed_sunflower": 3,
+    "bait_worm": 20
   },
   "starting_rod_level": 1,
   "look_options": {

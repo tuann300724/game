@@ -50,9 +50,15 @@ class Character(Base):
     coins: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     level: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     exp: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
-    # Giai đoạn 3: cấp cần câu hiện tại
     # Cấp balo (data/items.json → backpacks)
     bag_level: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    # Cấp ao cá (data/pond.json → levels)
+    pond_level: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    # Cần và mồi đang dùng (các cần đã mua nằm ở bảng character_rods)
+    bait_id: Mapped[str] = mapped_column(String(32), nullable=False, default="worm", server_default="worm")
+    # Ngày (lịch trong game) nhận cứu trợ gần nhất ở Tiệm Cá
+    free_bait_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    free_repair_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
     rod_level: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)

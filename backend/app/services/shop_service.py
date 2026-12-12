@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.models import Character, User
+from app.services import gear_service
 from app.services.errors import GameError
 from app.services.game_data import ShopDef, get_game_data
 from app.services.interaction import begin_action
@@ -53,11 +54,16 @@ def _check_qty(qty: int) -> None:
 
 
 def locked_reason(db: Session, character: Character, item_code: str) -> str | None:
-    """Lý do chưa mua được vì thiếu kỹ năng (hạt giống)."""
+    """Lý do chưa mua được vì thiếu kỹ năng (hạt giống, mồi câu)."""
     data = get_game_data()
     item = data.items.get(item_code)
-    if item is None or item.category != "seed":
+    if item is None or item.category not in ("seed", "bait"):
         return None
+    if item.category == "bait":
+        bait = data.fish.baits_by_id()[item.ref_id]
+        if get_skills(db, character.id)["fishing"].level >= bait.required_fishing_level:
+            return None
+        return f"Cần kỹ năng Câu cá cấp {bait.required_fishing_level} để mua {bait.name}."
     crop = data.crops.crop_by_id()[item.ref_id]
     if get_skills(db, character.id)["farming"].level >= crop.min_farming_level:
         return None
@@ -73,7 +79,9 @@ def buy(db: Session, user: User, x: float, y: float, shop_id: str, item_code: st
     shop = get_shop(shop_id)
     item = data.items.get(item_code)
     entry = shop.entry(item_code)
-    if item is None or not (entry or (item.category == "medicine" and shop.sells_medicine)):
+    if item is None or not (
+        entry or (item.category == "medicine" and shop.sells_medicine) or (item.category == "bait" and shop.sells_rods)
+    ):
         raise GameError("NOT_FOR_SALE", "Tiệm này không bán món đó.", 409)
     if item.category == "medicine":
         rate_limiter.hit("medicine", f"u{user.id}")
@@ -94,6 +102,8 @@ def buy(db: Session, user: User, x: float, y: float, shop_id: str, item_code: st
         storage_service.deliver(db, character, {item_code: qty})
     else:
         inventory = [{"item_code": item_code, "quantity": add_item(db, character.id, item_code, qty)}]
+        if item.category == "bait":
+            gear_service.settle_bait(db, character)
     db.commit()
     return {
         "message": f"Đã mua {qty} {item.name}, hết {total} xu." + (" Hàng đã về kho ở nhà." if deliver else ""),

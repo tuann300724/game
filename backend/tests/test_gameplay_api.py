@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+import uuid
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,11 +13,16 @@ from app.services.game_data import get_game_data
 from tests.conftest import FakeClock, place
 
 T = 32
-LAKE_SHORE = {"x": 47 * T + 16, "y": 18 * T + 16}   # Sảnh: đầu cầu cá, sát mép hồ
+LAKE_SHORE = {"x": 47 * T + 16, "y": 15 * T + 16}   # Sảnh: trên cầu giữa hồ
 FARM_PATH = {"x": 25 * T + 16, "y": 17 * T + 16}    # đảo riêng: lối đi giữa hai luống
 FARM_TILE = {"tile_x": 25, "tile_y": 16}
 GENERAL_SHOP = {"x": 1040, "y": 670}                # trước cửa Tạp Hóa Làng
 FISH_SHOP = {"x": 1168, "y": 670}                   # trước cửa Tiệm Cá
+
+
+def cast_at(pos: dict[str, float], **kw) -> dict:
+    """Thân yêu cầu quăng cần: mặc định nhìn sang trái, lực vừa, mồi giun."""
+    return {**pos, "facing": "left", "power": 0.5, "bait": "worm", "request_id": str(uuid.uuid4()), **kw}
 
 
 def play_well(minigame: dict) -> tuple[list[int], int]:
@@ -53,12 +59,12 @@ def test_fishing_flow(client: TestClient, clock: FakeClock, player: dict[str, st
 
     # Đứng giữa quảng trường thì không câu được
     clock.advance(1)
-    far = client.post("/api/v1/fishing/cast", headers=player, json={"x": 1040, "y": 688})
-    assert far.status_code == 409 and far.json()["error_code"] == "NOT_NEAR_WATER"
+    far = client.post("/api/v1/fishing/cast", headers=player, json=cast_at({"x": 1040, "y": 688}))
+    assert far.status_code == 200 and far.json()["landed"] is False
 
     # Đi tới mép hồ rồi quăng cần
     clock.advance(4)
-    cast = client.post("/api/v1/fishing/cast", headers=player, json=LAKE_SHORE)
+    cast = client.post("/api/v1/fishing/cast", headers=player, json=cast_at(LAKE_SHORE))
     assert cast.status_code == 200, cast.text
     body = cast.json()
     assert body["location"] == "lake" and "fish" not in body  # server không lộ loài cá
@@ -72,7 +78,7 @@ def test_fishing_flow(client: TestClient, clock: FakeClock, player: dict[str, st
 
     # Chỉ khai "thắng" như kiểu cũ (không có nhịp bấm) → server tự chạy lại ván và thấy thua
     clock.advance(2)
-    body = client.post("/api/v1/fishing/cast", headers=player, json=LAKE_SHORE).json()
+    body = client.post("/api/v1/fishing/cast", headers=player, json=cast_at(LAKE_SHORE)).json()
     assert {"seed", "tick_hz", "limit_ticks"} <= set(body["minigame"])
     clock.advance(body["bite_in_seconds"] + 25 - 3)
     liar = client.post("/api/v1/fishing/reel", headers=player,
@@ -81,7 +87,7 @@ def test_fishing_flow(client: TestClient, clock: FakeClock, player: dict[str, st
 
     # Nhịp bấm thắng nhưng gửi về nhanh hơn thời gian chơi thật → bị từ chối
     clock.advance(2)
-    body = client.post("/api/v1/fishing/cast", headers=player, json=LAKE_SHORE).json()
+    body = client.post("/api/v1/fishing/cast", headers=player, json=cast_at(LAKE_SHORE)).json()
     toggles, ticks = play_well(body["minigame"])
     # Gửi trước thời điểm mà ván chơi này có thể kết thúc theo thời gian thực (trừ hao 0,4 giây)
     clock.advance(body["bite_in_seconds"] + ticks / TICK_HZ * 0.85 - 0.3 - 0.4)
@@ -90,14 +96,14 @@ def test_fishing_flow(client: TestClient, clock: FakeClock, player: dict[str, st
 
     # Nhịp bấm không hợp lệ (không tăng dần) → bị từ chối
     clock.advance(2)
-    body = client.post("/api/v1/fishing/cast", headers=player, json=LAKE_SHORE).json()
+    body = client.post("/api/v1/fishing/cast", headers=player, json=cast_at(LAKE_SHORE)).json()
     clock.advance(body["bite_in_seconds"] + 5)
     bad = client.post("/api/v1/fishing/reel", headers=player, json={"session_id": body["session_id"], "toggles": [30, 10, 20]})
     assert bad.json()["caught"] is False
 
     # Chơi thật, đủ thời gian → server chạy lại ván, thấy thắng, mới chọn loài cá
     clock.advance(2)
-    body = client.post("/api/v1/fishing/cast", headers=player, json=LAKE_SHORE).json()
+    body = client.post("/api/v1/fishing/cast", headers=player, json=cast_at(LAKE_SHORE)).json()
     toggles, ticks = play_well(body["minigame"])
     clock.advance(body["bite_in_seconds"] + ticks / TICK_HZ + 0.2)
     res = client.post("/api/v1/fishing/reel", headers=player, json={"session_id": body["session_id"], "toggles": toggles})
@@ -116,7 +122,7 @@ def test_fishing_flow(client: TestClient, clock: FakeClock, player: dict[str, st
 
     # Quá hạn kéo -> cá bơi mất
     clock.advance(2)
-    body = client.post("/api/v1/fishing/cast", headers=player, json=LAKE_SHORE).json()
+    body = client.post("/api/v1/fishing/cast", headers=player, json=cast_at(LAKE_SHORE)).json()
     clock.advance(body["bite_in_seconds"] + 60)
     late = client.post("/api/v1/fishing/reel", headers=player, json={"session_id": body["session_id"], "toggles": []})
     assert late.json()["caught"] is False and late.json()["reason"] == "expired"
@@ -133,9 +139,9 @@ def test_fishing_flow(client: TestClient, clock: FakeClock, player: dict[str, st
     assert sold.status_code == 200, sold.text
     assert sold.json()["character"]["coins"] == coins_before + fish.price
 
-    # Nâng cần câu cần kỹ năng câu cá cấp 3
+    # Mua cần Gỗ Thông cần kỹ năng câu cá cấp 3
     clock.advance(1)
-    up = client.post("/api/v1/fishing/rod/upgrade", headers=player, json=FISH_SHOP)
+    up = client.post("/api/v1/fishing/rods/buy", headers=player, json={**FISH_SHOP, "level": 2})
     assert up.status_code == 409 and up.json()["error_code"] == "SKILL_TOO_LOW"
 
 

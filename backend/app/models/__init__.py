@@ -2,7 +2,7 @@
 from app.models.admin import AdminAudit
 from app.models.character import Character
 from app.models.farm import FarmPlot
-from app.models.fishing import CollectionEntry, FishingSession
+from app.models.fishing import CharacterRod, CollectionEntry, FishingSession
 from app.models.house import (
     FurnitureInventory,
     Friendship,
@@ -14,6 +14,7 @@ from app.models.house import (
     PlacedFurniture,
 )
 from app.models.inventory import CurrencyTransaction, InventoryItem
+from app.models.pond import PondFish
 from app.models.progress import Achievement, Quest, QuestProgress
 from app.models.shopping import OutfitPreset, ShoppingBasket, ShopStock, WardrobeItem
 from app.models.skill import CharacterSkill
@@ -42,6 +43,8 @@ __all__ = [
     "HouseLike",
     "PlacedFurniture",
     "InventoryItem",
+    "CharacterRod",
+    "PondFish",
     "User",
     "CharacterVitals",
     "StatusEffect",

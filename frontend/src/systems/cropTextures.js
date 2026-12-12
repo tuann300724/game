@@ -158,7 +158,6 @@ export function toolTextures(scene) {
     return p.area(19, 7, 4, 2, r.l).area(22, 8, 1, 3, r.d).outline('#3f4f78');
   });
   texture(scene, 'tool_rod', () => rodPix(1, { line: false, size: 28 }));
-  texture(scene, 'bobber', () => new Pix(12, 14).ball(6, 8, 4.4, 4.4, ramp('#ffffff'), false).area(1, 3, 10, 5, (x, y) => (((x + 0.5 - 6) / 4.4) ** 2 + ((y + 0.5 - 8) / 4.4) ** 2 <= 1 ? (x < 5 ? '#ff9ab0' : '#f2536f') : null)).area(5, 1, 2, 3, '#5b4a68').outline('#7a3048'));
   texture(scene, 'raindrop', () => {
     const p = new Pix(2, 10);
     for (let y = 0; y < 10; y++) for (const x of [0, 1]) p.set(x, y, '#d2ebff', 217);

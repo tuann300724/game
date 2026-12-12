@@ -22,6 +22,7 @@
     "crop_strawberry": 0.1, "crop_pumpkin": 3,
     "seed_carrot": 0.02, "seed_rice": 0.02, "seed_sunflower": 0.02, "seed_tulip": 0.03, "seed_tomato": 0.02,
     "seed_strawberry": 0.02, "seed_pumpkin": 0.03,
+    "bait_worm": 0.01, "bait_dough": 0.01, "bait_shrimp": 0.01, "bait_sparkle": 0.01,
     "med_cough_syrup": 0.2, "med_fever_reducer": 0.05, "med_cold_medicine": 0.05, "med_vitamin": 0.1,
     "med_face_mask": 0.02, "med_heat_patch": 0.05, "med_ginger_tea": 0.3
   }

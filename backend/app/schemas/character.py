@@ -50,6 +50,7 @@ class CharacterOut(BaseModel):
     # Giai đoạn 3
     rod_level: int
     rod_name: str
+    gear: dict[str, Any]  # cần, độ bền, mồi (services/gear_service.view)
     skills: dict[str, SkillOut]
 
 

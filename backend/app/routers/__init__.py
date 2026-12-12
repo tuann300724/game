@@ -1,7 +1,7 @@
 """Gom các router API."""
 from fastapi import APIRouter
 
-from app.routers import admin, auth, characters, game_data, gameplay, houses, islands, shops, social, storage, transport, wardrobe
+from app.routers import admin, auth, characters, game_data, gameplay, houses, islands, pond, shops, social, storage, transport, wardrobe
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(game_data.router)
@@ -14,6 +14,7 @@ api_router.include_router(storage.router)
 api_router.include_router(houses.router)
 api_router.include_router(social.router)
 api_router.include_router(islands.router)
+api_router.include_router(pond.router)
 api_router.include_router(transport.router)
 api_router.include_router(admin.router)
 

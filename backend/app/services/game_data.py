@@ -199,9 +199,9 @@ class RateLimitRule(BaseModel):
 
 _REQUIRED_RATE_LIMITS = (
     "api_global", "auth", "character_create", "position_save", "fishing", "farm_action", "shop",
-    "housing", "guestbook", "social", "admin", "travel", "island_view", "medicine", "vitals", "basket", "wardrobe",
+    "housing", "guestbook", "social", "admin", "travel", "island_view", "medicine", "vitals", "basket", "wardrobe", "pond",
 )
-_REQUIRED_COOLDOWNS = ("position_save", "fishing_cast", "farm_action", "shop", "housing", "guestbook", "travel", "building_free", "medicine")
+_REQUIRED_COOLDOWNS = ("position_save", "fishing_cast", "farm_action", "shop", "housing", "guestbook", "travel", "building_free", "medicine", "pond")
 
 
 class LoginProtection(BaseModel):
@@ -390,6 +390,47 @@ class RodDef(BaseModel):
     bite_seconds: tuple[float, float]
     zone_size: float = Field(gt=0, lt=1)
     rarity_bonus: dict[Rarity, float]
+    range_tiles: float = Field(gt=0)  # quăng xa nhất (ô)
+    durability: int = Field(ge=1)  # số lần quăng tới khi gãy
+    repair_cost: int = Field(ge=0)  # sửa từ 0 tới đầy; sửa dở trả theo phần đã mòn
+    line_color: str
+
+    def repair_price(self, durability: int) -> int:
+        return math.ceil(self.repair_cost * (self.durability - durability) / self.durability)
+
+
+class CastingRules(BaseModel):
+    cycle_seconds: float = Field(gt=0)  # thanh lực chạy một lượt 0 → 100%
+    perfect_from: float = Field(gt=0, le=1)
+    perfect_bite_mult: float = Field(gt=0, le=1)
+    far_from: float = Field(gt=0, le=1)
+    far_rare_mult: float = Field(ge=1)
+    low_durability: float = Field(gt=0, lt=1)  # còn dưới mức này thì cảnh báo
+    bait_fill_to: int = Field(ge=1)  # nút "Mua đầy" mua cho tới khi có từng này
+    max_bonus: dict[Literal["rare", "legendary"], float]  # trần của cần × mồi × quăng xa
+
+
+class BaitDef(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9_]+$")
+    name: str
+    price: int = Field(ge=0)
+    required_fishing_level: int = Field(ge=1)
+    bite_faster: float = Field(ge=0, lt=1)
+    rarity_bonus: dict[Literal["rare", "legendary"], float]
+    color: str
+    glow: bool = False
+
+    @property
+    def item_code(self) -> str:
+        return f"bait_{self.id}"
+
+
+class FreeHelp(BaseModel):
+    """Cứu trợ mỗi ngày một lần cho người hết xu."""
+
+    bait: str
+    bait_quantity: int = Field(ge=1)
+    rod_level: int = Field(ge=1)
 
 
 class FishDef(BaseModel):
@@ -411,6 +452,9 @@ class FishConfig(BaseModel):
     minigame_physics: MinigamePhysics
     rarities: dict[Rarity, RarityDef]
     locations: dict[str, FishingLocation]
+    casting: CastingRules
+    free_help: FreeHelp
+    baits: list[BaitDef] = Field(min_length=1)
     rods: list[RodDef] = Field(min_length=1)
     fish: list[FishDef] = Field(min_length=1)
 
@@ -422,6 +466,10 @@ class FishConfig(BaseModel):
         ids = [f.id for f in self.fish]
         if len(set(ids)) != len(ids):
             raise ValueError("Trùng id cá")
+        if len(self.baits_by_id()) != len(self.baits):
+            raise ValueError("Trùng id mồi câu")
+        if self.free_help.bait not in self.baits_by_id() or self.free_help.rod_level > len(levels):
+            raise ValueError("free_help có mồi hoặc cấp cần không tồn tại")
         for f in self.fish:
             for loc in f.locations:
                 if loc not in self.locations:
@@ -435,6 +483,9 @@ class FishConfig(BaseModel):
 
     def rod(self, level: int) -> RodDef:
         return self.rods[max(1, min(level, len(self.rods))) - 1]
+
+    def baits_by_id(self) -> dict[str, BaitDef]:
+        return {b.id: b for b in self.baits}
 
     def fish_by_id(self) -> dict[str, FishDef]:
         return {f.id: f for f in self.fish}
@@ -1261,11 +1312,59 @@ class CarryConfig(BaseModel):
         return max(0, min(by_slot, math.floor((max_kg - kg) / self.weights_kg[code] + 1e-6)))
 
 
+# ---------- pond.json: ao cá ở đảo nhà ----------
+BIG_FISH = "bigfish_"  # mã vật phẩm của cá nuôi đã lớn (bán được giá hơn)
+
+
+class PondLevel(BaseModel):
+    level: int
+    capacity: int = Field(ge=1)
+    price: int = Field(ge=0)
+
+
+class PondSize(BaseModel):
+    id: str
+    name: str
+    after_fed_hours: float = Field(ge=0)  # tổng số giờ được no để đạt cỡ này
+    scale: float = Field(gt=0)
+
+
+class PondSpecies(BaseModel):
+    style: str
+    length: int = Field(ge=8, le=80)
+
+
+class PondConfig(BaseModel):
+    levels: list[PondLevel] = Field(min_length=1)
+    fed_hours: float = Field(gt=0)
+    sizes: list[PondSize] = Field(min_length=2)
+    large_price_mult: float = Field(ge=1)
+    nickname_max_length: int = Field(ge=1, le=32)
+    styles: dict[str, dict[str, Any]]  # thông số bơi, chỉ client dùng
+    species: dict[str, PondSpecies]
+
+    @model_validator(mode="after")
+    def _check(self) -> "PondConfig":
+        if [p.level for p in self.levels] != list(range(1, len(self.levels) + 1)):
+            raise ValueError("levels phải có level liên tục từ 1")
+        if any(b.capacity <= a.capacity for a, b in zip(self.levels, self.levels[1:])):
+            raise ValueError("ao cấp sau phải chứa nhiều cá hơn")
+        hours = [s.after_fed_hours for s in self.sizes]
+        if hours[0] != 0 or any(b <= a for a, b in zip(hours, hours[1:])):
+            raise ValueError("sizes phải bắt đầu từ 0 giờ và tăng dần")
+        if bad := [k for k, s in self.species.items() if s.style not in self.styles]:
+            raise ValueError(f"species có style chưa định nghĩa: {bad}")
+        return self
+
+    def capacity(self, level: int) -> int:
+        return self.levels[min(max(level, 1), len(self.levels)) - 1].capacity
+
+
 # ---------- Danh mục vật phẩm (dựng từ fish.json + crops.json) ----------
 class ItemDef(BaseModel):
     code: str
     name: str
-    category: Literal["fish", "crop", "seed", "medicine"]
+    category: Literal["fish", "crop", "seed", "medicine", "bait"]
     ref_id: str
     sell_price: int
     buy_price: int | None
@@ -1273,16 +1372,21 @@ class ItemDef(BaseModel):
     weight: float = 0  # kg, từ items.json
 
 
-def _build_items(fish: FishConfig, crops: CropsConfig, medicines: MedicinesConfig) -> dict[str, ItemDef]:
+def _build_items(fish: FishConfig, crops: CropsConfig, medicines: MedicinesConfig, pond: PondConfig) -> dict[str, ItemDef]:
     items: dict[str, ItemDef] = {}
     for f in fish.fish:
         items[f"fish_{f.id}"] = ItemDef(code=f"fish_{f.id}", name=f.name, category="fish", ref_id=f.id,
                                         sell_price=f.price, buy_price=None, color=f.color)
+        items[f"{BIG_FISH}{f.id}"] = ItemDef(code=f"{BIG_FISH}{f.id}", name=f"{f.name} (lớn)", category="fish", ref_id=f.id,
+                                             sell_price=round(f.price * pond.large_price_mult), buy_price=None, color=f.color)
     for c in crops.crops:
         items[f"crop_{c.id}"] = ItemDef(code=f"crop_{c.id}", name=c.name, category="crop", ref_id=c.id,
                                         sell_price=c.sell_price, buy_price=None, color=c.produce)
         items[f"seed_{c.id}"] = ItemDef(code=f"seed_{c.id}", name=f"Hạt {c.name.lower()}", category="seed",
                                         ref_id=c.id, sell_price=0, buy_price=c.seed_price, color=c.leaf)
+    for b in fish.baits:
+        items[b.item_code] = ItemDef(code=b.item_code, name=b.name, category="bait", ref_id=b.id,
+                                     sell_price=0, buy_price=b.price, color=b.color)
     for m in medicines.medicines:
         items[f"med_{m.id}"] = ItemDef(code=f"med_{m.id}", name=m.name, category="medicine", ref_id=m.id,
                                        sell_price=0, buy_price=m.price, color=m.color)
@@ -1293,7 +1397,7 @@ _FILES = (
     "character", "actions", "leveling", "world", "home_island", "environment", "skills", "fish", "crops", "shops",
     "furniture", "housing", "house_templates", "realtime", "npcs", "quests", "achievements",
     "stamina_costs", "vitals", "climate", "illnesses", "medicines", "items",
-    "city", "clothing", "travel",
+    "city", "clothing", "travel", "pond",
 )
 
 
@@ -1344,12 +1448,17 @@ class GameData:
             self.illnesses = IllnessConfig.model_validate(raw["illnesses"])
             self.medicines = MedicinesConfig.model_validate(raw["medicines"])
             self.carry = CarryConfig.model_validate(raw["items"])
+            self.pond = PondConfig.model_validate(raw["pond"])
         except ValidationError as exc:
             raise GameDataError(f"Số liệu trong data/ không hợp lệ:\n{exc}") from exc
 
-        self.items = _build_items(self.fish, self.crops, self.medicines)
-        if diff := set(self.items) ^ set(self.carry.weights_kg):
+        self.items = _build_items(self.fish, self.crops, self.medicines, self.pond)
+        if diff := {c for c in self.items if not c.startswith(BIG_FISH)} ^ set(self.carry.weights_kg):
             raise GameDataError(f"items.json → weights_kg thiếu hoặc thừa vật phẩm: {sorted(diff)}")
+        if diff := set(self.pond.species) ^ set(self.fish.fish_by_id()):
+            raise GameDataError(f"pond.json → species thiếu hoặc thừa loài cá: {sorted(diff)}")
+        for f in self.fish.fish:
+            self.carry.weights_kg[f"{BIG_FISH}{f.id}"] = self.carry.weights_kg[f"fish_{f.id}"]
         for code, item in self.items.items():
             item.weight = self.carry.weights_kg[code]
         self.wear: dict[str, ChoiceOption] = {
@@ -1476,8 +1585,12 @@ class GameData:
                 "rarities": self.raw["fish"]["rarities"],
                 "locations": {k: {"name": v.name, "tiles": v.tiles} for k, v in self.fish.locations.items()},
                 "rods": self.raw["fish"]["rods"],
+                "baits": self.raw["fish"]["baits"],
+                "casting": self.raw["fish"]["casting"],
+                "free_help": self.raw["fish"]["free_help"],
                 "fish": self.raw["fish"]["fish"],
             },
+            "pond": self.raw["pond"],
             "crops": self.raw["crops"],
             "shops": self.raw["shops"],
             "furniture": self.raw["furniture"],

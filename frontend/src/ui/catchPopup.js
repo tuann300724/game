@@ -2,15 +2,28 @@
 import { fishIcon } from '../systems/icons.js';
 import { h, uiRoot } from './dom.js';
 
-/** @param {{fish: object, first_time: boolean, new_record: boolean}} result */
-export function showCatchPopup(result) {
+/**
+ * @param {{fish: object, first_time: boolean, new_record: boolean, released: boolean}} result
+ * @param {(itemCode: string) => Promise<any>} [onPond] thả con cá vào ao; trả về giá trị rỗng nếu không thả được
+ */
+export function showCatchPopup(result, onPond) {
   const f = result.fish;
   const close = () => {
     el.classList.add('modal-out');
     setTimeout(() => el.remove(), 200);
   };
-  const ok = h('button', { type: 'button', class: 'btn btn-primary' }, 'Tuyệt vời!');
+  const keep = Boolean(onPond) && !result.released;
+  const ok = h('button', { type: 'button', class: 'btn btn-primary' }, keep ? '🎒 Cất vào túi' : 'Tuyệt vời!');
   ok.addEventListener('click', close);
+  const pond = keep && h('button', { type: 'button', class: 'btn' }, '🐟 Thả vào ao');
+  if (pond) {
+    pond.addEventListener('click', async () => {
+      clearTimeout(timer);
+      pond.disabled = true;
+      // Ao đầy: cá vẫn ở trong túi, người chơi đọc lời báo rồi cất
+      if (await onPond(`fish_${f.id}`)) close();
+    });
+  }
   const el = h(
     'div',
     { class: 'catch-popup', role: 'status' },
@@ -26,10 +39,10 @@ export function showCatchPopup(result) {
       h('span', { class: 'rarity-tag', style: { background: f.rarity_color } }, f.rarity_name),
       h('div', { class: 'catch-meta' }, `${f.size} cm · giá ${f.price} xu`),
       result.released ? h('div', { class: 'catch-meta' }, 'Túi không đủ chỗ nên bạn đã thả cá về nước. Sổ cá vẫn ghi lại.') : null,
-      ok,
+      h('div', { class: 'catch-actions' }, pond, ok),
     ),
   );
   uiRoot().append(el);
   setTimeout(() => ok.focus(), 50);
-  setTimeout(close, 5000);
+  const timer = setTimeout(close, keep ? 12000 : 5000);
 }

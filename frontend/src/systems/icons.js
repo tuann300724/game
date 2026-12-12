@@ -1,5 +1,5 @@
 // Icon vật phẩm cho DOM (túi đồ, cửa hàng, sổ cá). Hình pixel nằm ở itemArt.js.
-import { fishPix, medicinePix, producePix, rodPix, seedPix } from './itemArt.js';
+import { baitPix, fishPix, medicinePix, producePix, rodPix, seedPix } from './itemArt.js';
 import { upscale } from './pixelKit.js';
 
 const cache = new Map();
@@ -8,6 +8,7 @@ const cache = new Map();
 export function itemPix(itemCode, gameData) {
   const item = gameData.items[itemCode];
   if (item?.category === 'fish') return fishPix(item.ref_id, item.color);
+  if (item?.category === 'bait') return baitPix(gameData.fish.baits.find((b) => b.id === item.ref_id));
   if (item?.category === 'medicine') return medicinePix(gameData.medicines.medicines.find((m) => m.id === item.ref_id));
   const crop = gameData.crops.crops.find((c) => c.id === item?.ref_id);
   if (!crop) return null;

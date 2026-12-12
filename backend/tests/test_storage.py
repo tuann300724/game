@@ -12,6 +12,7 @@ from app.services.game_data import get_game_data
 from app.services.inventory_service import add_item, bag_load, contents_of, quantity_of
 from app.websocket.hub import hub
 from tests.conftest import FakeClock, place
+from tests.test_gameplay_api import cast_at
 from tests.test_housing import give_furniture, go_to_lot, set_stats
 from tests.test_shopping import SHOP, Player
 
@@ -131,9 +132,10 @@ def test_bag_upgrade(player: Player, clock: FakeClock) -> None:
 
 
 def test_cast_refused_when_bag_full(player: Player, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(fishing_service, "find_fishing_location", lambda *a: "lake")
+    monkeypatch.setattr(fishing_service, "location_at", lambda *a: "sea")
+    give(player, "bait_worm", 1)
     monkeypatch.setattr(fishing_service, "bag_room", lambda *a: 0)
-    assert player.call("POST", "/api/v1/fishing/cast", player.pos).json()["error_code"] == "BAG_FULL"
+    assert player.call("POST", "/api/v1/fishing/cast", cast_at(player.pos)).json()["error_code"] == "BAG_FULL"
 
 
 # ---------- Kho ----------

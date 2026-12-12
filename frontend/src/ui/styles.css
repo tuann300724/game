@@ -785,9 +785,13 @@ body {
   display: grid;
   justify-items: center;
   gap: 6px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .action-btn {
+  touch-action: none; /* giữ lâu để quăng cần: không cuộn, không phóng */
   position: relative;
   width: 78px;
   height: 78px;
@@ -1147,165 +1151,51 @@ body {
   font-size: 16px;
 }
 
-.rod-view {
-  display: grid;
-  gap: 10px;
-}
+/* Cần câu, mồi câu, sửa cần */
+.gear-list { display: grid; gap: 8px; }
+.gear-card { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 4px 10px; padding: 10px; background: #fff; border: 2px solid #f4d3e0; border-radius: 16px; }
+.gear-card.using { border-color: var(--pink-deep); background: #fff5f9; }
+.gear-card > img { width: 56px; height: 56px; }
+.gear-info { min-width: 0; }
+.gear-name { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; font-size: 15px; font-weight: 800; color: var(--ink); }
+.gear-dur { font-size: 12px; font-weight: 700; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.gear-stats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.gear-stat { display: inline-flex; gap: 4px; padding: 2px 7px; border-radius: 8px; background: #f8f2fa; font-size: 12px; color: var(--ink-soft); }
+.gear-stat b { color: var(--ink); }
+.gear-stat i { font-style: normal; font-size: 10px; align-self: center; }
+.gear-stat.up { background: #e4f7ea; }
+.gear-stat.up b, .gear-stat.up i { color: #1f7a45; }
+.gear-stat.down { background: #fdeaec; }
+.gear-stat.down b, .gear-stat.down i { color: #b3324c; }
+.gear-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+.gear-foot .btn { min-height: 40px; }
+.gear-using { font-size: 13px; font-weight: 800; color: #b0436b; padding: 0 6px; }
+.gear-gift { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 14px; background: #fff4d6; font-size: 14px; font-weight: 700; color: var(--ink); }
+.shop-desc.warn { color: #b3324c; font-weight: 800; }
+.dur-bar { display: block; height: 8px; margin: 5px 0; border-radius: 999px; background: #eadfee; overflow: hidden; }
+.dur-bar > span { display: block; height: 100%; border-radius: inherit; background: #4fbf77; }
+.dur-bar.mid > span { background: #f0b429; }
+.dur-bar.low > span, .dur-bar.broken > span { background: #e5484d; }
+.dur-bar.broken { background: #f6c3c9; }
 
-.rod-status-bar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 6px 12px;
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: #fff4f8;
-  border: 1.5px solid #f5d2df;
-  font-size: 12px;
-  color: var(--ink);
-}
-
-.rod-list {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-}
-
-@media (max-width: 540px) {
-  .rod-list {
-    grid-template-columns: 1fr;
-  }
-}
-
-.rod-card {
-  background: #fff;
-  border: 2px solid #f4d3e0;
-  border-radius: 16px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 7px;
-  text-align: center;
-  transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
-}
-
-.rod-card.current {
-  border-color: var(--pink-deep);
-  background: #fff5f9;
-  box-shadow: 0 4px 12px rgba(240, 130, 165, 0.16);
-}
-
-.rod-card.next {
-  border-color: #d9c4ff;
-  background: #fcfaff;
-}
-
-.rod-card.owned {
-  opacity: 0.72;
-}
-
-.rod-card-top {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.rod-tier {
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--ink-soft);
-}
-
-.rod-badge {
-  font-size: 10px;
-  font-weight: 800;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: #f3eaf7;
-  color: var(--ink-soft);
-}
-
-.rod-badge.is-current {
-  background: #ffe0ec;
-  color: #b0436b;
-}
-
-.rod-badge.is-ready {
-  background: #dff7eb;
-  color: #2c7a57;
-}
-
-.rod-badge.is-owned {
-  background: #eef6f2;
-  color: #5b8772;
-}
-
-.rod-art-wrap {
-  width: 76px;
-  height: 76px;
-  display: grid;
-  place-items: center;
-}
-
-.rod-art {
-  width: 76px;
-  height: 76px;
-  display: block;
-}
-
-.rod-name {
-  font-size: 14px;
-  font-weight: 800;
-  color: var(--ink);
-}
-
-.rod-stats {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px;
-}
-
-.rod-stat {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 8px;
-  background: #f8f2fa;
-  color: var(--ink);
-}
-
-.rod-card-foot {
-  width: 100%;
-  margin-top: auto;
-  padding-top: 2px;
-}
-
-.rod-upgrade-btn {
-  width: 100%;
-}
-
-.rod-foot-tag {
-  font-size: 11px;
-  font-weight: 800;
-  padding: 6px 8px;
-  border-radius: 10px;
-  background: #f5eff8;
-  color: var(--ink-soft);
-}
-
-.rod-foot-tag.current {
-  background: #ffe3ec;
-  color: #b0436b;
-}
-
-.rod-foot-tag.owned {
-  background: #e9f7f0;
-  color: #3f7d5e;
-}
+/* Ô đồ câu cạnh nút hành động */
+.gear-slot { order: -2; justify-self: end; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 12px 4px 8px; border: 3px solid #fff; border-radius: 16px; background: rgba(255, 250, 242, 0.96); box-shadow: var(--shadow); color: var(--ink); cursor: var(--cursor-pointer); }
+.gear-slot[hidden] { display: none; }
+.gear-slot:focus-visible, .gear-pick:focus-visible { outline: 3px solid var(--pink-deep); outline-offset: 2px; }
+.gear-slot.warn { border-color: #e5484d; animation: gear-warn 1.2s ease-in-out infinite alternate; }
+@keyframes gear-warn { to { box-shadow: 0 0 0 4px rgba(229, 72, 77, 0.35); } }
+.gear-slot-rod { display: grid; justify-items: center; width: 46px; }
+.gear-slot-rod img, .gear-slot-bait img { width: 30px; height: 30px; }
+.gear-slot-rod .dur-bar { width: 100%; height: 6px; margin: 1px 0 0; }
+.gear-slot-rod.broken img { filter: grayscale(1) opacity(0.6); }
+.gear-slot-bait { display: flex; align-items: center; gap: 3px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.gear-slot-bait.none { color: #b3324c; font-weight: 800; font-size: 13px; }
+.gear-panel { display: grid; gap: 8px; }
+.gear-pick { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 10px; min-height: 60px; padding: 8px 10px; text-align: left; font: inherit; background: #fff; border: 2px solid #f4d3e0; border-radius: 16px; cursor: var(--cursor-pointer); }
+.gear-pick img { width: 44px; height: 44px; }
+.gear-pick.using { border-color: var(--pink-deep); background: #fff5f9; cursor: default; }
+.gear-pick:disabled:not(.using) { opacity: 0.6; cursor: default; }
+.gear-pick .gear-info { display: block; }
 
 /* Minigame câu cá */
 .fm-overlay {
@@ -4009,4 +3899,31 @@ body.has-joystick.chat-open .chat-wrap {
   .stash-pane { padding: 8px; }
   .stash-head { flex-wrap: wrap; min-height: 84px; align-content: start; }
   .stash .item-grid { grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; }
+}
+
+/* ---------- Ao cá ---------- */
+.pond-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.pond-tools .btn:disabled { cursor: default; }
+.pond-fish img { transform-origin: 50% 60%; }
+.pond-grow { width: 80%; height: 6px; border-radius: 999px; background: #f3ecf4; overflow: hidden; }
+.pond-grow > div { height: 100%; background: #8fd19e; }
+.pond-card-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 4px; }
+.pond-card-tools .btn { padding: 6px 10px; font-size: 12px; }
+.pond-panel .item-pick:focus-visible { outline: 3px solid var(--pink-deep); outline-offset: 1px; }
+.pond-panel .stash-head { min-height: 0; }
+.pond-panel .shop-desc { margin: 10px 0 0; }
+.fish-card { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.fish-name-form { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.fish-name-form input { min-width: 0; width: 170px; padding: 8px 12px; border: 2px solid #f4d3e0; border-radius: 12px; font: inherit; font-weight: 700; color: var(--ink); background: #fff; }
+.catch-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+
+/* Giằng co: thẻ minigame nép sang bên để thấy cần câu và mặt nước */
+.world-ui ~ .fm-overlay { place-items: center end; padding-right: max(5vw, env(safe-area-inset-right)); background: rgba(30, 40, 80, 0.08); }
+@media (max-width: 760px) {
+  .world-ui ~ .fm-overlay { place-items: end center; padding: 0 0 max(10px, env(safe-area-inset-bottom)); }
+  .world-ui ~ .fm-overlay .fm-card { padding: 10px 14px; }
+  .world-ui ~ .fm-overlay .fm-track,
+  .world-ui ~ .fm-overlay .fm-progress { height: min(220px, 27vh); }
+  .world-ui ~ .fm-overlay .fm-hint { margin: 4px 0; }
+  .world-ui ~ .fm-overlay .fm-title { font-size: 16px; margin-bottom: 6px; }
 }

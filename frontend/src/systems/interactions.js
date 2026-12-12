@@ -70,10 +70,32 @@ export class InteractionFinder {
         if (!this.waterTiles.has(row[tx])) continue;
         const d = distToRect(pos.x, pos.y, tx * this.s, ty * this.s, this.s, this.s);
         if (d > reach) continue;
-        if (!best || d < best.d) best = { x: tx * this.s + this.s / 2, y: ty * this.s + this.s / 2, d };
+        if (!best || d < best.d) best = { x: tx * this.s + this.s / 2, y: ty * this.s + this.s / 2, d, tile: row[tx] };
       }
     }
     return best;
+  }
+
+  /** Phao rơi ở (x, y) có câu được không. Ao nhà là bể nuôi cá nên không. */
+  canFishAt(x, y) {
+    const tile = this.world.rows[Math.floor(y / this.s)]?.[Math.floor(x / this.s)];
+    return this.waterTiles.has(tile) && !this.isHomePond(tile);
+  }
+
+  isHomePond(tile) {
+    return this.world.map_id === 'home' && this.data.fish.locations.lake.tiles.includes(tile);
+  }
+
+  /** Hướng nên quăng: hướng đang nhìn nếu có nước trong tầm cần (px), không thì hướng có nước gần nhất, hoặc null. */
+  castFacing(pos, facing, range) {
+    const dist = (f) => {
+      const [dx, dy] = FACING_VEC[f];
+      for (let d = 8; d <= range; d += 8) if (this.canFishAt(pos.x + dx * d, pos.y + dy * d)) return d;
+      return Infinity;
+    };
+    if (dist(facing) < Infinity) return facing;
+    const best = Object.keys(FACING_VEC).reduce((a, b) => (dist(b) < dist(a) ? b : a));
+    return dist(best) < Infinity ? best : null;
   }
 
   /** Cửa tiệm gần nhất trong tầm → hành động bước vào trong. */
@@ -135,7 +157,8 @@ export class InteractionFinder {
     const door = this.doorTarget(pos);
     if (door) return door;
     const water = this.waterPoint(pos);
-    if (water) return { kind: 'fish', icon: '🎣', label: 'Câu cá', water };
+    if (water && this.isHomePond(water.tile)) return { kind: 'pond', icon: '🐟', label: 'Ao cá' };
+    if (water) return { kind: 'fish', icon: '🎣', label: 'Giữ để quăng cần' };
     return null;
   }
 }

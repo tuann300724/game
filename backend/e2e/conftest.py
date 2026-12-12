@@ -83,7 +83,9 @@ def browser():
     with sync_playwright() as p:
         for channel in ("chrome", "msedge", None):
             try:
-                b = p.chromium.launch(channel=channel, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+                # Mặc định vẽ bằng CPU (máy CI không có GPU); E2E_GPU=1 dùng card màn hình cho nhanh
+                args = [] if os.environ.get("E2E_GPU") else ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+                b = p.chromium.launch(channel=channel, args=args)
                 break
             except Error:
                 continue

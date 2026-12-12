@@ -9,8 +9,19 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import User
 from app.routers.deps import get_current_user, rate_limit_user
-from app.schemas.actions import BuyOrder, PlantAction, PositionedAction, ReelRequest, SellOrder, ShopOrder, TileAction
-from app.services import character_service, clock, farming_service, fishing_service, shop_service, vitals_service
+from app.schemas.actions import (
+    BuyOrder,
+    CastRequest,
+    EquipRequest,
+    PlantAction,
+    PositionedAction,
+    ReelRequest,
+    RodAction,
+    SellOrder,
+    ShopOrder,
+    TileAction,
+)
+from app.services import character_service, clock, farming_service, fishing_service, gear_service, shop_service, vitals_service
 from app.services.environment import environment_payload
 from app.services.game_data import get_game_data
 from app.services.inventory_service import list_items
@@ -42,9 +53,10 @@ def inventory(user: User = Depends(get_current_user), db: Session = Depends(get_
 
 # ---------- Câu cá ----------
 @router.post("/fishing/cast")
-def fishing_cast(body: PositionedAction, user: User = Depends(rate_limit_user("fishing")),
+def fishing_cast(body: CastRequest, user: User = Depends(rate_limit_user("fishing")),
                  db: Session = Depends(get_db)) -> dict[str, Any]:
-    return _with_character(db, user, fishing_service.cast(db, user, body.x, body.y))
+    return _with_character(db, user, fishing_service.cast(
+        db, user, body.x, body.y, body.facing, body.power, body.bait, body.request_id))
 
 
 @router.post("/fishing/reel")
@@ -58,10 +70,28 @@ def fishing_collection(user: User = Depends(get_current_user), db: Session = Dep
     return {"ok": True, **fishing_service.collection(db, user)}
 
 
-@router.post("/fishing/rod/upgrade")
-def rod_upgrade(body: PositionedAction, user: User = Depends(rate_limit_user("shop")),
-                db: Session = Depends(get_db)) -> dict[str, Any]:
-    return _with_character(db, user, fishing_service.upgrade_rod(db, user, body.x, body.y))
+@router.post("/fishing/rods/buy")
+def rod_buy(body: RodAction, user: User = Depends(rate_limit_user("shop")),
+            db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _with_character(db, user, gear_service.buy_rod(db, user, body.x, body.y, body.level))
+
+
+@router.post("/fishing/rods/repair")
+def rod_repair(body: RodAction, user: User = Depends(rate_limit_user("shop")),
+               db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _with_character(db, user, gear_service.repair_rod(db, user, body.x, body.y, body.level))
+
+
+@router.post("/fishing/bait/free")
+def free_bait(body: PositionedAction, user: User = Depends(rate_limit_user("shop")),
+              db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _with_character(db, user, gear_service.free_bait(db, user, body.x, body.y))
+
+
+@router.post("/fishing/equip")
+def equip_gear(body: EquipRequest, user: User = Depends(rate_limit_user("shop")),
+               db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _with_character(db, user, gear_service.equip(db, user, body.rod_level, body.bait))
 
 
 # ---------- Làm nông ----------

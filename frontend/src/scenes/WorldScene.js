@@ -23,10 +23,12 @@ import { RemotePlayers, emoteSymbol } from '../systems/remotePlayers.js';
 import { getSettings } from '../systems/settings.js';
 import { InteractionFinder } from '../systems/interactions.js';
 import { isTouchDevice } from '../systems/joystick.js';
+import { PondView } from '../systems/pondView.js';
 import { findPath } from '../systems/pathfinder.js';
 import { vitals } from '../systems/vitals.js';
 import { buildWorld } from '../systems/worldRenderer.js';
 import { createActionButton } from '../ui/actionButton.js';
+import { createGearSlot, openGearPanel } from '../ui/gearSlot.js';
 import { BUILDING_ICONS, openBuildingPanel } from '../ui/buildingPanels.js';
 import { showCatchPopup } from '../ui/catchPopup.js';
 import { h, mountForScene } from '../ui/dom.js';
@@ -48,6 +50,7 @@ import {
   openLotPanel,
   openUpgradePanel,
 } from '../ui/housePanels.js';
+import { openFishCard, openPondPanel } from '../ui/pondPanel.js';
 import { closePanel, isPanelOpen } from '../ui/panel.js';
 import { toast } from '../ui/toast.js';
 
@@ -134,9 +137,24 @@ export class WorldScene extends Phaser.Scene {
     this.houses.refresh();
     this.finder.setHouses(this.houses);
     this.fishing = new FishingController(this, {
-      onResult: (res, at) => this.onFishingResult(res, at),
+      onResult: (res) => this.onFishingResult(res),
+      gear: () => this.fishingGear,
+      canFish: (x, y) => this.finder.canFishAt(x, y),
+      onCast: (res) => this.onCast(res),
       onError: (err) => this.handleActionError(err),
     });
+
+    // Ao cá (chỉ đảo nhà có)
+    this.pond = null;
+    this.nearPond = false;
+    if (this.isHome) {
+      this.pond = new PondView(this, gameData, this.world, {
+        night: () => this.env.ready && this.env.phase().id === 'night',
+        rain: () => this.env.ready && this.env.raining,
+      });
+      api.pond().then((res) => this.pond?.set(res.pond)).catch(() => {});
+      this.input.on('pointerdown', (p) => this.onPondPointer(p));
+    }
 
     // Giai đoạn 5: người chơi khác + NPC
     this.remotes = new RemotePlayers(this, {
@@ -170,8 +188,16 @@ export class WorldScene extends Phaser.Scene {
     // Tài khoản admin: hiện nút 🛡️ mở trang quản trị
     api.me().then((me) => this.hud?.setAdmin(Boolean(me.is_admin))).catch(() => {});
     this.moveInput = new MoveInput(this, ui);
-    this.actionButton = createActionButton({ onPress: () => this.doAction(), keyHint: !isTouchDevice() });
+    this.actionButton = createActionButton({
+      onPress: () => this.doAction(),
+      onHold: () => this.holdAction(),
+      onRelease: () => this.fishing.release(),
+      onCancel: () => this.fishing.cancelCharge(),
+      keyHint: !isTouchDevice(),
+    });
     ui.append(this.actionButton.el);
+    this.gearSlot = createGearSlot({ gameData, onOpen: () => this.openGear() });
+    this.actionButton.el.prepend(this.gearSlot.el);
     this.chat = createChat({
       maxLength: gameData.realtime.chat.max_length,
       isTouch: isTouchDevice(),
@@ -197,13 +223,19 @@ export class WorldScene extends Phaser.Scene {
       if (event.repeat || this.isTyping()) return;
       fn();
     };
-    kb.on('keydown-E', onKey(() => this.doAction()));
+    const press = () => this.holdAction() || this.doAction();
+    const release = () => this.fishing.release();
+    kb.on('keydown-E', onKey(press));
+    kb.on('keyup-E', release);
+    kb.on('keyup-SPACE', release);
+    kb.on('keydown-ESC', () => this.fishing.cancelCharge());
     kb.on('keydown-SPACE', onKey(() => {
-      if (this.fishing.state !== 'playing') this.doAction();
+      if (this.fishing.state !== 'playing') press();
     }));
     kb.on('keydown-I', onKey(() => (isPanelOpen() ? closePanel() : this.openBag())));
     kb.on('keydown-B', onKey(() => (isPanelOpen() ? closePanel() : this.openBook())));
     kb.on('keydown-Q', onKey(() => (isPanelOpen() ? closePanel() : this.openQuests())));
+    kb.on('keydown-F', onKey(() => this.nearPond && !isPanelOpen() && this.openPond()));
     kb.on('keydown-M', onKey(() => this.toggleMap()));
     kb.on('keydown-R', onKey(() => this.toggleSit()));
     kb.on('keydown-G', onKey(() => this.hud.toggleEmotes()));
@@ -532,11 +564,23 @@ export class WorldScene extends Phaser.Scene {
       // Kiệt sức thì thở dốc liên tục
       this.moodClipAt = time + MOOD_CLIP_MS + (vitals.current.exhausted ? 0 : MOOD_REST_MS);
     }
+    if (this.fishing.state === 'charging') {
+      // Đang giữ nút: đứng yên, nhưng xoay được hướng quăng
+      const turn = this.moveInput.vector();
+      if (isPanelOpen()) this.fishing.cancelCharge();
+      else if (!turn.x && !turn.y) this.turnFree = true;
+      else if (this.turnFree) {
+        this.facing = Math.abs(turn.x) > Math.abs(turn.y) ? (turn.x > 0 ? 'right' : 'left') : turn.y > 0 ? 'down' : 'up';
+        this.player.setFrame(idleFrame(this.facing));
+        if (this.facing !== this.fishing.facing) this.fishing.turnTo(this.facing);
+      }
+    }
     this.syncSprite();
     this.updateNavigation(time);
     this.minimap?.update(this.mapOverlayState());
-    this.fishing.update();
+    this.fishing.update(dt);
     this.dayNight.update(delta);
+    this.pond?.update(dt, { x: this.pos.x, y: this.pos.y, running: moving });
     this.remotes.update();
     this.npcs?.update();
     if (time > this.sendAt && !this.traveling) {
@@ -551,9 +595,12 @@ export class WorldScene extends Phaser.Scene {
     if (time > this.actionCheckAt) {
       this.actionCheckAt = time + 120;
       this.currentAction = this.fishing.active
-        ? { kind: 'cancel', icon: '🎣', label: this.fishing.state === 'waiting' ? 'Thu cần' : 'Đang câu…', disabled: this.fishing.state !== 'waiting' }
+        ? this.fishingLabel()
         : this.findAction();
       this.actionButton.set(isPanelOpen() ? null : this.currentAction);
+      this.nearPond = this.currentAction?.kind === 'pond';
+      const kit = !isPanelOpen() && (this.currentAction?.kind === 'fish' || this.fishing.active) ? this.fishingGear : null;
+      this.gearSlot.set(kit, this.character.gear.baits[kit?.bait?.id]);
     }
     if (time > this.envLabelAt && this.env.ready) {
       this.envLabelAt = time + 1000;
@@ -562,6 +609,12 @@ export class WorldScene extends Phaser.Scene {
       const level = { night: 0.7, dusk: 0.45, dawn: 0.2 }[this.env.phase().id] ?? 0;
       for (const g of this.lampGlows) g.setAlpha(level);
     }
+  }
+
+  fishingLabel() {
+    const { state } = this.fishing;
+    const label = { charging: 'Thả ra để quăng!', waiting: 'Thu cần' }[state];
+    return { kind: 'cancel', icon: '🎣', label: label ?? 'Đang câu…', disabled: !label };
   }
 
   checkZone() {
@@ -729,6 +782,69 @@ export class WorldScene extends Phaser.Scene {
     this.player.setFrame(idleFrame(this.facing));
   }
 
+  /** Cần và mồi đang dùng; bait là undefined khi hết sạch mồi. */
+  get fishingGear() {
+    const { rods, baits } = this.gameData.fish;
+    const { gear } = this.character;
+    const has = (id) => gear.baits[id] > 0;
+    return {
+      rod: rods[gear.rod_level - 1],
+      durability: gear.rods.find((r) => r.level === gear.rod_level)?.durability ?? 0,
+      bait: baits.find((b) => b.id === gear.bait && has(b.id)) ?? baits.find((b) => has(b.id)),
+    };
+  }
+
+  /** Đổi nhanh cần và mồi. */
+  openGear() {
+    if (this.busy || isPanelOpen() || (this.fishing.active && this.fishing.state !== 'waiting')) return;
+    openGearPanel(this.gameData, {
+      character: () => this.character,
+      equip: async (gear) => {
+        try {
+          this.applyResult(await api.equipGear(gear), this.posPayload());
+          audio.success();
+        } catch (err) {
+          this.handleActionError(err);
+        }
+      },
+    });
+  }
+
+  /** Nhấn giữ nút hành động. Trả về true nếu đang ở chỗ câu cá (giữ–thả), false thì xử lý như bấm thường. */
+  holdAction() {
+    if (this.busy || isPanelOpen() || this.fishing.active || this.findAction()?.kind !== 'fish') return false;
+    audio.ensure();
+    const { rod, durability, bait } = this.fishingGear;
+    const refuse = (message) => {
+      audio.error();
+      toast(message, 'error', 2800);
+      return true;
+    };
+    if (durability <= 0) return refuse(`${rod.name} gãy mất rồi. Mang tới Tiệm Cá sửa, hoặc đổi cần khác nhé.`);
+    if (!bait) return refuse('Hết mồi rồi! Ghé Tiệm Cá ở Sảnh chính mua thêm nhé.');
+    const facing = this.finder.castFacing(this.pos, this.facing, rod.range_tiles * this.world.tile_size);
+    if (!facing) return refuse('Mặt nước ở chéo quá, bước thêm cho thẳng hướng nước nhé.');
+    if (this.emote) this.stopEmote();
+    this.standUp();
+    this.facing = facing;
+    this.player.stop();
+    this.player.setFrame(idleFrame(facing));
+    this.turnFree = false; // đang giữ sẵn phím đi thì chưa xoay, nhả ra đã
+    this.fishing.charge(this.posPayload(), facing);
+    return true;
+  }
+
+  /** Server đã nhận cú quăng: trừ mồi và độ bền trên màn hình, báo khi sắp hết. */
+  onCast(res) {
+    if (!res.landed) return;
+    const before = this.fishingGear;
+    this.applyResult(res, this.posPayload());
+    if (res.notice) toast(res.notice, 'info', 3500);
+    const { rod, durability } = this.fishingGear;
+    const low = rod.durability * this.gameData.fish.casting.low_durability;
+    if (durability > 0 && durability < low && before.durability >= low) toast(`${rod.name} sắp gãy (${durability}/${rod.durability}). Nhớ ghé Tiệm Cá sửa nhé!`, 'error', 3500);
+  }
+
   async doAction() {
     if (this.busy || isPanelOpen()) return;
     if (this.emote) this.stopEmote();
@@ -751,9 +867,9 @@ export class WorldScene extends Phaser.Scene {
       case 'plant':
         return this.choosePlant(a.tile);
       case 'fish':
-        this.faceTowards(a.water.x, a.water.y);
-        this.player.stop();
-        return this.fishing.start(this.posPayload(), this.facing, a.water);
+        return toast('Giữ nút để lấy lực, thả ra để quăng cần.', 'info', 2200);
+      case 'pond':
+        return this.openPond();
       case 'enter_shop':
         return this.enterShop(a);
       case 'station':
@@ -1057,8 +1173,97 @@ export class WorldScene extends Phaser.Scene {
       items: () => this.items,
       buy: wrap((code, qty) => api.shopBuy(this.posPayload(), shop.id, code, qty)),
       sell: wrap((items) => api.shopSell(this.posPayload(), shop.id, items)),
-      upgradeRod: wrap(() => api.upgradeRod(this.posPayload())),
+      buyRod: wrap((level) => api.buyRod(this.posPayload(), level)),
+      repairRod: wrap((level) => api.repairRod(this.posPayload(), level)),
+      freeBait: wrap(() => api.freeBait(this.posPayload())),
+      equip: wrap((gear) => api.equipGear(gear)),
     });
+  }
+
+  /* ---------------- Ao cá ---------------- */
+
+  /** Gọi một thao tác ao cá, cập nhật túi + đàn cá theo kết quả. Trả về kết quả, hoặc undefined nếu server từ chối. */
+  async pondAct(send, { at } = {}) {
+    try {
+      const res = await send();
+      if (res.character) this.applyResult(res, this.posPayload());
+      if (!at) this.pond?.set(res.pond);
+      toast(res.message, 'success', 2200);
+      return res;
+    } catch (err) {
+      this.handleActionError(err);
+      return undefined;
+    }
+  }
+
+  get pondActions() {
+    return {
+      pond: () => this.pond.state,
+      bag: () => this.items,
+      character: () => this.character,
+      release: (code) => this.releaseFish(code),
+      take: async (id) => {
+        const res = await this.pondAct(() => api.pondTake(this.posPayload(), id));
+        if (res) {
+          const p = this.pond.waterNear(this.pos.x, this.pos.y);
+          this.pond.splash(p.x, p.y, 0.6);
+        }
+        return res;
+      },
+      feed: async () => {
+        const res = await this.pondAct(() => api.pondFeed(this.posPayload()));
+        if (!res) return;
+        closePanel();
+        this.pond.scatterFood(this.pos);
+      },
+      upgrade: async (level) => {
+        const res = await this.pondAct(() => api.pondUpgrade(this.posPayload(), level));
+        if (res) audio.levelUp();
+      },
+      rename: (id, name) => this.pondAct(() => api.pondRename(id, name)),
+    };
+  }
+
+  async openPond() {
+    if (!this.nearPond || this.busy || this.fishing.active) return;
+    this.standUp();
+    this.player.stop();
+    try {
+      const [res] = await Promise.all([api.pond(), this.loadInventory()]);
+      this.pond.set(res.pond);
+    } catch (err) {
+      this.handleActionError(err);
+      return;
+    }
+    openPondPanel(this.gameData, this.pondActions);
+  }
+
+  /** Thả một con cá trong túi vào ao. Đang ở cạnh ao thì thấy cá bay xuống nước. */
+  async releaseFish(code) {
+    const res = await this.pondAct(() => api.pondRelease(this.posPayload(), code), { at: true });
+    if (!res) return undefined;
+    if (!this.pond) {
+      audio.plunge(0.6);
+      return res;
+    }
+    // Ao hiện thêm cá khi nó đã chạm nước; server đã ghi nhận rồi nên không cần chờ
+    this.pond.state = res.pond;
+    const near = this.finder.waterPoint(this.pos);
+    if (near && this.pond.water.dist(near.x, near.y) > 0) {
+      this.pond.dropIn(this.pos, code).then((at) => this.pond.set(this.pond.state, { id: res.fish_added, ...at }));
+    } else this.pond.set(res.pond);
+    return res;
+  }
+
+  /** Chạm vào ao: trúng cá thì mở thẻ, trúng nước thì gợn sóng. */
+  onPondPointer(pointer) {
+    if (isPanelOpen() || this.busy || this.fishing.active) return;
+    const { x, y } = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    const info = this.pond.fishAt(x, y);
+    if (info) {
+      const near = this.nearPond;
+      openFishCard(this.gameData, info, { rename: this.pondActions.rename, take: near ? this.pondActions.take : undefined });
+    } else if (this.pond.water.contains(x, y)) this.pond.poke(x, y);
   }
 
   /* ---------------- Nhà ở ---------------- */
@@ -1168,17 +1373,17 @@ export class WorldScene extends Phaser.Scene {
     this.scene.start('House', { houseId, own });
   }
 
-  onFishingResult(res, at) {
+  onFishingResult(res) {
     this.applyResult(res, this.posPayload());
     if (res.caught) {
       audio.fanfare();
       sparkle(this, this.pos.x, this.pos.y - 20);
-      if (at && !res.released) itemPop(this, at.x, at.y, this.pos, itemTexture(this, `fish_${res.fish.id}`, this.gameData));
       floatText(this, this.pos.x, this.pos.y - 46, res.released ? 'Túi đầy, thả về nước' : `+1 ${res.fish.name}`);
-      showCatchPopup(res);
+      showCatchPopup(res, (code) => this.releaseFish(code));
     } else {
       audio.fail();
       toast(res.message, 'error', 2600);
+      this.startClip('sad', 1800);
     }
   }
 

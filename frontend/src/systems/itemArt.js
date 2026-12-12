@@ -434,8 +434,28 @@ export function medicinePix(med) {
   return (MEDICINE[med.shape] ?? MEDICINE.cup)(new Pix(ITEM, ITEM), ramp(med.color)).outline('#5b3f58');
 }
 
+/* ------------------------------ Mồi câu ------------------------------ */
+const BAITS = {
+  worm: (p, r) => tube(p, (t) => [4 + t * 16, 12 + Math.sin(t * 6.3) * 4.5, 2.7], (x, y, t, v) => (t > 0.4 && t < 0.55 ? r.l : (t * 14) % 2 < 0.35 ? r.d : v < -0.3 ? r.l : r.b)),
+  dough: (p, r) => p.ball(8, 14, 5, 5, r).ball(16, 13, 4.5, 4.5, r).ball(12, 8, 4.5, 4.5, r),
+  shrimp: (p, r) => {
+    tube(p, (t) => [12 + Math.cos(0.6 + t * 4.2) * 6.5, 12 + Math.sin(0.6 + t * 4.2) * 6.5, 4 - t * 2.2], (x, y, t) => ((t * 9) % 1.5 < 0.35 ? r.d : t < 0.5 ? r.b : r.l));
+    return p.area(14, 18, 2, 1, r.d).area(10, 20, 1, 2, r.d).area(13, 20, 1, 2, r.d);
+  },
+  sparkle: (p, r) => {
+    poly(p, [[12, 2], [20, 10], [12, 22], [4, 10]], (x, y) => (y < 9 ? (x < 12 ? r.h : r.l) : x < 10 ? r.l : x < 14 ? r.b : r.d));
+    return p.area(8, 7, 2, 2, WHITE);
+  },
+};
+/** Mồi câu, theo id trong data/fish.json; mồi lạ dùng dáng viên bột. */
+export function baitPix(bait) {
+  const p = (BAITS[bait.id] ?? BAITS.dough)(new Pix(ITEM, ITEM), ramp(bait.color)).outline('#5b3f58');
+  if (bait.glow) for (const [x, y] of [[4, 4], [20, 18]]) spark(p, x, y, '#ffd35c');
+  return p;
+}
+
 /* ------------------------------ Cần câu ------------------------------ */
-const RODS = {
+export const RODS = {
   1: { shaft: ['#8fbf62'], grip: '#9c6b49', reel: '#d9b382', bob: '#ff6f8f' },
   2: { shaft: ['#d08a50'], grip: '#6e472b', reel: '#f2c14a', bob: '#ff6b8b' },
   3: { shaft: ['#a8c0e6'], grip: '#4c5b7c', reel: '#7ec8e3', bob: '#5fb4e0' },

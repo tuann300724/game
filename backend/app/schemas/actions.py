@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -27,6 +28,25 @@ class TileAction(PositionedAction):
 
 class PlantAction(TileAction):
     crop_id: str = Field(min_length=1, max_length=32)
+
+
+class CastRequest(PositionedAction):
+    """Quăng cần: server tự tính điểm rơi từ vị trí, hướng và lực."""
+
+    facing: Literal["up", "down", "left", "right"]
+    power: float = Field(ge=0, le=1)
+    bait: str = Field(min_length=1, max_length=32)
+    # Client đặt mới cho mỗi lần quăng và giữ nguyên khi gửi lại vì mất mạng
+    request_id: str = Field(min_length=8, max_length=36)
+
+
+class RodAction(PositionedAction):
+    level: int = Field(ge=1, le=100)
+
+
+class EquipRequest(BaseModel):
+    rod_level: int | None = Field(default=None, ge=1, le=100)
+    bait: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 class ReelRequest(BaseModel):

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Character, User
 from app.schemas.character import CharacterOut, PositionResult
-from app.services import clock, vitals_service, wardrobe_service
+from app.services import clock, gear_service, vitals_service, wardrobe_service
 from app.services.errors import GameError
 from app.services.game_data import HOME_MAP, HUB_MAP, WorldConfig, get_game_data
 from app.services.inventory_service import add_item, change_coins, remove_item
@@ -76,6 +76,7 @@ def to_out(db: Session, character: Character) -> CharacterOut:
         vitals=vitals,
         rod_level=character.rod_level,
         rod_name=data.fish.rod(character.rod_level).name,
+        gear=gear_service.view(db, character),
         skills=skills_summary(db, character.id),
     )
 
@@ -197,7 +198,9 @@ def create_character(
     db.add(character)
     try:
         db.flush()
-        # Quà khởi đầu: vài túi hạt giống để bắt đầu làm nông ngay
+        for level in range(1, cfg.starting_rod_level + 1):
+            gear_service.grant_rod(db, character.id, level)
+        # Quà khởi đầu: vài túi hạt giống và mồi câu
         for code, qty in cfg.starting_items.items():
             add_item(db, character.id, code, qty)
         # Bộ đồ chọn lúc tạo nhân vật là quà: vào tủ luôn

@@ -1,9 +1,10 @@
 // Các cửa sổ lối sống: túi đồ, sổ sưu tầm cá, cửa hàng, chọn hạt giống.
 import { audio } from '../systems/audio.js';
 import { drawChibiPreview, lookOf } from '../systems/chibi.js';
-import { fishIcon, itemIcon, rodIcon } from '../systems/icons.js';
+import { fishIcon, itemIcon } from '../systems/icons.js';
 import { vitals } from '../systems/vitals.js';
 import { h } from './dom.js';
+import { gearViews } from './gearViews.js';
 import { kg, loadBar } from './loadBar.js';
 import { createWardrobeView } from './wardrobePanel.js';
 import { closePanel, openPanel } from './panel.js';
@@ -51,6 +52,7 @@ const BAG_TABS = [
   { id: 'seed', icon: '🌱', label: 'Hạt giống' },
   { id: 'crop', icon: '🥕', label: 'Nông sản' },
   { id: 'fish', icon: '🐟', label: 'Cá' },
+  { id: 'bait', icon: '🪱', label: 'Mồi câu' },
   { id: 'medicine', icon: '💊', label: 'Thuốc' },
 ];
 const PREVIEW_DIRS = ['down', 'left', 'up', 'right'];
@@ -202,7 +204,7 @@ export function openCollectionPanel(gameData, book) {
  * Cửa hàng. ctx cung cấp dữ liệu mới nhất và các hành động (đều trả Promise).
  * @param {object} gameData
  * @param {object} shop cấu hình tiệm từ data/shops.json
- * @param {{character: () => object, items: () => object[], buy: Function, sell: Function, upgradeRod: Function}} ctx
+ * @param {{character: () => object, items: () => object[], sell: Function}} ctx và các hàm của gearViews nếu tiệm bán cần câu
  */
 export function openShopPanel(gameData, shop, ctx) {
   let tab = 'sell';
@@ -220,7 +222,7 @@ export function openShopPanel(gameData, shop, ctx) {
   const tabs = () => {
     const list = [];
     list.push(['sell', 'Bán']);
-    if (shop.sells_rods) list.push(['rod', 'Cần câu']);
+    if (shop.sells_rods) list.push(['rod', 'Cần câu'], ['bait', 'Mồi câu'], ['repair', 'Sửa cần']);
     return h(
       'div',
       { class: 'tabs tabs-wide', role: 'tablist' },
@@ -349,81 +351,7 @@ export function openShopPanel(gameData, shop, ctx) {
     return h('div', { class: 'sell-wrap' }, toolbar, h('div', { class: 'shop-list' }, rowEls.map((r) => r.el)));
   };
 
-  const rodView = () => {
-    const ch = ctx.character();
-    const rods = gameData.fish.rods;
-    const next = rods[ch.rod_level];
-    const fishing = ch.skills.fishing.level;
-
-    const statusBar = h(
-      'div',
-      { class: 'rod-status-bar' },
-      h('span', {}, `🎣 Kỹ năng Câu cá: `, h('strong', {}, `Cấp ${fishing}`)),
-      h('span', {}, `Đang dùng: `, h('strong', {}, ch.rod_name)),
-    );
-
-    const cards = rods.map((r) => {
-      const isCurrent = r.level === ch.rod_level;
-      const isOwned = r.level < ch.rod_level;
-      const isNext = next && r.level === next.level;
-
-      let badgeText = `Cấp ${r.level}`;
-      let badgeClass = 'rod-badge';
-      if (isCurrent) {
-        badgeText = '✓ Đang dùng';
-        badgeClass += ' is-current';
-      } else if (isOwned) {
-        badgeText = 'Đã sở hữu';
-        badgeClass += ' is-owned';
-      } else if (isNext && fishing >= r.required_fishing_level && ch.coins >= r.price) {
-        badgeText = 'Sẵn sàng nâng!';
-        badgeClass += ' is-ready';
-      } else {
-        badgeText = `🔒 Cần Câu cá cấp ${r.required_fishing_level}`;
-        badgeClass += ' is-locked';
-      }
-
-      let footer;
-      if (isCurrent) {
-        footer = h('div', { class: 'rod-foot-tag current' }, '✓ Đang trang bị');
-      } else if (isOwned) {
-        footer = h('div', { class: 'rod-foot-tag owned' }, 'Đã mở khóa');
-      } else if (isNext) {
-        const needSkill = fishing < r.required_fishing_level;
-        const needCoins = ch.coins < r.price;
-        const label = needSkill
-          ? `🔒 Cần Câu cá cấp ${r.required_fishing_level}`
-          : needCoins
-            ? `Thiếu xu (${fmt.format(r.price)} xu)`
-            : `Nâng cấp · ${fmt.format(r.price)} xu`;
-        const btn = h('button', { type: 'button', class: 'btn btn-primary btn-small rod-upgrade-btn' }, label);
-        btn.disabled = needSkill || needCoins;
-        btn.addEventListener('click', () => run(btn, () => ctx.upgradeRod()));
-        footer = btn;
-      } else {
-        footer = h('div', { class: 'rod-foot-tag locked' }, `${fmt.format(r.price)} xu · Mở sau cần cấp ${r.level - 1}`);
-      }
-
-      return h(
-        'div',
-        { class: `rod-card${isCurrent ? ' current' : ''}${isOwned ? ' owned' : ''}${isNext ? ' next' : ''}` },
-        h('div', { class: 'rod-card-top' }, h('span', { class: 'rod-tier' }, `Cấp ${r.level}`), h('span', { class: badgeClass }, badgeText)),
-        h('div', { class: 'rod-art-wrap' }, h('img', { class: 'rod-art', src: rodIcon(r.level), alt: r.name })),
-        h('div', { class: 'rod-name' }, r.name),
-        h(
-          'div',
-          { class: 'rod-stats' },
-          h('span', { class: 'rod-stat' }, `⏱ ${r.bite_seconds[0]}–${r.bite_seconds[1]}s`),
-          h('span', { class: 'rod-stat' }, `🟩 ${Math.round(r.zone_size * 100)}%`),
-          h('span', { class: 'rod-stat' }, `✨ Hiếm ×${r.rarity_bonus.rare}`),
-          h('span', { class: 'rod-stat' }, `🌟 H.Thoại ×${r.rarity_bonus.legendary}`),
-        ),
-        h('div', { class: 'rod-card-foot' }, footer),
-      );
-    });
-
-    return h('div', { class: 'rod-view' }, statusBar, h('div', { class: 'rod-list' }, cards));
-  };
+  const gear = gearViews(gameData, ctx, run);
 
   function render() {
     const ch = ctx.character();
@@ -433,7 +361,7 @@ export function openShopPanel(gameData, shop, ctx) {
         {},
         h('div', { class: 'shop-coins' }, h('span', { class: 'coin-icon', 'aria-hidden': 'true' }), `${fmt.format(ch.coins)} xu`),
         tabs(),
-        tab === 'buy' ? buyView() : tab === 'rod' ? rodView() : sellView(),
+        (gear[tab] ?? sellView)(),
       ),
     );
   }

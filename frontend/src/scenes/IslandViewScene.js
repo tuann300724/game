@@ -5,8 +5,11 @@ import { CHIBI_ORIGIN_Y, CHIBI_SCALE, TAG_Y, ensureChibiTexture, idleFrame, look
 import { WalkGrid } from '../systems/collision.js';
 import { FarmView } from '../systems/farmView.js';
 import { HousesView } from '../systems/housesView.js';
+import { PondView } from '../systems/pondView.js';
 import { buildWorld } from '../systems/worldRenderer.js';
 import { h, mountForScene } from '../ui/dom.js';
+import { closePanel, isPanelOpen } from '../ui/panel.js';
+import { openFishCard } from '../ui/pondPanel.js';
 
 const fmt = new Intl.NumberFormat('vi-VN');
 
@@ -39,6 +42,9 @@ export class IslandViewScene extends Phaser.Scene {
       });
       houses.refresh();
     }
+
+    this.pond = new PondView(this, gameData, world);
+    this.pond.set(this.view.pond);
 
     // Chủ đảo đứng trước cửa nhà
     const lot = world.home_lot;
@@ -86,6 +92,15 @@ export class IslandViewScene extends Phaser.Scene {
       cam.setZoom(Phaser.Math.Clamp(cam.zoom * (dy > 0 ? 0.9 : 1.1), this.minZoom, 2));
     });
 
+    // Chạm (không phải kéo) vào ao: xem thẻ con cá, hoặc gợn sóng
+    this.input.on('pointerup', (p) => {
+      if (isPanelOpen() || p.getDistance() > 8) return;
+      const { x, y } = cam.getWorldPoint(p.x, p.y);
+      const info = this.pond.fishAt(x, y);
+      if (info) openFishCard(gameData, info);
+      else if (this.pond.water.contains(x, y)) this.pond.poke(x, y);
+    });
+
     // Lớp giao diện: tiêu đề + đóng (Esc)
     const close = h('button', { type: 'button', class: 'btn btn-primary btn-small' }, '⛵ Quay lại Sảnh');
     close.addEventListener('click', () => this.close());
@@ -98,11 +113,12 @@ export class IslandViewScene extends Phaser.Scene {
           h('span', {}, `Cấp ${owner.level}`),
           tpl ? h('span', {}, `🏠 ${house.sign_text || tpl.name}`) : null,
           house ? h('span', {}, `✨ Độ đẹp ${fmt.format(house.beauty_score)}`) : null,
-          h('span', {}, `🌱 ${crops} luống đang trồng`)),
+          h('span', {}, `🌱 ${crops} luống đang trồng`),
+          h('span', {}, `🐟 ${this.view.pond.fish.length} con cá`)),
         h('div', { class: 'island-view-hint' }, 'Chỉ xem thôi nhé · kéo để nhìn quanh, cuộn để phóng to'),
         close)));
     this.onKey = (e) => {
-      if (e.key === 'Escape') this.close();
+      if (e.key === 'Escape' && !isPanelOpen()) this.close();
     };
     window.addEventListener('keydown', this.onKey);
     this.events.once('shutdown', () => {
@@ -112,9 +128,14 @@ export class IslandViewScene extends Phaser.Scene {
     audio.pop();
   }
 
+  update(_time, delta) {
+    this.pond.update(Math.min(delta, 50) / 1000);
+  }
+
   close() {
     if (this.closing) return;
     this.closing = true;
+    closePanel();
     audio.click();
     const done = this.onClose;
     this.scene.stop();

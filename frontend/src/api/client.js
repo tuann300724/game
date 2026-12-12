@@ -93,6 +93,12 @@ export async function request(method, path, body, opts = {}) {
   return data;
 }
 
+/** Mã riêng cho một lần gửi (crypto.randomUUID chỉ có trên HTTPS/localhost). */
+function newRequestId() {
+  const part = () => Math.random().toString(36).slice(2, 12).padEnd(10, '0');
+  return crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${part()}-${part()}`;
+}
+
 /** Diện mạo phía client → dạng server nhận (nhóm look: xem data/character.json → look_options). */
 function lookPayload(l) {
   const look = {};
@@ -128,10 +134,22 @@ export const api = {
   // Giai đoạn 3 — mọi hành động gửi kèm vị trí hiện tại để server kiểm tra
   environment: (mapId = '') => request('GET', `/world/environment${mapId ? `?map=${mapId}` : ''}`, undefined, { timeoutMs: 5000 }),
   inventory: () => request('GET', '/inventory'),
-  fishingCast: (pos) => request('POST', '/fishing/cast', pos),
+  /** Quăng cần. Mất mạng giữa chừng thì gửi lại đúng request_id cũ: server không trừ mồi hai lần. */
+  fishingCast: async (pos, { facing, power, bait }) => {
+    const body = { ...pos, facing, power, bait, request_id: newRequestId() };
+    try {
+      return await request('POST', '/fishing/cast', body);
+    } catch (err) {
+      if (!err.isNetwork) throw err;
+      return request('POST', '/fishing/cast', body);
+    }
+  },
   fishingReel: (sessionId, toggles) => request('POST', '/fishing/reel', { session_id: sessionId, toggles }),
   fishingCollection: () => request('GET', '/fishing/collection'),
-  upgradeRod: (pos) => request('POST', '/fishing/rod/upgrade', pos),
+  buyRod: (pos, level) => request('POST', '/fishing/rods/buy', { ...pos, level }),
+  repairRod: (pos, level) => request('POST', '/fishing/rods/repair', { ...pos, level }),
+  freeBait: (pos) => request('POST', '/fishing/bait/free', pos),
+  equipGear: (gear) => request('POST', '/fishing/equip', gear),
   farm: () => request('GET', '/farm'),
   farmTill: (pos, tile) => request('POST', '/farm/till', { ...pos, tile_x: tile.x, tile_y: tile.y }),
   farmPlant: (pos, tile, cropId) => request('POST', '/farm/plant', { ...pos, tile_x: tile.x, tile_y: tile.y, crop_id: cropId }),
@@ -165,6 +183,14 @@ export const api = {
   storageTransfer: (containerId, direction, itemCode, quantity) =>
     request('POST', `/storage/${containerId}/transfer`, { direction, item_code: itemCode, quantity }),
   storeAll: (containerId) => request('POST', `/storage/${containerId}/store-all`),
+
+  // Ao cá ở đảo nhà. Sức chứa, cá trong túi, độ lớn do server quyết
+  pond: () => request('GET', '/pond'),
+  pondRelease: (pos, itemCode) => request('POST', '/pond/release', { ...pos, item_code: itemCode }),
+  pondTake: (pos, fishId) => request('POST', `/pond/${fishId}/take`, pos),
+  pondFeed: (pos) => request('POST', '/pond/feed', pos),
+  pondUpgrade: (pos, level) => request('POST', '/pond/upgrade', { ...pos, level }),
+  pondRename: (fishId, name) => request('PUT', `/pond/${fishId}/name`, { name }),
 
   // Giai đoạn 4 — nhà ở & nội thất
   houseLots: () => request('GET', '/houses/lots'),

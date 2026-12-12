@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -14,6 +14,7 @@ class FishingSession(Base):
     """Một lần quăng cần. Server quyết định thời điểm cá cắn; loài cá chỉ được chọn khi kéo thành công."""
 
     __tablename__ = "fishing_sessions"
+    __table_args__ = (UniqueConstraint("character_id", "request_id", name="uq_fishing_sessions_request"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     character_id: Mapped[int] = mapped_column(ForeignKey("characters.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -27,6 +28,23 @@ class FishingSession(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
     result_fish_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Mã lần quăng do client đặt: mất mạng gửi lại cùng mã thì trả đúng phiên cũ, không trừ đồ lần nữa
+    request_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    bait_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    power: Mapped[float | None] = mapped_column(Float, nullable=True)
+    spot_x: Mapped[float | None] = mapped_column(Float, nullable=True)
+    spot_y: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class CharacterRod(Base):
+    """Cần câu đã sở hữu và độ bền còn lại (0 = gãy, phải sửa mới dùng được)."""
+
+    __tablename__ = "character_rods"
+    __table_args__ = (CheckConstraint("durability >= 0", name="ck_character_rods_durability"),)
+
+    character_id: Mapped[int] = mapped_column(ForeignKey("characters.id", ondelete="CASCADE"), primary_key=True)
+    rod_level: Mapped[int] = mapped_column(Integer, primary_key=True)
+    durability: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class CollectionEntry(Base):
