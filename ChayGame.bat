@@ -26,13 +26,39 @@ if not exist ".venv\Scripts\uvicorn.exe" (
     )
 )
 
+set "HOST=127.0.0.1"
+if /i not "%~1"=="lan" goto :run
+
+rem Che do LAN: cho dien thoai cung Wi-Fi vao choi (xem ChayGame-DienThoai.bat)
+netstat -ano | findstr /c:":8000 " | findstr /c:"LISTENING" >nul
+if not errorlevel 1 (
+    echo LOI: Cong 8000 dang duoc dung. Hay dong cua so game dang chay roi mo lai file nay.
+    pause
+    exit /b 1
+)
+set "HOST=0.0.0.0"
+set "LANIP="
+for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "(Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1).IPv4Address.IPAddress"`) do set "LANIP=%%i"
+if not defined LANIP (
+    echo LOI: May tinh chua ket noi Wi-Fi hoac mang day.
+    pause
+    exit /b 1
+)
+echo.
+echo ======================================================
+echo   Tren dien thoai (cung Wi-Fi), mo Chrome va go:
+echo.
+echo       http://%LANIP%:8000
+echo ======================================================
+
+:run
 echo.
 echo Dang khoi dong game tai http://localhost:8000
 echo Dong cua so nay de tat game.
 echo.
 
 start "" cmd /c "timeout /t 3 /nobreak >nul & start http://localhost:8000"
-".venv\Scripts\python.exe" -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+".venv\Scripts\python.exe" -m uvicorn app.main:app --host %HOST% --port 8000
 
 echo.
 echo Server da dung.
