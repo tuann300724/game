@@ -2,6 +2,7 @@
 import { h, uiRoot } from './dom.js';
 import { BUILDING_ICONS } from './buildingPanels.js';
 import { audio } from '../systems/audio.js';
+import { CanvasGestures } from '../systems/gestures.js';
 
 /** Trích xuất danh sách địa điểm nổi bật từ dữ liệu world.json để hiển thị & chỉ đường. */
 export function collectLocations(world) {
@@ -84,7 +85,7 @@ export function collectLocations(world) {
 }
 
 /** Vẽ lớp nền địa hình tĩnh (ô đất, công trình, bến thuyền) lên một canvas offscreen. */
-function renderBaseMap(world, scale, showLabels) {
+function renderBaseMap(world, scale) {
   const w = world.width;
   const hPx = world.height;
   const canvas = document.createElement('canvas');
@@ -112,18 +113,6 @@ function renderBaseMap(world, scale, showLabels) {
         ctx.fillStyle = '#cfa87e';
         ctx.fillRect(x * scale, y * scale + scale * 0.3, Math.ceil(scale), Math.max(1, scale * 0.4));
       }
-    }
-  }
-
-  // Viền khu vực nhẹ trên bản đồ lớn
-  if (showLabels) {
-    for (const z of world.zones ?? []) {
-      ctx.save();
-      ctx.strokeStyle = z.color || '#ffb3c7';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([5, 4]);
-      ctx.strokeRect(z.x * scale, z.y * scale, z.w * scale, z.h * scale);
-      ctx.restore();
     }
   }
 
@@ -155,52 +144,79 @@ function renderBaseMap(world, scale, showLabels) {
     ctx.strokeRect(d.x * scale, d.y * scale, d.w * scale, d.h * scale);
   }
 
-  if (showLabels) {
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `700 ${Math.max(10, Math.round(scale * 1.15))}px Quicksand, sans-serif`;
-    for (const z of world.zones ?? []) {
-      const lx = (z.x + z.w / 2) * scale;
-      const ly = (z.y + 1.1) * scale;
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(255, 250, 242, 0.92)';
-      ctx.strokeText(z.name, lx, ly);
-      ctx.fillStyle = '#5b4a68';
-      ctx.fillText(z.name, lx, ly);
-    }
-
-    ctx.font = `800 ${Math.max(9, Math.round(scale * 0.95))}px Quicksand, sans-serif`;
-    let prev = null;
-    for (const b of world.buildings ?? []) {
-      const bx = (b.x + b.w / 2) * scale;
-      let by = (b.y + b.h / 2) * scale;
-      const half = ctx.measureText(b.name).width / 2 + 2;
-      // Tên chạm tên tiệm bên cạnh thì lùi xuống một dòng
-      if (prev && Math.abs(by - prev.y) < 11 && bx - half < prev.right) by += 12;
-      prev = { y: by, right: bx + half };
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-      ctx.strokeText(b.name, bx, by);
-      ctx.fillStyle = '#7a3c58';
-      ctx.fillText(b.name, bx, by);
-    }
-    if (world.home_lot) {
-      const hl = world.home_lot;
-      const hx = (hl.x + hl.w / 2) * scale;
-      const hy = (hl.y + hl.h / 2) * scale;
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-      ctx.strokeText('Nhà chính', hx, hy);
-      ctx.fillStyle = '#7a3c58';
-      ctx.fillText('Nhà chính', hx, hy);
-    }
-  }
-
   return canvas;
 }
 
-/** Vẽ lớp động: đường chỉ đường, NPC, người chơi khác và vị trí của bạn. */
-function drawDynamicOverlay(ctx, world, scale, state) {
+/**
+ * Chọn chỗ đặt tên khu vực và công trình sao cho không đè nhau: thử ngay giữa, rồi nhích xuống/lên một hai dòng;
+ * vẫn vướng thì ẩn tới khi phóng to hơn.
+ * @param {number} scale điểm ảnh mỗi ô ở mức phóng hiện tại
+ * @param {number} unit điểm ảnh canvas trên mỗi px CSS
+ * Công trình được ưu tiên chỗ trước tên khu.
+ * @returns {{text: string, x: number, y: number, font: string, color: string}[]} tọa độ tính từ góc bản đồ
+ */
+function layoutLabels(ctx, world, scale, unit) {
+  const size = Math.max(10, Math.min(15, (scale / unit) * 0.95));
+  const line = (size + 3) * unit;
+  const labels = [];
+  const placed = [];
+  const houses = [...(world.buildings ?? []), ...(world.home_lot ? [world.home_lot] : [])];
+  const onHouse = (x, y, half) => houses.some((b) => x + half > b.x * scale && x - half < (b.x + b.w) * scale
+    && y + line / 2 > b.y * scale && y - line / 2 < (b.y + b.h) * scale);
+  const add = (text, x, y, weight, color, rows, avoidHouses = false) => {
+    const font = `${weight} ${Math.round(size * unit)}px Quicksand, sans-serif`;
+    ctx.font = font;
+    const half = ctx.measureText(text).width / 2 + 3 * unit;
+    for (const row of rows) {
+      const ly = y + row * line;
+      if (placed.some((p) => Math.abs(p.x - x) < p.half + half && Math.abs(p.y - ly) < line)) continue;
+      if (avoidHouses && onHouse(x, ly, half)) continue;
+      placed.push({ x, y: ly, half });
+      labels.push({ text, x, y: ly, font, color });
+      return true;
+    }
+    return false;
+  };
+  const inside = (o, text) => add(text, (o.x + o.w / 2) * scale, (o.y + o.h / 2) * scale, 800, '#7a3c58', [0, 1, -1, 2, -2]);
+  if (world.home_lot) inside(world.home_lot, 'Nhà chính');
+  for (const b of world.buildings ?? []) inside(b, b.name);
+  for (const z of world.zones ?? []) {
+    // Tên khu tránh nằm trên ô nhà kẻo tưởng là tên tiệm; hết chỗ mới chấp nhận
+    const at = [z.name, (z.x + z.w / 2) * scale, (z.y + 1.1) * scale, 700, '#5b4a68'];
+    if (!add(...at, [0, -1, 1, -2, 2, -3, 3, -4, 4], true)) add(...at, [0, -1, 1]);
+  }
+  return labels;
+}
+
+/** Viền khu vực và tên, vẽ lại mỗi khung nên chữ luôn nét ở mọi mức phóng. */
+function drawLabels(ctx, world, scale, unit, labels) {
+  ctx.save();
+  ctx.lineWidth = 1.5 * unit;
+  ctx.setLineDash([5 * unit, 4 * unit]);
+  for (const z of world.zones ?? []) {
+    ctx.strokeStyle = z.color || '#ffb3c7';
+    ctx.strokeRect(z.x * scale, z.y * scale, z.w * scale, z.h * scale);
+  }
+  ctx.setLineDash([]);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3 * unit;
+  ctx.strokeStyle = 'rgba(255, 252, 248, 0.95)';
+  for (const l of labels) {
+    ctx.font = l.font;
+    ctx.strokeText(l.text, l.x, l.y);
+    ctx.fillStyle = l.color;
+    ctx.fillText(l.text, l.x, l.y);
+  }
+  ctx.restore();
+}
+
+/**
+ * Vẽ lớp động: đường chỉ đường, NPC, người chơi khác và vị trí của bạn.
+ * @param {number} [mark] cỡ để tính nét và chấm (phóng to bản đồ thì chấm không phình theo)
+ */
+function drawDynamicOverlay(ctx, world, scale, state, mark = scale) {
   const s = world.tile_size;
   const toCanvas = (px, py) => [(px / s) * scale, (py / s) * scale];
 
@@ -208,8 +224,8 @@ function drawDynamicOverlay(ctx, world, scale, state) {
   if (state.navRoute?.points?.length) {
     ctx.save();
     ctx.strokeStyle = '#ff5c8a';
-    ctx.lineWidth = Math.max(2, scale * 0.25);
-    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = Math.max(2, mark * 0.25);
+    ctx.setLineDash([ctx.lineWidth * 2.2, ctx.lineWidth * 2]); // theo bề dày để không dính thành nét liền
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
@@ -228,7 +244,7 @@ function drawDynamicOverlay(ctx, world, scale, state) {
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(gx, gy, Math.max(3.5, scale * 0.45), 0, Math.PI * 2);
+    ctx.arc(gx, gy, Math.max(3.5, mark * 0.45), 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.restore();
@@ -241,7 +257,7 @@ function drawDynamicOverlay(ctx, world, scale, state) {
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(nx, ny, Math.max(2.2, scale * 0.28), 0, Math.PI * 2);
+    ctx.arc(nx, ny, Math.max(2.2, mark * 0.28), 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
@@ -253,7 +269,7 @@ function drawDynamicOverlay(ctx, world, scale, state) {
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(rx, ry, Math.max(2.4, scale * 0.3), 0, Math.PI * 2);
+    ctx.arc(rx, ry, Math.max(2.4, mark * 0.3), 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
@@ -263,14 +279,14 @@ function drawDynamicOverlay(ctx, world, scale, state) {
     const [px, py] = toCanvas(state.pos.x, state.pos.y);
     ctx.fillStyle = 'rgba(240, 130, 165, 0.32)';
     ctx.beginPath();
-    ctx.arc(px, py, Math.max(5.5, scale * 0.68), 0, Math.PI * 2);
+    ctx.arc(px, py, Math.max(5.5, mark * 0.68), 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#f04e84';
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.arc(px, py, Math.max(3.2, scale * 0.4), 0, Math.PI * 2);
+    ctx.arc(px, py, Math.max(3.2, mark * 0.4), 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
@@ -282,7 +298,7 @@ function drawDynamicOverlay(ctx, world, scale, state) {
  */
 export function createMinimap({ world, onOpenFull, onCancelNav }) {
   const scale = 3; // 64*3=192px, 48*3=144px (hoặc 48*3=144x108 cho đảo nhà)
-  const base = renderBaseMap(world, scale, false);
+  const base = renderBaseMap(world, scale);
   const canvas = h('canvas', {
     class: 'minimap-canvas',
     width: base.width,
@@ -354,6 +370,9 @@ export function createMinimap({ world, onOpenFull, onCancelNav }) {
 
 let activeMapModal = null;
 
+const MAX_ZOOM = 6;
+const BASE_SCALE = 24; // điểm ảnh mỗi ô của nền vẽ sẵn, đủ nét khi phóng to
+
 export function isFullMapOpen() {
   return Boolean(activeMapModal);
 }
@@ -362,11 +381,13 @@ export function closeFullMap() {
   if (!activeMapModal) return;
   const m = activeMapModal;
   activeMapModal = null;
-  m.remove();
+  m.dispose();
+  m.el.remove();
 }
 
 /**
  * Mở cửa sổ Bản đồ lớn (phím M): xem toàn đảo, danh sách địa điểm, chú thích và bấm để chỉ đường.
+ * Phóng to/thu nhỏ bằng lăn chuột, chụm hai ngón, nút hoặc phím + − 0; kéo để xem chỗ khác.
  */
 export function openFullMap({ world, getState, onNavigate, onCancelNav }) {
   if (activeMapModal) {
@@ -374,23 +395,82 @@ export function openFullMap({ world, getState, onNavigate, onCancelNav }) {
     return;
   }
 
-  const scale = Math.max(7, Math.min(11, Math.floor(Math.min(window.innerWidth * 0.56, window.innerHeight * 0.72) / world.width)));
-  const base = renderBaseMap(world, scale, true);
-  const canvas = h('canvas', {
-    class: 'fullmap-canvas',
-    width: base.width,
-    height: base.height,
-  });
+  // Cỡ hiển thị khi chưa phóng (CSS tự co lại trên màn hẹp)
+  const fit = Math.max(7, Math.min(11, Math.floor(Math.min(window.innerWidth * 0.56, window.innerHeight * 0.72) / world.width)));
+  const base = renderBaseMap(world, BASE_SCALE);
+  const canvas = h('canvas', { class: 'fullmap-canvas', width: world.width * fit, height: world.height * fit });
+  canvas.style.width = `${world.width * fit}px`;
   const ctx = canvas.getContext('2d');
   const hoverTip = h('div', { class: 'fullmap-tip', hidden: true });
   const locations = collectLocations(world);
 
-  const redraw = () => {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(base, 0, 0);
-    drawDynamicOverlay(ctx, world, scale, getState());
+  // Khung nhìn: zoom 1 = thấy cả đảo; x, y = góc trên trái, tính bằng ô
+  const view = { zoom: 1, x: 0, y: 0 };
+  let labels = null;
+  const unit = () => canvas.width / (canvas.clientWidth || canvas.width);
+  const scaleNow = () => (canvas.width / world.width) * view.zoom;
+
+  const clampView = () => {
+    view.x = Math.max(0, Math.min(world.width * (1 - 1 / view.zoom), view.x));
+    view.y = Math.max(0, Math.min(world.height * (1 - 1 / view.zoom), view.y));
   };
-  redraw();
+  /** Phóng theo tỉ lệ k, giữ nguyên chỗ nằm dưới điểm (cx, cy) của canvas. */
+  const zoomAt = (k, cx = canvas.width / 2, cy = canvas.height / 2) => {
+    const before = scaleNow();
+    view.zoom = Math.max(1, Math.min(MAX_ZOOM, view.zoom * k));
+    const after = scaleNow();
+    view.x += cx / before - cx / after;
+    view.y += cy / before - cy / after;
+    clampView();
+    labels = null;
+    hoverTip.hidden = true;
+    zoomOut.disabled = view.zoom <= 1;
+    zoomReset.disabled = view.zoom <= 1;
+    zoomIn.disabled = view.zoom >= MAX_ZOOM;
+    zoomReset.textContent = `${Math.round(view.zoom * 100)}%`;
+  };
+  const panBy = (dx, dy) => {
+    view.x -= dx / scaleNow();
+    view.y -= dy / scaleNow();
+    clampView();
+  };
+
+  const zoomButton = (text, label, fn) => {
+    const b = h('button', { type: 'button', class: 'fullmap-zoom-btn', title: label, 'aria-label': label }, text);
+    b.addEventListener('click', () => {
+      audio.click();
+      fn();
+    });
+    return b;
+  };
+  const zoomIn = zoomButton('+', 'Phóng to (+)', () => zoomAt(1.5));
+  const zoomOut = zoomButton('−', 'Thu nhỏ (−)', () => zoomAt(1 / 1.5));
+  const zoomReset = zoomButton('100%', 'Xem toàn bộ bản đồ (0)', () => zoomAt(0));
+  const zoomMe = zoomButton('📍', 'Tới chỗ bạn đang đứng', () => {
+    const { pos } = getState();
+    zoomAt(Math.max(1, 3 / view.zoom));
+    view.x = pos.x / world.tile_size - world.width / view.zoom / 2;
+    view.y = pos.y / world.tile_size - world.height / view.zoom / 2;
+    clampView();
+  });
+
+  const redraw = () => {
+    // Canvas theo đúng số điểm ảnh thật đang hiển thị để chữ không nhòe
+    const width = Math.round((canvas.clientWidth || world.width * fit) * Math.min(3, window.devicePixelRatio || 1));
+    if (canvas.width !== width) {
+      canvas.width = width;
+      canvas.height = Math.round((width * world.height) / world.width);
+      labels = null;
+    }
+    const scale = scaleNow();
+    labels ??= layoutLabels(ctx, world, scale, unit());
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = scale < BASE_SCALE;
+    ctx.drawImage(base, view.x * BASE_SCALE, view.y * BASE_SCALE, base.width / view.zoom, base.height / view.zoom, 0, 0, canvas.width, canvas.height);
+    ctx.setTransform(1, 0, 0, 1, -Math.round(view.x * scale), -Math.round(view.y * scale));
+    drawLabels(ctx, world, scale, unit(), labels);
+    drawDynamicOverlay(ctx, world, scale, getState(), Math.min(scale, 15 * unit()));
+  };
 
   const findHoverLabel = (px, py) => {
     const s = world.tile_size;
@@ -413,40 +493,54 @@ export function openFullMap({ world, getState, onNavigate, onCancelNav }) {
     return world.tiles[ch]?.name || '';
   };
 
-  const eventToWorld = (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const cx = ((e.clientX - rect.left) / rect.width) * canvas.width;
-    const cy = ((e.clientY - rect.top) / rect.height) * canvas.height;
-    return {
-      px: (cx / scale) * world.tile_size,
-      py: (cy / scale) * world.tile_size,
-      localX: e.clientX - rect.left,
-      localY: e.clientY - rect.top,
-    };
-  };
-
-  canvas.addEventListener('mousemove', (e) => {
-    const { px, py, localX, localY } = eventToWorld(e);
-    const label = findHoverLabel(px, py);
-    if (label) {
-      hoverTip.hidden = false;
-      hoverTip.textContent = `📍 ${label} · Bấm để chỉ đường`;
-      hoverTip.style.left = `${Math.min(canvas.clientWidth - 160, Math.max(8, localX + 10))}px`;
-      hoverTip.style.top = `${Math.max(8, localY - 28)}px`;
-    } else {
-      hoverTip.hidden = true;
-    }
+  const toWorld = (p) => ({
+    px: (view.x + p.x / scaleNow()) * world.tile_size,
+    py: (view.y + p.y / scaleNow()) * world.tile_size,
   });
+
+  const gestures = new CanvasGestures(canvas, {
+    press() {},
+    hold: () => false,
+    dragStart: () => false, // luôn là kéo bản đồ
+    drag() {},
+    drop() {},
+    cancel: () => canvas.classList.remove('panning'),
+    pan(dx, dy) {
+      hoverTip.hidden = true;
+      canvas.classList.add('panning');
+      panBy(dx, dy);
+    },
+    zoom(k, at, dx, dy) {
+      panBy(dx, dy);
+      zoomAt(k, at.x, at.y);
+    },
+    zoomEnd() {},
+    hover(p) {
+      const { px, py } = toWorld(p);
+      const label = findHoverLabel(px, py);
+      hoverTip.hidden = !label;
+      if (!label) return;
+      hoverTip.textContent = `📍 ${label} · Bấm để chỉ đường`;
+      hoverTip.style.left = `${Math.max(8, Math.min(canvas.clientWidth - hoverTip.offsetWidth - 8, p.x / unit() + 10))}px`;
+      hoverTip.style.top = `${Math.max(8, p.y / unit() - 28)}px`;
+    },
+    tap(p) {
+      const { px, py } = toWorld(p);
+      audio.click();
+      onNavigate({ x: px, y: py, name: findHoverLabel(px, py) || 'Điểm đã chọn' });
+      closeFullMap();
+    },
+  });
+  canvas.addEventListener('pointerup', () => canvas.classList.remove('panning'));
   canvas.addEventListener('mouseleave', () => {
     hoverTip.hidden = true;
   });
-  canvas.addEventListener('click', (e) => {
-    const { px, py } = eventToWorld(e);
-    const name = findHoverLabel(px, py) || 'Điểm đã chọn';
-    audio.click();
-    onNavigate({ x: px, y: py, name });
-    closeFullMap();
-  });
+  const onKey = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName ?? '')) return;
+    if (e.key === '+' || e.key === '=') zoomAt(1.5);
+    else if (e.key === '-' || e.key === '_') zoomAt(1 / 1.5);
+    else if (e.key === '0') zoomAt(0);
+  };
 
   const locButtons = locations.map((loc) => {
     const item = h(
@@ -512,8 +606,9 @@ export function openFullMap({ world, getState, onNavigate, onCancelNav }) {
         h(
           'div',
           { class: 'fullmap-stage' },
-          h('div', { class: 'fullmap-wrap' }, canvas, hoverTip),
-          h('p', { class: 'fullmap-hint' }, '💡 Bấm vào bất kỳ điểm nào trên bản đồ hoặc chọn địa điểm bên cạnh để bật chỉ đường. Nhấn M để đóng.'),
+          h('div', { class: 'fullmap-wrap' }, canvas, hoverTip,
+            h('div', { class: 'fullmap-zoom' }, zoomIn, zoomReset, zoomOut, zoomMe)),
+          h('p', { class: 'fullmap-hint' }, '💡 Lăn chuột hoặc chụm hai ngón để phóng to, kéo để xem chỗ khác. Bấm một điểm hoặc chọn địa điểm trong danh sách để chỉ đường. Nhấn M để đóng.'),
         ),
         h(
           'div',
@@ -531,13 +626,21 @@ export function openFullMap({ world, getState, onNavigate, onCancelNav }) {
     if (e.target === modal) closeFullMap();
   });
 
-  let raf = 0;
-  const tick = () => {
-    if (!activeMapModal) return;
-    redraw();
-    raf = requestAnimationFrame(tick);
+  const self = {
+    el: modal,
+    dispose() {
+      gestures.destroy();
+      window.removeEventListener('keydown', onKey);
+    },
   };
-  activeMapModal = modal;
+  const tick = () => {
+    if (activeMapModal !== self) return;
+    redraw();
+    requestAnimationFrame(tick);
+  };
+  activeMapModal = self;
   uiRoot().append(modal);
-  raf = requestAnimationFrame(tick);
+  window.addEventListener('keydown', onKey);
+  zoomAt(1);
+  tick();
 }

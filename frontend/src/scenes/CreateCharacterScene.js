@@ -2,7 +2,7 @@
 import { api } from '../api/client.js';
 import { audio } from '../systems/audio.js';
 import { Backdrop } from '../systems/backdrop.js';
-import { CHIBI_H, CHIBI_ORIGIN_Y, CHIBI_SCALE, ensureChibiTexture } from '../systems/chibi.js';
+import { CHIBI_H, CHIBI_ORIGIN_Y, CHIBI_SCALE, breathe, ensureChibiTexture } from '../systems/chibi.js';
 import { createCreatorPanel } from '../ui/creatorPanel.js';
 import { mountForScene } from '../ui/dom.js';
 
@@ -20,7 +20,7 @@ export class CreateCharacterScene extends Phaser.Scene {
     this.textureKey = null;
 
     this.platform = this.add.graphics();
-    this.preview = this.add.sprite(0, 0, '__DEFAULT').setOrigin(0.5, CHIBI_ORIGIN_Y);
+    this.preview = breathe(this.add.sprite(0, 0, '__DEFAULT').setOrigin(0.5, CHIBI_ORIGIN_Y));
 
     const palette = this.registry.get('gameData').character;
     const ui = createCreatorPanel({

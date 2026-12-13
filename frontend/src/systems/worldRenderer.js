@@ -3,6 +3,7 @@ import { cityShopTexture, towerTexture } from './cityArt.js';
 import { SIGNS, SIGN_COLORS, shopTexture } from './houseArt.js';
 import { hash } from './pixelKit.js';
 import { HILL_RISE, TREES, boatTexture, fenceTexture, fountainTexture, hillTexture, peakTexture, propTexture, rockTexture, treeTextures, waveAnim } from './pixelProps.js';
+import { addShoreWaves } from './shoreWaves.js';
 import { isWater, paintGround } from './terrain.js';
 
 // Mặt đất không đổi trong phiên chơi nên chỉ vẽ một lần cho mỗi bản đồ
@@ -10,10 +11,12 @@ const groundCache = new Map();
 
 function groundTextures(scene, world, key) {
   if (!groundCache.has(world.map_id)) groundCache.set(world.map_id, paintGround(world));
-  const { base, foam } = groundCache.get(world.map_id);
-  for (const [k, canvas] of [[key, base], [`${key}_foam`, foam]]) {
+  const { base, foam, field } = groundCache.get(world.map_id);
+  const webgl = scene.renderer.type === Phaser.WEBGL;
+  for (const [k, canvas] of [[key, base], webgl ? [`${key}_field`, field] : [`${key}_foam`, foam]]) {
     if (!scene.textures.exists(k)) scene.textures.addCanvas(k, canvas).setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
+  return webgl;
 }
 
 /** Gom các ô đồi 'n' thành từng khối chữ nhật (trả về danh sách {x, y, w, h} theo ô). */
@@ -47,10 +50,13 @@ export function buildWorld(scene, world, groundKey = `ground_${world.map_id}`) {
   const rows = world.rows;
 
   // 1) Mặt đất + sóng vỗ bờ
-  groundTextures(scene, world, groundKey);
+  const webgl = groundTextures(scene, world, groundKey);
   scene.add.image(0, 0, groundKey).setOrigin(0, 0).setDepth(-100);
-  const foam = scene.add.image(0, 0, `${groundKey}_foam`).setOrigin(0, 0).setDepth(-95);
-  scene.tweens.add({ targets: foam, alpha: { from: 0.15, to: 0.9 }, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  if (webgl) addShoreWaves(scene, `${groundKey}_field`, W, H);
+  else {
+    const foam = scene.add.image(0, 0, `${groundKey}_foam`).setOrigin(0, 0).setDepth(-95);
+    scene.tweens.add({ targets: foam, alpha: { from: 0.15, to: 0.9 }, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
 
   // 2) Lô đất xây nhà: viền nét đứt + biển gỗ
   const lotG = scene.add.graphics().setDepth(-50);

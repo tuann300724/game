@@ -1,6 +1,7 @@
 // Vẽ mặt đất pixel cho cả bản đồ: mép các vùng (biển, cát, cỏ, núi, đường) được nội suy giữa tâm các ô
 // rồi thêm nhiễu, nên bờ biển và lối đi cong tự nhiên thay vì vuông theo ô.
 import { Pix, bayer, hash, noise, pack } from './pixelKit.js';
+import { BEACH, LAKE_PX, LAND, SEA_PX, shoreField } from './shoreWaves.js';
 
 const SEA = 0;
 const LAKE = 1;
@@ -128,7 +129,8 @@ function cobble(x, y) {
 }
 
 /**
- * @returns {{base: HTMLCanvasElement, foam: HTMLCanvasElement}} mặt đất và lớp sóng gợn (để làm hiệu ứng nhấp nhô)
+ * @returns {{base: HTMLCanvasElement, foam: HTMLCanvasElement, field: HTMLCanvasElement}} mặt đất, viền bọt tĩnh
+ *   (khi máy không có WebGL) và khoảng cách tới bờ cho shader sóng (shoreWaves.js)
  */
 export function paintGround(world) {
   const { width: W, height: H, tile_size: s, rows } = world;
@@ -139,6 +141,7 @@ export function paintGround(world) {
   const PWID = pix.w;
   const out = pix.data;
   const kind = new Uint8Array(out.length); // 0..4 nền, 10+ lớp phủ
+  const wall = new Uint8Array(out.length); // vách đá, bờ đất vẽ đè lên nước
   const clampX = (x) => Math.max(0, Math.min(W - 1, x));
   const clampY = (y) => Math.max(0, Math.min(H - 1, y));
 
@@ -249,24 +252,35 @@ export function paintGround(world) {
           const crack = hash(x >> 2, y >> 3, 12) > 0.7 && (x & 3) === 0;
           out[p] = crack && n > 1 ? CLIFF[7] : CLIFF[n - 1];
           foam.data[p] = 0;
+          wall[p] = 1;
           break;
         }
         if (a >= 10) break;
         if (n <= 3 && k <= LAKE && a === GRASS) {
           out[p] = BANK[n - 1];
+          wall[p] = 1;
           break;
         }
       }
     }
   }
 
+  const cls = kind.map((k, p) => (wall[p] ? LAND : k === SEA ? SEA_PX : k === LAKE ? LAKE_PX : k === SAND ? BEACH : LAND));
+  const field = new Pix(W * s, H * s);
+  field.data.set(shoreField(cls, field.w, field.h));
+
   decorate(pix, kind, world);
   for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
     if (rows[ty][tx] !== '=') continue;
     bridgeTile(pix, rows, tx, ty, s);
-    for (let y = ty * s; y < ty * s + s; y++) foam.data.fill(0, y * PWID + tx * s, y * PWID + tx * s + s);
+    // Sóng không vẽ đè lên mặt cầu và chân cọc
+    const feet = rows[ty + 1]?.[tx] === '=' ? 0 : 7;
+    for (let y = ty * s; y < Math.min(pix.h, ty * s + s + feet); y++) {
+      foam.data.fill(0, y * PWID + tx * s, y * PWID + tx * s + s);
+      field.data.fill(0xff000000, y * PWID + tx * s, y * PWID + tx * s + s);
+    }
   }
-  return { base: pix.canvas(), foam: foam.canvas() };
+  return { base: pix.canvas(), foam: foam.canvas(), field: field.canvas() };
 }
 
 const TUFT = [['l..d.', '.l.d.', '.ldd.'], ['d...l', '.d.l.', '.ddl.'], ['.l.', 'ld.', '.d.']];

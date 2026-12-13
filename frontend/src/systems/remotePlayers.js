@@ -1,6 +1,6 @@
 // Người chơi khác: tạo sprite chibi theo màu, nội suy giữa các snapshot (trễ vài trăm ms cho mượt),
 // tư thế ngồi/nằm/câu, bong bóng chat trên đầu.
-import { BUBBLE_Y, CHIBI_ORIGIN_Y, CHIBI_SCALE, EMOTES, REST_FACING, SLEEP_FRAME, TAG_Y, ensureChibiTexture, ensureEmoteAnim, idleFrame, lookOf, sitFrame } from './chibi.js';
+import { BUBBLE_Y, CHIBI_ORIGIN_Y, CHIBI_SCALE, EMOTES, REST_FACING, SLEEP_FRAME, TAG_Y, breathe, ensureChibiTexture, ensureEmoteAnim, idleFrame, lookOf, sitFrame } from './chibi.js';
 import { serverNow } from './serverTime.js';
 
 const BUFFER_MAX = 30;
@@ -37,7 +37,7 @@ export class RemotePlayers {
     let rp = this.players.get(p.id);
     if (!rp) {
       const key = ensureChibiTexture(this.scene, lookOf(p, p.m));
-      const sprite = this.scene.add.sprite(p.x, p.y, key, idleFrame(p.f)).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE);
+      const sprite = breathe(this.scene.add.sprite(p.x, p.y, key, idleFrame(p.f)).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE));
       const tag = this.scene.add
         .text(p.x, p.y - TAG_Y, p.name, {
           fontFamily: 'Quicksand, "Segoe UI", sans-serif',

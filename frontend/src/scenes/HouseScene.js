@@ -1,7 +1,7 @@
 // Cảnh bên trong nhà: đi lại, ngồi ghế/nằm giường, ánh sáng, chế độ trang trí (chủ nhà) và tham quan (khách).
 import { api } from '../api/client.js';
 import { audio } from '../systems/audio.js';
-import { CHIBI_ORIGIN_Y, CHIBI_SCALE, REST_FACING, SLEEP_FRAME, ensureChibiTexture, idleFrame, lookOf, sitFrame } from '../systems/chibi.js';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, REST_FACING, SLEEP_FRAME, breathe, ensureChibiTexture, idleFrame, lookOf, sitFrame } from '../systems/chibi.js';
 import { sparkle } from '../systems/effects.js';
 import { EnvironmentClock } from '../systems/environment.js';
 import { FURN_SCALE, blanketTexture, fixtureDef, furnitureTexture, isTopDown } from '../systems/furnitureArt.js';
@@ -300,7 +300,7 @@ export class HouseScene extends Phaser.Scene {
     this.pos = { x: dx * T + T / 2, y: dy * T + T / 2 };
     this.facing = 'up';
     this.pose = null;
-    this.player = this.add.sprite(this.pos.x, this.pos.y, this.textureKey, idleFrame('up')).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE);
+    this.player = breathe(this.add.sprite(this.pos.x, this.pos.y, this.textureKey, idleFrame('up')).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE));
     this.zzz = null;
     const onVitals = () => this.refreshLook();
     vitals.addEventListener('change', onVitals);

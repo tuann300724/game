@@ -1,7 +1,7 @@
 // Màn hình đăng nhập / đăng ký.
 import { api, setToken } from '../api/client.js';
 import { Backdrop } from '../systems/backdrop.js';
-import { CHIBI_SCALE, ensureChibiTexture, idleFrame } from '../systems/chibi.js';
+import { CHIBI_SCALE, breathe, ensureChibiTexture, idleFrame } from '../systems/chibi.js';
 import { audio } from '../systems/audio.js';
 import { enterGame } from '../systems/session.js';
 import { createAuthPanel } from '../ui/authPanel.js';
@@ -35,7 +35,7 @@ export class LoginScene extends Phaser.Scene {
           { gender: 'female', hairStyle: 'twintails', outfit: 'sailor', bottom: 'skirt_blue' },
         ][i],
       });
-      const sprite = this.add.sprite(0, 0, key, idleFrame('down')).setOrigin(0.5, 1).setScale(2 * CHIBI_SCALE);
+      const sprite = breathe(this.add.sprite(0, 0, key, idleFrame('down')).setOrigin(0.5, 1).setScale(2 * CHIBI_SCALE));
       this.walkers.push({ sprite, key, speed: 22 + i * 9, dir: i % 2 ? -1 : 1 });
     }
     this.layoutWalkers();

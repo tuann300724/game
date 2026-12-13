@@ -7,7 +7,7 @@ import { api, clearToken } from '../api/client.js';
 import { audio } from '../systems/audio.js';
 import { PositionAutosave } from '../systems/autosave.js';
 import { worldZoom } from '../systems/camera.js';
-import { CHIBI_ORIGIN_Y, CHIBI_SCALE, EMOTES, MOODS, TAG_Y, ensureChibiTexture, ensureEmoteAnim, idleFrame, lookOf, sitFrame } from '../systems/chibi.js';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, EMOTES, MOODS, TAG_Y, breathe, ensureChibiTexture, ensureEmoteAnim, idleFrame, lookOf, sitFrame } from '../systems/chibi.js';
 import { WalkGrid } from '../systems/collision.js';
 import { toolTextures } from '../systems/cropTextures.js';
 import { DayNight } from '../systems/dayNight.js';
@@ -103,6 +103,7 @@ export class WorldScene extends Phaser.Scene {
       .sprite(this.pos.x, this.pos.y, this.textureKey, idleFrame('down'))
       .setOrigin(0.5, CHIBI_ORIGIN_Y)
       .setScale(CHIBI_SCALE);
+    breathe(this.player);
     this.nameTag = this.add
       .text(0, 0, character.name, {
         fontFamily: 'Quicksand, "Segoe UI", sans-serif',

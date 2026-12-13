@@ -2,7 +2,7 @@
 // Chạy chồng lên Sảnh (Sảnh tạm dừng). Với server, nhân vật vẫn đứng trước cửa tiệm nên luật giao dịch không đổi.
 import { api } from '../api/client.js';
 import { audio } from '../systems/audio.js';
-import { CHIBI_ORIGIN_Y, CHIBI_SCALE, TAG_Y, ensureChibiTexture, idleFrame, lookOf } from '../systems/chibi.js';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, TAG_Y, breathe, ensureChibiTexture, idleFrame, lookOf } from '../systems/chibi.js';
 import { boothTexture, mirrorTexture, rackTexture, standTexture } from '../systems/cityArt.js';
 import { itemTexture } from '../systems/effects.js';
 import { furnitureTexture } from '../systems/furnitureArt.js';
@@ -246,7 +246,7 @@ export class ShopScene extends Phaser.Scene {
   buildPeople() {
     const { keeper } = this.room;
     const sprite = (look, x, y, dir) =>
-      this.add.sprite(x, y, ensureChibiTexture(this, look), idleFrame(dir)).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE).setDepth(y);
+      breathe(this.add.sprite(x, y, ensureChibiTexture(this, look), idleFrame(dir)).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE).setDepth(y));
     sprite(keeper, W / 2, KEEPER_Y, 'down');
     const text = (y, style) =>
       this.add.text(W / 2, y, '', { fontFamily: FONT, fontSize: '10px', fontStyle: 'bold', ...style }).setOrigin(0.5, 1).setDepth(1e6).setResolution(3);

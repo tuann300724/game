@@ -1,7 +1,7 @@
 // Ngắm đảo người khác (chỉ xem): vẽ đảo riêng theo ảnh chụp server gửi (ruộng, ngoại thất nhà).
 // Chạy chồng lên Sảnh chính (Sảnh tạm dừng, kết nối realtime vẫn giữ). Kéo để nhìn quanh, cuộn/chụm để phóng to.
 import { audio } from '../systems/audio.js';
-import { CHIBI_ORIGIN_Y, CHIBI_SCALE, TAG_Y, ensureChibiTexture, idleFrame, lookOf } from '../systems/chibi.js';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, TAG_Y, breathe, ensureChibiTexture, idleFrame, lookOf } from '../systems/chibi.js';
 import { WalkGrid } from '../systems/collision.js';
 import { FarmView } from '../systems/farmView.js';
 import { HousesView } from '../systems/housesView.js';
@@ -52,7 +52,7 @@ export class IslandViewScene extends Phaser.Scene {
     const doorX = (lot.x + lot.w / 2) * s;
     const doorY = (lot.y + 2) * s + 22;
     const key = ensureChibiTexture(this, lookOf(owner));
-    this.add.sprite(doorX, doorY, key, idleFrame('down')).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE).setDepth(doorY);
+    breathe(this.add.sprite(doorX, doorY, key, idleFrame('down')).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE).setDepth(doorY));
     this.add
       .text(doorX, doorY - TAG_Y, owner.name, {
         fontFamily: 'Quicksand, "Segoe UI", sans-serif',

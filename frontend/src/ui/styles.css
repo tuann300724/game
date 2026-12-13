@@ -2788,6 +2788,49 @@ body.has-joystick.chat-open .chat-wrap {
   max-width: 100%;
   height: auto;
   cursor: var(--cursor-pointer);
+  touch-action: none; /* chụm và kéo là của bản đồ, không cuộn trang */
+}
+
+.fullmap-canvas.panning {
+  cursor: grabbing;
+}
+
+.fullmap-zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fullmap-zoom-btn {
+  width: 44px;
+  height: 36px;
+  padding: 0;
+  border: 2px solid #f5dce6;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--pink-ink);
+  font: inherit;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: var(--cursor-pointer);
+}
+
+.fullmap-zoom-btn:nth-child(2) {
+  font-size: 12px;
+}
+
+.fullmap-zoom-btn:hover:not(:disabled) {
+  border-color: var(--pink-deep);
+  background: #fff4f8;
+}
+
+.fullmap-zoom-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .fullmap-tip {

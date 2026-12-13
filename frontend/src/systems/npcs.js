@@ -1,6 +1,6 @@
 // NPC đi tuần: vị trí tính bằng đúng công thức của server (backend/app/services/npc_service.py)
 // dựa trên giờ server, nên server kiểm tra được người chơi có thật sự đứng gần NPC không.
-import { CHIBI_ORIGIN_Y, CHIBI_SCALE, TAG_Y, ensureChibiTexture, idleFrame, lookOf } from './chibi.js';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, TAG_Y, breathe, ensureChibiTexture, idleFrame, lookOf } from './chibi.js';
 import { serverNow } from './serverTime.js';
 
 /** Bản sao của npc_position() phía server. */
@@ -37,7 +37,7 @@ export class NpcLayer {
     this.tile = gameData.world.tile_size;
     this.npcs = this.data.npcs.map((npc) => {
       const key = ensureChibiTexture(scene, { ...lookOf(npc), ...npc.look });
-      const sprite = scene.add.sprite(0, 0, key, idleFrame('down')).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE);
+      const sprite = breathe(scene.add.sprite(0, 0, key, idleFrame('down')).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE));
       const tag = scene.add
         .text(0, 0, `${npc.name}\n${npc.title}`, {
           fontFamily: 'Quicksand, "Segoe UI", sans-serif',

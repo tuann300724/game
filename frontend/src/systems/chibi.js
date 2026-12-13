@@ -53,6 +53,39 @@ export function lookOf(ch, mood, heavy = Boolean(ch.w)) {
   };
 }
 
+/**
+ * Hai khung thở ra của mỗi khung hình: [tên, hàng điểm ảnh bị ép]. Phần trên hàng đó hạ xuống 1 điểm ảnh,
+ * chân đứng yên — đầu hạ trước (cổ), rồi tới vai và ngực.
+ */
+const BREATHS = [['neck', 38], ['chest', 44]];
+const BREATH_MS = 2800;
+const SLEEP_BREATH_MS = 4200;
+
+function exhale(pixels, cut) {
+  const out = pixels.slice();
+  const row = PW * 4;
+  out.copyWithin(row, 0, cut * row);
+  return out.fill(0, 0, row);
+}
+
+/** Nhịp thở của một nhân vật chibi: chạy suốt cả khi đứng, ngồi, nằm lẫn đi bộ. Trả về chính sprite. */
+export function breathe(sprite) {
+  const { events } = sprite.scene;
+  const offset = Math.random(); // mỗi người thở một nhịp riêng
+  // Đổi khung sau update() của cảnh nên không đụng tới anims (anims.isPlaying vẫn nghĩa là đang đi)
+  const tick = (time) => {
+    const { texture, frame } = sprite;
+    const name = String(frame.name).split('|')[0];
+    const t = (time / (name === SLEEP_FRAME ? SLEEP_BREATH_MS : BREATH_MS) + offset) % 1;
+    const step = t < 0.48 ? '' : t < 0.55 || t > 0.93 ? '|neck' : '|chest';
+    const want = name + step;
+    if (want !== String(frame.name) && texture.has(want)) sprite.setFrame(want);
+  };
+  events.on('postupdate', tick);
+  sprite.once('destroy', () => events.off('postupdate', tick));
+  return sprite;
+}
+
 function putFrame(ctx, pixels, x, y) {
   ctx.putImageData(new ImageData(pixels, PW, PH), x, y);
 }
@@ -94,18 +127,24 @@ function walkPose(look, frame) {
 export function ensureChibiTexture(scene, look) {
   const key = chibiKey(look);
   if (scene.textures.exists(key)) return key;
-  const tex = scene.textures.createCanvas(key, PW * (FRAMES_PER_DIR + 1), PH * (DIRS.length + 1));
+  const cols = FRAMES_PER_DIR + 1;
+  const tex = scene.textures.createCanvas(key, PW * cols * (BREATHS.length + 1), PH * (DIRS.length + 1));
   const ctx = tex.getContext();
+  // Khung gốc ở khối bên trái, các khung thở cùng vị trí ở những khối kế bên
+  const put = (name, pixels, col, row) => {
+    [['', pixels], ...BREATHS.map(([step, cut]) => [`|${step}`, exhale(pixels, cut)])].forEach(([suffix, px], i) => {
+      const x = (col + i * cols) * PW;
+      putFrame(ctx, px, x, row * PH);
+      tex.add(suffix ? name + suffix : name, 0, x, row * PH, PW, PH);
+    });
+  };
   DIRS.forEach((dir, row) => {
     for (let f = 0; f < FRAMES_PER_DIR; f++) {
-      putFrame(ctx, renderPixels(look, dir, walkPose(look, f)), f * PW, row * PH);
-      tex.add(row * FRAMES_PER_DIR + f, 0, f * PW, row * PH, PW, PH);
+      put(row * FRAMES_PER_DIR + f, renderPixels(look, dir, walkPose(look, f)), f, row);
     }
-    putFrame(ctx, renderPixels(look, dir, { sit: true }), FRAMES_PER_DIR * PW, row * PH);
-    tex.add(sitFrame(dir), 0, FRAMES_PER_DIR * PW, row * PH, PW, PH);
+    put(sitFrame(dir), renderPixels(look, dir, { sit: true }), FRAMES_PER_DIR, row);
   });
-  putFrame(ctx, renderPixels({ ...look, held: '' }, 'down', { bed: true, face: 'asleep' }), 0, DIRS.length * PH);
-  tex.add(SLEEP_FRAME, 0, 0, DIRS.length * PH, PW, PH);
+  put(SLEEP_FRAME, renderPixels({ ...look, held: '' }, 'down', { bed: true, face: 'asleep' }), 0, DIRS.length);
   tex.refresh();
   tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
   DIRS.forEach((dir, row) => {
