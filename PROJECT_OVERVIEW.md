@@ -18,7 +18,7 @@
 - Backend Python/FastAPI. Frontend Phaser 3 và JavaScript thuần, không có bước build.
 - Server quyết định mọi kết quả, client chỉ gửi ý định. Số liệu cân bằng nằm trong `data/*.json`.
 - Trạng thái realtime nằm trong RAM nên **chỉ được chạy 1 process**.
-- 131 test backend đều đạt khi chạy ngày 11/12/2026. Test giao diện (e2e) chưa chạy lại.
+- 186 test backend đều đạt khi chạy ngày 13/12/2026. Test giao diện (e2e) chưa chạy lại.
 
 ## Mục lục
 
@@ -80,6 +80,7 @@ Song song, người chơi làm nhiệm vụ hằng ngày và giữ thể lực, 
 | I | Túi đồ |
 | B | Sổ sưu tầm cá |
 | Q | Nhiệm vụ |
+| P | Trang cá nhân |
 | M | Bản đồ lớn |
 | R | Ngồi / đứng |
 | G | Biểu cảm |
@@ -382,6 +383,7 @@ Mỗi NPC giao 2 việc/ngày, chọn từ 12 mẫu, làm mới lúc 0h. Phải 
 - Di chuyển sai luật bị kéo về, vi phạm nhiều thì bị ngắt kết nối.
 - Chat theo khu vực ở Sảnh, chung toàn thành phố. Không chat được ở đảo nhà. Có lọc từ cấm và chống spam.
 - Bạn bè: gửi lời mời theo tên, chấp nhận, xóa. ❌ Chưa có chat riêng.
+- Trang cá nhân (`profile_service.py`, `profilePanel.js`, số liệu ở `data/profile.json`): nhân vật xoay được, trạng thái, lời giới thiệu, màu và nền thẻ, góc khoe 4 món (thành tựu hoặc cá), thống kê, kỹ năng, thành tựu; ẩn được từng phần. Mở bằng ảnh đại diện, phím P, menu điện thoại, hoặc bấm tên trong danh sách online, bạn bè, xếp hạng, hoặc chạm vào người chơi khác.
 
 ### 5.11 Quản trị
 
@@ -415,7 +417,8 @@ Mỗi NPC giao 2 việc/ngày, chọn từ 12 mẫu, làm mới lúc 0h. Phải 
 ### 6.2 Âm thanh
 
 - `audio.js` tổng hợp hiệu ứng bằng Web Audio: bước chân, cuốc, tưới, gặt, câu cá, xu, lên cấp, tiếng mưa...
-- ❌ Không có nhạc nền, không có file âm thanh, chưa có tiếng gió/tuyết.
+- `songs.js` + `music.js`: nhạc nền viết riêng, phát bằng Web Audio. Bài ban ngày (bossa nova) và bài chiều tối/đêm (hát ru), tự đổi theo giờ trong game; bật/tắt và chỉnh âm lượng trong Cài đặt.
+- ❌ Không có file âm thanh, chưa có tiếng gió/tuyết.
 
 ---
 
@@ -538,7 +541,7 @@ gamesimulator online/
 - Nuôi thú, chăn nuôi
 - Giao dịch giữa người chơi, gửi thư, chat riêng
 - Sự kiện theo mùa, cây theo mùa
-- Nhạc nền; chạy và nhảy
+- Chạy và nhảy
 - Quên mật khẩu
 - Chạy nhiều process, chơi không cần mạng
 
@@ -568,7 +571,7 @@ gamesimulator online/
 
 1. Độ thân thiết và chuỗi nhiệm vụ cho 3 NPC, thêm NPC ở thành phố.
 2. Cốt truyện mở đầu.
-3. Nhạc nền theo khu vực và thời tiết.
+3. Nhạc nền riêng cho từng khu vực và thời tiết (đã có theo ngày/đêm).
 4. Cân bằng lại nhà: người mới đã có nhà hai tầng nên hai mẫu nhà đầu không có tác dụng.
 
 ### Ưu tiên 4: Mở rộng

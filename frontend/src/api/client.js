@@ -223,4 +223,9 @@ export const api = {
   achievements: () => request('GET', '/achievements'),
   leaderboard: (kind) => request('GET', `/leaderboards/${kind}`),
   online: () => request('GET', '/online'),
+
+  // Trang cá nhân: người khác chỉ nhận phần công khai
+  myProfile: () => request('GET', '/profiles/me'),
+  profile: (characterId) => request('GET', `/profiles/${characterId}`),
+  saveProfile: (body) => request('PUT', '/profiles/me', body),
 };

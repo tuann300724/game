@@ -18,6 +18,19 @@ export function closePanel() {
   onClose?.();
 }
 
+/** Phím Tab chạy vòng trong cửa sổ, không lọt ra các nút phía sau. */
+function keepFocusInside(e, card) {
+  const list = [...card.querySelectorAll('button, input, select, textarea, a[href]')].filter((x) => !x.disabled && x.getClientRects().length);
+  if (!list.length) return;
+  const [first, last] = [list[0], list.at(-1)];
+  const at = document.activeElement;
+  const outside = !card.contains(at);
+  if (e.shiftKey ? outside || at === first : outside || at === last) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
+}
+
 /**
  * Mở một cửa sổ. Chỉ một cửa sổ được mở tại một thời điểm.
  * @param {{title: string, content: HTMLElement, onClose?: () => void, wide?: boolean}} opts
@@ -43,6 +56,7 @@ export function openPanel({ title, content, onClose, wide = false }) {
   });
   const onKey = (e) => {
     if (e.key === 'Escape') closePanel();
+    if (e.key === 'Tab') keepFocusInside(e, card);
   };
   window.addEventListener('keydown', onKey);
   uiRoot().append(el);

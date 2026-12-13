@@ -3,6 +3,7 @@ import { api } from '../api/client.js';
 import { audio } from '../systems/audio.js';
 import { h } from './dom.js';
 import { closePanel, openPanel } from './panel.js';
+import { profileLink } from './profilePanel.js';
 
 const fmt = new Intl.NumberFormat('vi-VN');
 
@@ -189,14 +190,15 @@ function questRow(q, actions, ctx) {
   return row;
 }
 
-export async function openOnlinePanel() {
+/** @param {(id: number, back: () => void) => void} [onProfile] mở trang cá nhân của một người */
+export async function openOnlinePanel(onProfile) {
   const panel = openPanel({ title: '🟢 Người chơi đang online', content: h('p', { class: 'empty' }, 'Đang tải…') });
   try {
     const res = await api.online();
     panel.setContent(h('div', {},
       h('p', { class: 'book-count' }, `${res.count} cư dân đang ở trên đảo`),
       res.players.length
-        ? h('div', {}, res.players.map((p) => h('div', { class: 'friend-row' }, h('span', {}, p.name), h('span', { class: 'shop-desc' }, `Cấp ${p.level} · 📍 ${p.zone}`))))
+        ? h('div', {}, res.players.map((p) => h('div', { class: 'friend-row' }, profileLink(p.id, p.name, onProfile, () => openOnlinePanel(onProfile)), h('span', { class: 'shop-desc' }, `Cấp ${p.level} · 📍 ${p.zone}`))))
         : h('p', { class: 'empty' }, 'Chưa có ai online.')));
   } catch (err) {
     panel.setContent(h('p', { class: 'form-error' }, err.message));
@@ -259,9 +261,8 @@ export async function openQuestPanel(ctx = null) {
 }
 
 /** Bảng xếp hạng (dữ liệu server cache vài chục giây). */
-export function openLeaderboard(gameData) {
+export function openLeaderboard(gameData, onProfile, kind = 'coins') {
   const kinds = gameData.realtime.leaderboard;
-  let kind = 'coins';
   const panel = openPanel({ title: '🏆 Bảng xếp hạng', wide: true, content: h('p', { class: 'empty' }, 'Đang tải…') });
   const render = async () => {
     const tabs = h('div', { class: 'chip-row' }, Object.entries(kinds).map(([id, k]) => {
@@ -281,7 +282,7 @@ export function openLeaderboard(gameData) {
         h('div', { class: 'lb-list' }, res.rows.length ? res.rows.map((r) =>
           h('div', { class: `lb-row${r.is_me ? ' me' : ''}` },
             h('span', { class: 'lb-rank' }, medal(r.rank)),
-            h('span', { class: 'lb-name' }, r.name),
+            h('span', { class: 'lb-name' }, profileLink(r.character_id, r.name, onProfile, () => openLeaderboard(gameData, onProfile, res.kind))),
             h('b', {}, `${fmt.format(r.value)} ${res.unit}`))) : [h('p', { class: 'empty' }, 'Chưa có ai trên bảng.')]),
         h('p', { class: 'lb-me' }, res.me.rank ? `Hạng của bạn: #${res.me.rank} (${fmt.format(res.me.value)} ${res.unit})` : 'Bạn chưa có hạng ở bảng này.'),
         h('p', { class: 'shop-desc' }, `Bảng được làm mới mỗi ${res.cache_seconds} giây.`)));

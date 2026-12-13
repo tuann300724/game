@@ -10,6 +10,7 @@ import { ShopScene } from './scenes/ShopScene.js';
 import { WorldScene } from './scenes/WorldScene.js';
 import { audio } from './systems/audio.js';
 import { connection } from './systems/connection.js';
+import { music } from './systems/music.js';
 import { realtime } from './systems/net.js';
 import { vitals } from './systems/vitals.js';
 
@@ -65,6 +66,9 @@ syncHeight();
 // AudioContext chỉ được tạo sau tương tác đầu tiên của người chơi
 window.addEventListener('pointerdown', () => audio.ensure(), { once: true });
 window.addEventListener('keydown', () => audio.ensure(), { once: true });
+// Trên cảm ứng, trình duyệt chỉ cho phát tiếng sau khi nhấc ngón tay
+window.addEventListener('click', () => audio.ensure(), { once: true });
+music.start();
 
 connection.start();
 

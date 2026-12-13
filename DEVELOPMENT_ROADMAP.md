@@ -69,7 +69,7 @@ Không có lỗi JavaScript nào trong console khi chơi thử. Game giữ 60 h�
 | Lò Rèn, Bưu Điện, Thư Viện, Thú Cưng | Tòa nhà, chủ quán | Chức năng đúng với tên gọi |
 | Nấu ăn | Nấu một nguyên liệu ở bếp | Công thức, món ăn |
 | Bạn bè | Gửi lời mời, danh sách | Chat riêng, thư |
-| Âm thanh | Hiệu ứng, tiếng mưa | Nhạc nền, tiếng gió/tuyết |
+| Âm thanh | Hiệu ứng, tiếng mưa, nhạc nền ngày/đêm | Nhạc theo khu vực, tiếng gió/tuyết |
 | Mùa | Thời tiết, nhiệt độ, giảm giá | Cây, cá, cảnh vật theo mùa |
 
 ### 1.4 ❌ Chức năng chưa triển khai
@@ -286,7 +286,7 @@ Phase 0 ──► Phase 1 ──► Phase 2 ──► Phase 5 ──► Phase 6
 
 - [ ] **P5-1** Cây và cá theo mùa (hệ mùa đã chạy).
 - [ ] **P5-2** Cảnh vật đổi màu theo mùa trong `terrain.js`, `pixelProps.js`.
-- [ ] **P5-3** Nhạc nền theo khu vực, ngày/đêm. Có nút tắt.
+- [ ] **P5-3** Nhạc nền theo khu vực (đã xong ngày/đêm và nút tắt).
 - [ ] **P5-4** Tiếng gió, sóng, chim.
 - [ ] **P5-5** Thú cưng đi theo, dùng Tiệm Thú Cưng.
 - [ ] **P5-6** Một sự kiện mẫu mỗi mùa, dùng chuỗi nhiệm vụ P3-3.

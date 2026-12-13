@@ -102,6 +102,7 @@ data/                số liệu cân bằng (JSON)
   npcs.json          NPC: tên, màu, đường đi tuần, câu chào
   quests.json        nhiệm vụ hằng ngày theo NPC: sự kiện, bộ lọc, số lượng, phần thưởng, giờ reset
   achievements.json  thành tựu: bộ đếm, ngưỡng, phần thưởng
+  profile.json       trang cá nhân: giới hạn chữ, số món khoe, màu thẻ, nền thẻ
 deploy/              nginx.conf, dao-keo-bong.service (systemd) cho VPS
 render.yaml          Blueprint triển khai lên Render (web + PostgreSQL)
 ```
@@ -213,9 +214,12 @@ Chống gian lận và tối ưu:
 | GET | `/api/v1/achievements` | Thành tựu + tiến độ |
 | GET | `/api/v1/leaderboards/{coins\|level\|fishing\|farming\|beauty}` | Top N (cache trong bộ nhớ) + hạng của bạn |
 | GET | `/api/v1/online` | Danh sách người đang online (cache ngắn) |
+| GET · PUT | `/api/v1/profiles/me` | Trang cá nhân của mình; sửa `{status, bio, theme, pattern, showcase, hidden}` |
+| GET | `/api/v1/profiles/{character_id}` | Trang người khác, chỉ phần công khai (gọi với id của mình để xem thử) |
 
 - **Nhiệm vụ hằng ngày:** mỗi NPC giao `per_npc_per_day` việc. Chọn tất định theo (ngày, nhân vật) nên tải lại không đổi. Ngày tính theo giờ địa phương của đảo (UTC+7) từ `reset_hour`. Việc ngày cũ tự hết hạn.
 - **Bộ đếm & thành tựu:** mọi hoạt động (câu cá, gieo/thu hoạch, bán hàng, mua nội thất, mua nhà, thăm nhà, chat) ghi vào bảng `quest_progress`. Đạt ngưỡng thì tự mở khóa (`achievements`, mỗi thành tựu một lần) và nhận thưởng.
+- **Trang cá nhân:** bảng `character_profiles` chỉ lưu phần người chơi tự viết và trang trí; thống kê, kỹ năng, thành tựu đọc từ bảng gốc. Người khác không nhận được tên đăng nhập, xu, sức khỏe, vị trí; phần bị ẩn (`stats`, `skills`, `achievements`) trả về `null`.
 - **NPC đi tuần:** vị trí là hàm của thời gian thực (`npc_service.npc_position` = `npcs.js`), nên server kiểm tra được bạn có thật sự đứng cạnh NPC không.
 
 ## Nhà chia phòng

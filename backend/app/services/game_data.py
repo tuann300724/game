@@ -1360,6 +1360,44 @@ class PondConfig(BaseModel):
         return self.levels[min(max(level, 1), len(self.levels)) - 1].capacity
 
 
+# ---------- profile.json (trang cá nhân) ----------
+class ProfileTheme(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9_]{1,16}$")
+    name: str
+    from_color: str = Field(alias="from", pattern=r"^#[0-9a-f]{6}$")
+    to: str = Field(pattern=r"^#[0-9a-f]{6}$")
+    accent: str = Field(pattern=r"^#[0-9a-f]{6}$")
+
+
+class ProfilePattern(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9_]{1,16}$")
+    name: str
+
+
+class ProfileConfig(BaseModel):
+    bio_max_length: int = Field(ge=1, le=300)
+    status_max_length: int = Field(ge=1, le=80)
+    showcase_slots: int = Field(ge=1, le=12)
+    default_theme: str
+    default_pattern: str
+    themes: list[ProfileTheme] = Field(min_length=1)
+    patterns: list[ProfilePattern] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _check(self) -> "ProfileConfig":
+        if self.default_theme not in self.theme_ids or self.default_pattern not in self.pattern_ids:
+            raise ValueError("default_theme/default_pattern phải có trong danh sách")
+        return self
+
+    @property
+    def theme_ids(self) -> set[str]:
+        return {t.id for t in self.themes}
+
+    @property
+    def pattern_ids(self) -> set[str]:
+        return {p.id for p in self.patterns}
+
+
 # ---------- Danh mục vật phẩm (dựng từ fish.json + crops.json) ----------
 class ItemDef(BaseModel):
     code: str
@@ -1397,7 +1435,7 @@ _FILES = (
     "character", "actions", "leveling", "world", "home_island", "environment", "skills", "fish", "crops", "shops",
     "furniture", "housing", "house_templates", "realtime", "npcs", "quests", "achievements",
     "stamina_costs", "vitals", "climate", "illnesses", "medicines", "items",
-    "city", "clothing", "travel", "pond",
+    "city", "clothing", "travel", "pond", "profile",
 )
 
 
@@ -1449,6 +1487,7 @@ class GameData:
             self.medicines = MedicinesConfig.model_validate(raw["medicines"])
             self.carry = CarryConfig.model_validate(raw["items"])
             self.pond = PondConfig.model_validate(raw["pond"])
+            self.profile = ProfileConfig.model_validate(raw["profile"])
         except ValidationError as exc:
             raise GameDataError(f"Số liệu trong data/ không hợp lệ:\n{exc}") from exc
 
@@ -1591,6 +1630,7 @@ class GameData:
                 "fish": self.raw["fish"]["fish"],
             },
             "pond": self.raw["pond"],
+            "profile": self.raw["profile"],
             "crops": self.raw["crops"],
             "shops": self.raw["shops"],
             "furniture": self.raw["furniture"],

@@ -32,6 +32,7 @@ import { createGearSlot, openGearPanel } from '../ui/gearSlot.js';
 import { BUILDING_ICONS, openBuildingPanel } from '../ui/buildingPanels.js';
 import { showCatchPopup } from '../ui/catchPopup.js';
 import { h, mountForScene } from '../ui/dom.js';
+import { music } from '../systems/music.js';
 import { serverNow } from '../systems/serverTime.js';
 import { openStorePanel } from '../ui/storePanel.js';
 import { openCollectionPanel, openInventoryPanel, openSeedPicker, openShopPanel } from '../ui/gamePanels.js';
@@ -41,6 +42,7 @@ import { closeFullMap, createMinimap, isFullMapOpen, openFullMap } from '../ui/m
 import { openPharmacyPanel } from '../ui/pharmacyPanel.js';
 import { openStationPanel } from '../ui/stationPanel.js';
 import { openSettings, showTutorial } from '../ui/settingsPanel.js';
+import { openProfilePanel } from '../ui/profilePanel.js';
 import { openLeaderboard, openNpcDialog, openOnlinePanel, openQuestPanel } from '../ui/socialPanels.js';
 import {
   openExteriorEditor,
@@ -169,6 +171,15 @@ export class WorldScene extends Phaser.Scene {
     this.refreshQuests();
     this.questTimer = this.time.addEvent({ delay: 60000, loop: true, callback: () => this.refreshQuests() });
 
+    // Trang cá nhân: của mình, hoặc của người vừa chạm vào / chọn trong danh sách
+    this.showProfile = (id, back) => openProfilePanel({
+      gameData,
+      myId: character.id,
+      canViewIsland: (other) => this.isHub && this.distanceTo(other) <= this.viewReach,
+      viewIsland: (player) => this.viewIsland(player),
+    }, id, back);
+    this.input.on('pointerup', (p) => this.onPlayerTap(p));
+
     // Giao diện DOM
     const ui = mountForScene(this, h('div', { class: 'world-ui' }));
     this.ui = ui;
@@ -179,10 +190,11 @@ export class WorldScene extends Phaser.Scene {
       onBag: () => this.openBag(),
       onBook: () => this.openBook(),
       onEmote: (id) => this.playEmote(id),
-      onFriends: () => openFriendsPanel(),
+      onFriends: () => openFriendsPanel(this.showProfile),
       onQuests: () => this.openQuests(),
-      onLeaderboard: () => openLeaderboard(gameData),
-      onOnline: () => openOnlinePanel(),
+      onLeaderboard: () => openLeaderboard(gameData, this.showProfile),
+      onOnline: () => openOnlinePanel(this.showProfile),
+      onProfile: () => this.showProfile(),
       onSettings: () => openSettings({ onLogout: () => this.logout(), onTutorial: () => showTutorial(character.id, true) }),
     });
     ui.append(this.hud.el);
@@ -218,7 +230,7 @@ export class WorldScene extends Phaser.Scene {
     this.currentAction = null;
     this.actionCheckAt = 0;
 
-    // Phím tắt: E / Space = hành động, I = túi đồ, B = sổ cá, Q = nhiệm vụ, M = bản đồ
+    // Phím tắt: E / Space = hành động, I = túi đồ, B = sổ cá, Q = nhiệm vụ, P = trang cá nhân, M = bản đồ
     const kb = this.input.keyboard;
     const onKey = (fn) => (event) => {
       if (event.repeat || this.isTyping()) return;
@@ -236,6 +248,7 @@ export class WorldScene extends Phaser.Scene {
     kb.on('keydown-I', onKey(() => (isPanelOpen() ? closePanel() : this.openBag())));
     kb.on('keydown-B', onKey(() => (isPanelOpen() ? closePanel() : this.openBook())));
     kb.on('keydown-Q', onKey(() => (isPanelOpen() ? closePanel() : this.openQuests())));
+    kb.on('keydown-P', onKey(() => (isPanelOpen() ? closePanel() : this.frozenByAction || this.showProfile())));
     kb.on('keydown-F', onKey(() => this.nearPond && !isPanelOpen() && this.openPond()));
     kb.on('keydown-M', onKey(() => this.toggleMap()));
     kb.on('keydown-R', onKey(() => this.toggleSit()));
@@ -427,9 +440,29 @@ export class WorldScene extends Phaser.Scene {
     return null;
   }
 
+  /** Tầm "ngắm đảo" (px), chặt hơn server một chút. */
+  get viewReach() {
+    return (this.gameData.home.rules?.view_reach_px ?? 120) - 10;
+  }
+
+  distanceTo(id) {
+    const rp = this.remotes.players.get(id);
+    return rp ? Math.hypot(rp.sprite.x - this.pos.x, rp.sprite.y - this.pos.y) : Infinity;
+  }
+
+  /** Chạm (không kéo) trúng người chơi khác thì mở trang cá nhân; chồng nhau thì lấy người đứng trước. */
+  onPlayerTap(pointer) {
+    if (isPanelOpen() || this.frozenByAction || pointer.getDistance() > 10) return;
+    const { x, y } = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    const hit = [...this.remotes.players.values()]
+      .filter(({ sprite: s }) => Math.abs(x - s.x) <= 15 && y >= s.y - 46 && y <= s.y + 4)
+      .sort((a, b) => b.sprite.y - a.sprite.y)[0];
+    if (hit) this.showProfile(hit.id);
+  }
+
   /** Người chơi khác gần nhất trong tầm "ngắm đảo" (chỉ ở Sảnh). */
   nearestPlayer() {
-    const reach = (this.gameData.home.rules?.view_reach_px ?? 120) - 10;
+    const reach = this.viewReach;
     let best = null;
     for (const rp of this.remotes.players.values()) {
       const d = Math.hypot(rp.sprite.x - this.pos.x, rp.sprite.y - this.pos.y);
@@ -607,7 +640,9 @@ export class WorldScene extends Phaser.Scene {
       this.envLabelAt = time + 1000;
       this.hud.setEnv(this.env.label());
       this.houses.update();
-      const level = { night: 0.7, dusk: 0.45, dawn: 0.2 }[this.env.phase().id] ?? 0;
+      const phaseId = this.env.phase().id;
+      music.setPhase(phaseId);
+      const level = { night: 0.7, dusk: 0.45, dawn: 0.2 }[phaseId] ?? 0;
       for (const g of this.lampGlows) g.setAlpha(level);
     }
   }
@@ -651,10 +686,10 @@ export class WorldScene extends Phaser.Scene {
       character: () => this.character,
       openQuests: () => this.openQuests(),
       openBook: () => this.openBook(),
-      openLeaderboard: () => openLeaderboard(this.gameData),
+      openLeaderboard: () => openLeaderboard(this.gameData, this.showProfile),
       openTutorial: () => showTutorial(this.character.id, true),
-      openFriends: () => openFriendsPanel(),
-      openOnline: () => openOnlinePanel(),
+      openFriends: () => openFriendsPanel(this.showProfile),
+      openOnline: () => openOnlinePanel(this.showProfile),
       useService: async (buildingName, actionId) => {
         try {
           const res = await api.visitBuilding(this.posPayload(), buildingName, actionId);
@@ -1311,7 +1346,7 @@ export class WorldScene extends Phaser.Scene {
           return false;
         }
       },
-      friends: () => openFriendsPanel(),
+      friends: () => openFriendsPanel(this.showProfile),
     });
   }
 

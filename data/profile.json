@@ -1,0 +1,24 @@
+{
+  "bio_max_length": 140,
+  "status_max_length": 40,
+  "showcase_slots": 4,
+  "default_theme": "peach",
+  "default_pattern": "heart",
+  "themes": [
+    {"id": "peach",    "name": "Kẹo bông hồng", "from": "#ffd6e4", "to": "#fff0dc", "accent": "#b0436b"},
+    {"id": "mint",     "name": "Bạc hà",        "from": "#c5f0de", "to": "#f3fbdc", "accent": "#2b7359"},
+    {"id": "sky",      "name": "Mây xanh",      "from": "#bfe4fb", "to": "#eaf3ff", "accent": "#2c6891"},
+    {"id": "lavender", "name": "Oải hương",     "from": "#dccbff", "to": "#ffe6f4", "accent": "#6a4bab"},
+    {"id": "lemon",    "name": "Kem chanh",     "from": "#ffeaa0", "to": "#fff9df", "accent": "#86590a"},
+    {"id": "sunset",   "name": "Hoàng hôn",     "from": "#ffc9ad", "to": "#ffd9ee", "accent": "#a1432f"}
+  ],
+  "patterns": [
+    {"id": "none",   "name": "Trơn"},
+    {"id": "heart",  "name": "Trái tim"},
+    {"id": "star",   "name": "Ngôi sao"},
+    {"id": "cloud",  "name": "Mây"},
+    {"id": "candy",  "name": "Kẹo"},
+    {"id": "fish",   "name": "Cá nhỏ"},
+    {"id": "flower", "name": "Hoa"}
+  ]
+}

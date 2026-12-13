@@ -1,4 +1,4 @@
-// Cài đặt (âm lượng, bong bóng chat, tên người chơi, joystick) + hướng dẫn cho người mới.
+// Cài đặt (âm lượng, nhạc nền, bong bóng chat, tên người chơi, joystick) + hướng dẫn cho người mới.
 import { audio } from '../systems/audio.js';
 import { getSettings, updateSettings } from '../systems/settings.js';
 import { api } from '../api/client.js';
@@ -72,11 +72,18 @@ export function openSettings(actions) {
     closePanel();
     actions.onLogout();
   });
+  const musicRow = slider('Âm lượng nhạc', s.musicVolume, (v) => updateSettings({ musicVolume: v }));
+  musicRow.hidden = !s.music;
   openPanel({
     title: '⚙️ Cài đặt',
     content: h('div', { class: 'settings' },
       h('div', { class: 'section-title' }, 'Âm thanh'),
       slider('Âm lượng tổng', s.volume, (v) => updateSettings({ volume: v })),
+      toggle('Nhạc nền', s.music, (v) => {
+        musicRow.hidden = !v;
+        updateSettings({ music: v });
+      }),
+      musicRow,
       slider('Tiếng mưa', s.rainVolume, (v) => updateSettings({ rainVolume: v })),
       muteBtn,
       h('div', { class: 'section-title' }, 'Hiển thị'),

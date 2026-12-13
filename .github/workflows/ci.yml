@@ -31,7 +31,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest
 
-  # Mô phỏng cá bơi (không ra khỏi nước, không giật) và bản đồ khoảng cách cho sóng vỗ bờ
+  # Mô phỏng cá bơi (không ra khỏi nước, không giật), bản đồ khoảng cách cho sóng vỗ bờ, nốt của nhạc nền
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -40,4 +40,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test frontend/tests/pondSim.test.mjs frontend/tests/shoreWaves.test.mjs
+      - run: node --test frontend/tests/pondSim.test.mjs frontend/tests/shoreWaves.test.mjs frontend/tests/songs.test.mjs

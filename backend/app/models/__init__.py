@@ -15,6 +15,7 @@ from app.models.house import (
 )
 from app.models.inventory import CurrencyTransaction, InventoryItem
 from app.models.pond import PondFish
+from app.models.profile import CharacterProfile
 from app.models.progress import Achievement, Quest, QuestProgress
 from app.models.shopping import OutfitPreset, ShoppingBasket, ShopStock, WardrobeItem
 from app.models.skill import CharacterSkill
@@ -29,6 +30,7 @@ __all__ = [
     "Quest",
     "QuestProgress",
     "Character",
+    "CharacterProfile",
     "CharacterSkill",
     "CollectionEntry",
     "CurrencyTransaction",

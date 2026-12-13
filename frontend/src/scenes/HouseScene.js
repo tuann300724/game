@@ -15,6 +15,7 @@ import { createVitalsChip } from '../ui/vitalsHud.js';
 import { pixTexture } from '../systems/pixelKit.js';
 import { RemotePlayers } from '../systems/remotePlayers.js';
 import { MARGIN, doorPix, housePlanCanvas, lintelPix, railPix } from '../systems/roomArt.js';
+import { music } from '../systems/music.js';
 import { getSettings } from '../systems/settings.js';
 import { isTouchDevice } from '../systems/joystick.js';
 import { uiIcon } from '../systems/uiIcons.js';
@@ -403,6 +404,7 @@ export class HouseScene extends Phaser.Scene {
     const interior = this.work.interior;
     const preset = hs.lighting.find((l) => l.id === interior.lighting) ?? hs.lighting[0];
     const phase = this.env.ready ? this.env.phase() : { alpha: 0 };
+    if (this.env.ready) music.setPhase(phase.id);
     let color = Phaser.Display.Color.HexStringToColor(preset.tint).color;
     let alpha = preset.alpha;
     if (!interior.lights_on) {

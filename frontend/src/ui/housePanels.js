@@ -7,6 +7,7 @@ import { housePreview } from '../systems/houseArt.js';
 import { h } from './dom.js';
 import { planView } from './housePlan.js';
 import { closePanel, openPanel } from './panel.js';
+import { profileLink } from './profilePanel.js';
 import { toast } from './toast.js';
 
 const fmt = new Intl.NumberFormat('vi-VN');
@@ -359,8 +360,11 @@ export function placementName(p) {
   return { floor: 'đặt sàn', rug: 'thảm', wall: 'treo tường', tabletop: 'để bàn', garden: 'sân vườn' }[p] ?? p;
 }
 
-/** Bạn bè: danh sách, lời mời, thêm bạn theo tên. */
-export async function openFriendsPanel() {
+/**
+ * Bạn bè: danh sách, lời mời, thêm bạn theo tên.
+ * @param {(id: number, back: () => void) => void} [onProfile] mở trang cá nhân của một người
+ */
+export async function openFriendsPanel(onProfile) {
   const panel = openPanel({ title: '👥 Bạn bè', content: h('p', { class: 'empty' }, 'Đang tải…') });
   const render = async () => {
     let data;
@@ -379,7 +383,7 @@ export async function openFriendsPanel() {
         toast(err.message, 'error');
       }
     });
-    const row = (f, extra) => h('div', { class: 'friend-row' }, h('span', {}, f.name), extra);
+    const row = (f, extra) => h('div', { class: 'friend-row' }, profileLink(f.character_id, f.name, onProfile, () => openFriendsPanel(onProfile)), extra);
     panel.setContent(h('div', {},
       h('div', { class: 'filter-row' }, name, add),
       data.incoming.length ? h('div', { class: 'section-title' }, 'Lời mời đang chờ') : null,

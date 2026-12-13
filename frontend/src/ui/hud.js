@@ -9,10 +9,16 @@ const fmt = new Intl.NumberFormat('vi-VN');
 
 /**
  * @param {{character: object, gameData: object, onSit?: Function, onBag?: Function, onBook?: Function, onFriends?: Function, onQuests?: Function,
- *   onLeaderboard?: Function, onSettings?: Function, onOnline?: Function}} opts
+ *   onLeaderboard?: Function, onSettings?: Function, onOnline?: Function, onProfile?: Function}} opts
  */
-export function createHud({ character, gameData, onSit, onBag, onBook, onFriends, onQuests, onLeaderboard, onSettings, onOnline, onEmote }) {
+export function createHud({ character, gameData, onSit, onBag, onBook, onFriends, onQuests, onLeaderboard, onSettings, onOnline, onEmote, onProfile }) {
   const avatar = h('canvas', { class: 'hud-avatar-px', width: 108, height: 108, 'aria-hidden': 'true' });
+  const avatarBtn = h('button', { type: 'button', class: 'hud-avatar-btn', 'aria-label': 'Trang cá nhân (P)', title: 'Trang cá nhân (P)' }, avatar);
+  avatarBtn.addEventListener('click', () => {
+    audio.click();
+    closeSmall();
+    onProfile?.();
+  });
   let avatarLook = '';
   const name = h('div', { class: 'hud-name' });
   const level = h('span', { class: 'hud-level' });
@@ -60,7 +66,10 @@ export function createHud({ character, gameData, onSit, onBag, onBook, onFriends
   // Viên "đang online" ẩn trên điện thoại nên danh sách nằm trong menu
   const onlineBtn = btn('🟢', 'Đang online', onOnline);
   onlineBtn.classList.add('hud-online');
-  more.append(onlineBtn, adminBtn);
+  // Máy tính mở trang cá nhân từ ảnh đại diện; điện thoại có thêm nút trong menu
+  const profileBtn = btn('🎀', 'Trang của tôi', onProfile);
+  profileBtn.classList.add('hud-online');
+  more.append(onlineBtn, profileBtn, adminBtn);
 
   const zonePill = h('div', { class: 'zone-pill', 'aria-live': 'polite' });
   const envPill = h('div', { class: 'env-pill' }, '…');
@@ -106,7 +115,7 @@ export function createHud({ character, gameData, onSit, onBag, onBook, onFriends
       h(
         'div',
         { class: 'hud-card' },
-        avatar,
+        avatarBtn,
         h(
           'div',
           { class: 'hud-info' },

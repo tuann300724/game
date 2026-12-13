@@ -104,6 +104,14 @@
     "pond": {
       "capacity": 20,
       "refill_per_second": 2.0
+    },
+    "profile_view": {
+      "capacity": 20,
+      "refill_per_second": 1.0
+    },
+    "profile_edit": {
+      "capacity": 6,
+      "refill_per_second": 0.2
     }
   },
   "login_protection": {
