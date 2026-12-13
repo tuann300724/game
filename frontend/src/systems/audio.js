@@ -76,6 +76,20 @@ class AudioFX {
     this.tone(140 + Math.random() * 40, 0.05, { type: 'sine', volume: 0.12, slideTo: 90 });
   }
 
+  /** Dịch chuyển: chuông lấp lánh bay lên lúc đi, rơi nhẹ xuống lúc tới. */
+  warp(arriving = false) {
+    const notes = [784, 988, 1175, 1568, 1976, 2349];
+    if (arriving) notes.reverse();
+    notes.forEach((f, i) => this.tone(f, 0.28, { type: 'triangle', volume: 0.13, delay: i * 0.055 }));
+    this.noise(0.55, { freq: arriving ? 5200 : 900, q: 1.4, volume: 0.07, sweepTo: arriving ? 900 : 5200 });
+  }
+
+  /** Giẫm vào vũng nước. */
+  puddle() {
+    this.noise(0.13, { freq: 1500, q: 0.9, volume: 0.2, type: 'lowpass', sweepTo: 450 });
+    this.tone(420 + Math.random() * 160, 0.07, { type: 'sine', volume: 0.07, slideTo: 900, delay: 0.03 });
+  }
+
   pop() {
     this.tone(600, 0.1, { type: 'sine', volume: 0.25, slideTo: 900 });
   }
@@ -204,6 +218,50 @@ class AudioFX {
     for (let i = 0; i < 5; i++) this.tone(700 + Math.random() * 700, 0.06, { volume: 0.06, slideTo: 1500, delay: 0.3 + i * 0.07 });
   }
 
+  /** Nền phố xá rì rầm; level 0 là tắt, vào công viên thì nhỏ lại. */
+  city(level) {
+    if (!level) {
+      if (this._city) {
+        this._city.gain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.4);
+        this._city.src.stop(this.ctx.currentTime + 1.5);
+        this._city = null;
+      }
+      return;
+    }
+    if (!this._city) {
+      if (!this.ensure()) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer();
+      src.loop = true;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 240;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.0001;
+      src.connect(filter).connect(gain).connect(this.master);
+      src.start();
+      this._city = { src, gain };
+    }
+    this._city.gain.gain.setTargetAtTime(0.09 * level, this.ctx.currentTime, 1.2);
+  }
+
+  /** Tiếng phố xa xa: còi xe khẽ hoặc chuông xe đạp. */
+  street(level) {
+    if (Math.random() < 0.5) [392, 494].forEach((f) => this.tone(f, 0.22, { type: 'triangle', volume: 0.035 * level }));
+    else [0, 0.12].forEach((delay) => this.tone(2100, 0.1, { volume: 0.03 * level, delay }));
+  }
+
+  /** Pháo hoa nở phía xa. */
+  firework() {
+    this.noise(0.5, { freq: 320, q: 0.6, volume: 0.1, type: 'lowpass', sweepTo: 90 });
+    this.noise(0.35, { freq: 4200, q: 1, volume: 0.025, delay: 0.16 });
+  }
+
+  /** Thang máy tới nơi. */
+  elevator() {
+    [784, 1047].forEach((f, i) => this.tone(f, 0.35, { type: 'triangle', volume: 0.16, delay: i * 0.14 }));
+  }
+
   /** Dây câu đứt. */
   snap() {
     this.tone(1400, 0.09, { type: 'square', volume: 0.12, slideTo: 240 });
@@ -230,6 +288,11 @@ class AudioFX {
   coin() {
     this.tone(988, 0.07, { type: 'square', volume: 0.1 });
     this.tone(1318, 0.18, { type: 'square', volume: 0.1, delay: 0.07 });
+  }
+
+  /** Lên cấp kỹ năng: ngắn và nhẹ hơn lên cấp Tổng. */
+  skillUp() {
+    [659, 880, 1175].forEach((f, i) => this.tone(f, 0.14, { type: 'triangle', volume: 0.2, delay: i * 0.08 }));
   }
 
   levelUp() {

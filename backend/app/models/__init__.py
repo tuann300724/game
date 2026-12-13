@@ -14,6 +14,8 @@ from app.models.house import (
     PlacedFurniture,
 )
 from app.models.inventory import CurrencyTransaction, InventoryItem
+from app.models.job import JobProgress, JobShift
+from app.models.news import Announcement, Gift
 from app.models.pond import PondFish
 from app.models.profile import CharacterProfile
 from app.models.progress import Achievement, Quest, QuestProgress
@@ -27,6 +29,8 @@ from app.models.vitals import CharacterVitals, StatusEffect
 __all__ = [
     "AdminAudit",
     "Achievement",
+    "Announcement",
+    "Gift",
     "Quest",
     "QuestProgress",
     "Character",
@@ -47,6 +51,8 @@ __all__ = [
     "InventoryItem",
     "CharacterRod",
     "PondFish",
+    "JobProgress",
+    "JobShift",
     "User",
     "CharacterVitals",
     "StatusEffect",

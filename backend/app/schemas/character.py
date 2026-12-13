@@ -24,6 +24,11 @@ class SkillOut(BaseModel):
     level: int
     exp: int
     exp_to_next: int
+    icon: str
+    color: str
+    benefits: list[dict[str, Any]]  # [{id, percent, text}]
+    next_benefits: list[dict[str, Any]] | None  # None = đã tối đa
+    next_unlock: dict[str, Any] | None  # {level, names}
 
 
 class CharacterOut(BaseModel):
@@ -39,6 +44,7 @@ class CharacterOut(BaseModel):
     map_id: str
     x: float
     y: float
+    teleport_ready_at: str | None = None  # lúc nút dịch chuyển hết hồi chiêu
     coins: int
     level: int
     exp: int
@@ -51,6 +57,7 @@ class CharacterOut(BaseModel):
     rod_level: int
     rod_name: str
     gear: dict[str, Any]  # cần, độ bền, mồi (services/gear_service.view)
+    total: SkillOut  # kinh nghiệm Tổng, cùng dạng với từng kỹ năng
     skills: dict[str, SkillOut]
 
 
@@ -62,6 +69,8 @@ class CharacterResponse(BaseModel):
 class PositionUpdate(BaseModel):
     x: float
     y: float
+    # Client đang thấy lần dịch chuyển nào: gói gửi từ trước khi dịch chuyển mà tới trễ sẽ bị bỏ
+    teleport_ready_at: str | None = None
 
     @field_validator("x", "y")
     @classmethod

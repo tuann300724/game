@@ -8,16 +8,21 @@ import { audio } from '../systems/audio.js';
 import { PositionAutosave } from '../systems/autosave.js';
 import { worldZoom } from '../systems/camera.js';
 import { CHIBI_ORIGIN_Y, CHIBI_SCALE, EMOTES, MOODS, TAG_Y, breathe, ensureChibiTexture, ensureEmoteAnim, idleFrame, lookOf, sitFrame } from '../systems/chibi.js';
+import { CityView } from '../systems/cityView.js';
 import { WalkGrid } from '../systems/collision.js';
 import { toolTextures } from '../systems/cropTextures.js';
 import { DayNight } from '../systems/dayNight.js';
-import { dust, floatText, itemPop, itemTexture, sparkle, splash, swingTool } from '../systems/effects.js';
+import { Puddles } from '../systems/puddles.js';
+import { KINDS } from '../systems/weatherFx.js';
+import { dust, floatText, itemPop, itemTexture, levelRing, sparkle, splash, swingTool } from '../systems/effects.js';
+import { reducedMotion } from '../systems/waterFx.js';
 import { EnvironmentClock } from '../systems/environment.js';
 import { FarmView } from '../systems/farmView.js';
 import { FishingController } from '../systems/fishing.js';
 import { HousesView } from '../systems/housesView.js';
 import { MoveInput } from '../systems/input.js';
 import { realtime } from '../systems/net.js';
+import { KIND_ICONS, news } from '../systems/news.js';
 import { NpcLayer } from '../systems/npcs.js';
 import { RemotePlayers, emoteSymbol } from '../systems/remotePlayers.js';
 import { getSettings } from '../systems/settings.js';
@@ -25,6 +30,7 @@ import { InteractionFinder } from '../systems/interactions.js';
 import { isTouchDevice } from '../systems/joystick.js';
 import { PondView } from '../systems/pondView.js';
 import { findPath } from '../systems/pathfinder.js';
+import { arrive, attachTeleport } from '../systems/teleport.js';
 import { vitals } from '../systems/vitals.js';
 import { buildWorld } from '../systems/worldRenderer.js';
 import { createActionButton } from '../ui/actionButton.js';
@@ -35,8 +41,10 @@ import { h, mountForScene } from '../ui/dom.js';
 import { music } from '../systems/music.js';
 import { serverNow } from '../systems/serverTime.js';
 import { openStorePanel } from '../ui/storePanel.js';
-import { openCollectionPanel, openInventoryPanel, openSeedPicker, openShopPanel } from '../ui/gamePanels.js';
+import { expGains, showLevelUp } from '../ui/expTracks.js';
+import { bagView, openCollectionPanel, openInventoryPanel, openSeedPicker, openShopPanel } from '../ui/gamePanels.js';
 import { createChat } from '../ui/chat.js';
+import { openNewsPanel } from '../ui/newsPanel.js';
 import { createHud } from '../ui/hud.js';
 import { closeFullMap, createMinimap, isFullMapOpen, openFullMap } from '../ui/mapUI.js';
 import { openPharmacyPanel } from '../ui/pharmacyPanel.js';
@@ -53,6 +61,8 @@ import {
   openUpgradePanel,
 } from '../ui/housePanels.js';
 import { openFishCard, openPondPanel } from '../ui/pondPanel.js';
+import { createJobChip, openJobPanel, secondsLeft } from '../ui/jobPanel.js';
+import { openTeaCounter } from '../ui/teaCounter.js';
 import { closePanel, isPanelOpen } from '../ui/panel.js';
 import { toast } from '../ui/toast.js';
 
@@ -64,6 +74,8 @@ const STEP_SOUND_MS = 300;
 const MOOD_CLIP_MS = 2400;
 const MOOD_REST_MS = 5000;
 
+const num = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
+
 export class WorldScene extends Phaser.Scene {
   constructor() {
     super('World');
@@ -72,6 +84,7 @@ export class WorldScene extends Phaser.Scene {
   init(data) {
     this.welcome = data?.welcome;
     this.insideShop = null;
+    this.arriving = Boolean(data?.arrive);
   }
 
   create() {
@@ -85,6 +98,7 @@ export class WorldScene extends Phaser.Scene {
     this.isHome = !this.isHub && character.map_id !== 'city';
     this.world = this.isHub ? gameData.world : this.isHome ? gameData.home : gameData.city;
     this.traveling = false;
+    this.delivery = null;
     this.emote = null;
     this.sitting = false;
     this.moodClipAt = 0;
@@ -136,6 +150,8 @@ export class WorldScene extends Phaser.Scene {
     this.env.addEventListener('update', (e) => this.onEnvironment(e.detail));
     this.env.start();
     this.dayNight = new DayNight(this, size, this.env);
+    this.puddles = new Puddles(this, this.world, size.breeze);
+    this.city = size.facades.length ? new CityView(this, this.world, gameData.city_life, size, { env: this.env, bubbles: () => getSettings().showBubbles }) : null;
     this.houses = new HousesView(this, gameData, this.grid, this.env, this.world, { breeze: size.breeze });
     this.houses.refresh();
     this.finder.setHouses(this.houses);
@@ -183,20 +199,30 @@ export class WorldScene extends Phaser.Scene {
     // Giao diện DOM
     const ui = mountForScene(this, h('div', { class: 'world-ui' }));
     this.ui = ui;
+    const warp = attachTeleport(this, {
+      mount: (el) => {
+        this.warpButton = el;
+      },
+      ...this.teleportOpts(),
+    });
+    this.openTeleport = warp.open;
     this.hud = createHud({
       character,
       gameData,
       onSit: () => this.toggleSit(),
       onBag: () => this.openBag(),
+      onLevels: () => this.openBag('levels'),
       onBook: () => this.openBook(),
       onEmote: (id) => this.playEmote(id),
       onFriends: () => openFriendsPanel(this.showProfile),
       onQuests: () => this.openQuests(),
       onLeaderboard: () => openLeaderboard(gameData, this.showProfile),
+      onNews: () => this.openNews(),
       onOnline: () => openOnlinePanel(this.showProfile),
       onProfile: () => this.showProfile(),
       onSettings: () => openSettings({ onLogout: () => this.logout(), onTutorial: () => showTutorial(character.id, true) }),
     });
+    this.hud.el.querySelector('.hud-actions').prepend(this.warpButton);
     ui.append(this.hud.el);
     // Tài khoản admin: hiện nút 🛡️ mở trang quản trị
     api.me().then((me) => this.hud?.setAdmin(Boolean(me.is_admin))).catch(() => {});
@@ -221,6 +247,11 @@ export class WorldScene extends Phaser.Scene {
     ui.append(this.chat.el);
     this.navGraphics = this.add.graphics().setDepth(50);
     this.navRoute = null;
+    // Bưu kiện đang giao dở (kể cả sau khi tải lại trang)
+    this.parcel = null;
+    this.jobChip = createJobChip(() => this.parcel && this.navigateTo(this.parcel.goal));
+    ui.append(this.jobChip.el);
+    api.jobs().then((res) => res.active?.job === 'delivery' && this.setParcel(res.active)).catch(() => {});
     this.minimap = createMinimap({
       world: this.world,
       onOpenFull: () => this.toggleMap(),
@@ -248,6 +279,7 @@ export class WorldScene extends Phaser.Scene {
     kb.on('keydown-I', onKey(() => (isPanelOpen() ? closePanel() : this.openBag())));
     kb.on('keydown-B', onKey(() => (isPanelOpen() ? closePanel() : this.openBook())));
     kb.on('keydown-Q', onKey(() => (isPanelOpen() ? closePanel() : this.openQuests())));
+    kb.on('keydown-N', onKey(() => (isPanelOpen() ? closePanel() : this.openNews())));
     kb.on('keydown-P', onKey(() => (isPanelOpen() ? closePanel() : this.frozenByAction || this.showProfile())));
     kb.on('keydown-F', onKey(() => this.nearPond && !isPanelOpen() && this.openPond()));
     kb.on('keydown-M', onKey(() => this.toggleMap()));
@@ -257,6 +289,7 @@ export class WorldScene extends Phaser.Scene {
     // Tự lưu vị trí
     this.autosave = new PositionAutosave({
       getPosition: () => ({ ...this.pos }),
+      readyAt: () => this.registry.get('character')?.teleport_ready_at ?? null,
       onCorrected: (x, y) => {
         this.pos = { x, y };
         this.syncSprite();
@@ -264,7 +297,7 @@ export class WorldScene extends Phaser.Scene {
       intervalSeconds: gameData.movement.autosave_interval_seconds,
       minDistance: gameData.movement.autosave_min_distance_px,
       initial: { x: character.x, y: character.y },
-      shouldSkip: () => realtime.online,
+      shouldSkip: () => realtime.online || this.traveling,
     });
     this.autosave.start();
     this.bindRealtime();
@@ -274,6 +307,7 @@ export class WorldScene extends Phaser.Scene {
       this.refreshLook();
     };
     vitals.addEventListener('change', onVitals);
+    this.bindNews();
     if (vitals.current && vitals.current.resting !== 'idle') vitals.rest('idle').catch(() => {});
     setTimeout(() => showTutorial(character.id), 800); // DOM thuần: không phụ thuộc đồng hồ Phaser
 
@@ -284,6 +318,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.events.once('shutdown', () => {
       vitals.removeEventListener('change', onVitals);
+      clearTimeout(this.basketTimer);
       for (const [type, fn] of this.netListeners) realtime.removeEventListener(type, fn);
       this.chat.destroy();
       this.autosave.stop();
@@ -293,6 +328,13 @@ export class WorldScene extends Phaser.Scene {
       this.scale.off('resize', this.applyZoom, this);
     });
 
+    if (this.arriving) {
+      this.busy = true;
+      cam.centerOn(this.pos.x, this.pos.y);
+      arrive(this, () => {
+        this.busy = false;
+      });
+    }
     if (this.welcome) toast(this.welcome, 'success', 3200);
     this.time.delayedCall(400, () => this.hud.showZone(!this.isHome ? this.world.name : `Đảo nhà của ${character.name}`));
   }
@@ -334,6 +376,7 @@ export class WorldScene extends Phaser.Scene {
       realtime.send({ type: 'scene', scene: this.insideShop ? `shop:${this.insideShop}` : 'island' });
     });
     on('snapshot', (m) => this.remotes.onSnapshot(m));
+    on('warp', (m) => this.remotes.warpOut(m.id));
     on('gone', (m) => m.ids.forEach((id) => this.remotes.remove(id)));
     on('online', (m) => {
       this.onlineCount = m.count;
@@ -351,6 +394,7 @@ export class WorldScene extends Phaser.Scene {
     on('chat_error', (m) => this.chat.system(m.message));
     on('notify', (m) => this.showNotices(m.notifications));
     on('correct', (m) => {
+      if (this.traveling) return; // sắp dựng lại cảnh ở chỗ mới
       // Server không chấp nhận bước đi: kéo về vị trí hợp lệ
       this.pos = { x: m.x, y: m.y };
       this.syncSprite();
@@ -373,13 +417,55 @@ export class WorldScene extends Phaser.Scene {
     this.hud.setOnline(realtime.status, this.onlineCount);
     if (realtime.online) {
       // Quay lại từ trong nhà / vừa đi thuyền: báo server mình đang ở ngoài trời
-      realtime.send({ type: 'scene', scene: 'island' });
+      realtime.send({ type: 'scene', scene: 'island', fresh: true });
       this.chat.setRoom(this.isHub ? 'Sảnh chính' : this.isHome ? 'Đảo nhà' : 'Mây Xanh');
       this.homeChatNote();
       this.sendState(true);
     } else {
       realtime.connect();
     }
+  }
+
+  /** Thông báo và quà: số trên nút, dấu ! trên bảng ở Sảnh, hai tin mới nhất trong khung chat. */
+  bindNews() {
+    const board = this.finder.board;
+    const mark = board && this.add.text(board.x, board.y - 62, '!', {
+      fontFamily: 'Quicksand, "Segoe UI", sans-serif', fontSize: '18px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#e2627f', padding: { x: 7, y: 1 },
+    }).setOrigin(0.5, 1).setDepth(board.y + 1).setResolution(2);
+    if (mark) this.tweens.add({ targets: mark, y: mark.y - 5, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    let loaded = false;
+    const onNews = () => {
+      const { waiting } = news;
+      this.hud.setNews(waiting);
+      mark?.setVisible(waiting > 0);
+      this.chat.setNews(news.active('in_chat').slice(0, 2).reverse().map((a) => ({ ...a, icon: KIND_ICONS[a.kind] ?? '📢' })), loaded);
+    };
+    onNews();
+    news.load().then(() => {
+      loaded = true;
+    });
+    news.addEventListener('change', onNews);
+    this.events.once('shutdown', () => news.removeEventListener('change', onNews));
+  }
+
+  openNews() {
+    if (this.fishing.active) return;
+    openNewsPanel({
+      gameData: this.gameData,
+      onClaim: async (gift) => {
+        try {
+          const res = await api.claimGift(gift.id);
+          this.setCharacter(res.character);
+          this.mergeItems(res.inventory);
+          news.set(res);
+          audio.success();
+          toast(res.message, 'success', 4500);
+        } catch (err) {
+          this.handleActionError(err);
+          news.load();
+        }
+      },
+    });
   }
 
   homeChatNote() {
@@ -424,13 +510,27 @@ export class WorldScene extends Phaser.Scene {
     if ((list ?? []).length) this.refreshQuests();
   }
 
+  /** Thêm thể lực sẽ tốn vào nhãn nút, vd. "Cuốc đất ⚡2,3". Số do server tính. */
+  withCost(action) {
+    const work = !this.fishing.active && vitals.current?.work[action?.kind];
+    return work ? { ...action, label: `${action.label} ⚡${num.format(work.cost)}` } : action;
+  }
+
   /** Hành động khả dụng: NPC trước, sau đó tới ruộng/nhà/tiệm/nước. */
   findAction() {
     // Đứng sát cửa tiệm thì ưu tiên vào tiệm, kể cả khi có NPC đi ngang
+    if (this.parcel && Math.hypot(this.pos.x - this.parcel.goal.x, this.pos.y - this.parcel.goal.y) <= this.gameData.jobs.reach_px - 6) {
+      return { kind: 'deliver', icon: '📦', label: `Giao ${this.parcel.shift.task.parcel}` };
+    }
     const door = this.finder.doorTarget(this.pos, 34);
     if (door) return door;
+    // Tương tự với bảng thông báo
+    const nearBoard = this.finder.boardTarget(this.pos, 34);
+    if (nearBoard) return nearBoard;
     const npc = this.npcs?.nearest(this.pos);
     if (npc) return { kind: 'npc', icon: '💬', label: `Nói chuyện với ${npc.name}`, npc };
+    const board = this.finder.boardTarget(this.pos);
+    if (board) return board;
     const dock = this.finder.dockTarget(this.pos);
     if (dock) return dock;
     const near = this.finder.find(this.pos, this.facing);
@@ -583,7 +683,8 @@ export class WorldScene extends Phaser.Scene {
       const anim = `${this.textureKey}_walk_${this.facing}`;
       if (this.player.anims.currentAnim?.key !== anim || !this.player.anims.isPlaying) this.player.play(anim);
       if (actuallyMoved && time > this.nextStepSound) {
-        audio.step();
+        if (this.puddles.step(this.pos.x, this.pos.y)) audio.puddle();
+        else audio.step();
         this.nextStepSound = time + STEP_SOUND_MS;
       }
     } else if (this.emote && this.emote.until > Date.now() && !this.frozenByAction) {
@@ -611,9 +712,12 @@ export class WorldScene extends Phaser.Scene {
     }
     this.syncSprite();
     this.updateNavigation(time);
+    this.updateParcel(time);
     this.minimap?.update(this.mapOverlayState());
     this.fishing.update(dt);
     this.dayNight.update(delta);
+    this.puddles.update(delta, this.env.wetness(), KINDS[this.env.weather().variant]?.rain ?? 0);
+    this.city?.update(time, dt, [this.pos, ...[...this.remotes.players.values()].map((r) => r.sprite)]);
     this.pond?.update(dt, { x: this.pos.x, y: this.pos.y, running: moving });
     this.remotes.update();
     this.npcs?.update();
@@ -631,7 +735,8 @@ export class WorldScene extends Phaser.Scene {
       this.currentAction = this.fishing.active
         ? this.fishingLabel()
         : this.findAction();
-      this.actionButton.set(isPanelOpen() ? null : this.currentAction);
+      if (this.fishing.active) this.hud.useSkill('fishing');
+      this.actionButton.set(isPanelOpen() ? null : this.withCost(this.currentAction));
       this.nearPond = this.currentAction?.kind === 'pond';
       const kit = !isPanelOpen() && (this.currentAction?.kind === 'fish' || this.fishing.active) ? this.fishingGear : null;
       this.gearSlot.set(kit, this.character.gear.baits[kit?.bait?.id]);
@@ -724,10 +829,11 @@ export class WorldScene extends Phaser.Scene {
       getState: () => this.mapOverlayState(),
       onNavigate: (loc) => this.navigateTo(loc),
       onCancelNav: () => this.clearNavigation(),
+      onTeleport: () => this.openTeleport(),
     });
   }
 
-  navigateTo(loc) {
+  navigateTo(loc, quiet = false) {
     const points = findPath(this.grid, this.pos.x, this.pos.y, loc.x, loc.y);
     if (!points || points.length === 0) {
       toast('Không tìm được đường đi tới vị trí này.', 'err', 2200);
@@ -735,7 +841,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.navRoute = { name: loc.name || 'Điểm đến', points };
     this.minimap?.update(this.mapOverlayState(), true);
-    toast(`🧭 Đang chỉ đường tới ${this.navRoute.name}`, 'info', 2200);
+    if (!quiet) toast(`🧭 Đang chỉ đường tới ${this.navRoute.name}`, 'info', 2200);
   }
 
   clearNavigation() {
@@ -922,8 +1028,14 @@ export class WorldScene extends Phaser.Scene {
         return toast('Giữ nút để lấy lực, thả ra để quăng cần.', 'info', 2200);
       case 'pond':
         return this.openPond();
+      case 'news':
+        return this.openNews();
+      case 'deliver':
+        return this.deliver();
       case 'enter_shop':
         return this.enterShop(a);
+      case 'tower':
+        return this.enterInside('Tower', a.building, { env: this.env });
       case 'station':
         return this.openStation(a.building);
       case 'lot':
@@ -939,6 +1051,32 @@ export class WorldScene extends Phaser.Scene {
       default:
         return undefined;
     }
+  }
+
+  /** Điều kiện của nút dịch chuyển khi đứng ngoài trời. */
+  teleportOpts() {
+    return {
+      blocked: () => (this.fishing.active && 'Đang câu cá, thu cần xong rồi đi nhé.')
+        || (this.traveling && 'Đang đi rồi, tới nơi đã nhé.')
+        || (this.busy && 'Đợi việc đang làm xong đã nhé.'),
+      delivery: () => this.delivery,
+      onStart: () => {
+        this.emote = null;
+        this.standUp();
+        this.busy = true;
+        this.traveling = true;
+      },
+      onFail: () => {
+        this.busy = false;
+        this.traveling = false;
+      },
+      onJobCancelled: () => this.dropParcel(),
+    };
+  }
+
+  dropParcel() {
+    this.setParcel(null);
+    this.clearNavigation();
   }
 
   /** Đi thuyền: server kiểm tra đứng ở bến, đổi bản đồ; client dựng lại cảnh ở bản đồ mới. */
@@ -1005,8 +1143,24 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
-  /** Bước vào cửa hàng: Sảnh tạm dừng, mua bán vẫn qua các hàm của cảnh này (server thấy mình đứng ở cửa). */
+  /** Bước vào cửa hàng: mua bán vẫn qua các hàm của cảnh này. */
   enterShop({ building, shop }) {
+    this.enterInside('Shop', building, {
+      shop,
+      trade: () => {
+        if (this.jobAt(building)) this.openJob(this.jobAt(building));
+        else if (!shop) this.openBuilding(building);
+        else if (shop.sells_furniture) this.openFurniture();
+        else if (shop.sells_medicine) this.openPharmacy(shop);
+        else if (shop.catalog?.length) this.openStore(shop);
+        else this.openShop(shop);
+      },
+      sell: shop?.catalog?.length && shop.buys_categories?.length ? () => this.openShop(shop) : undefined,
+    });
+  }
+
+  /** Vào trong một tòa nhà: cảnh này tạm dừng, server thấy mình đứng ở cửa. */
+  enterInside(scene, building, data) {
     this.busy = true;
     this.player.stop();
     this.player.setFrame(idleFrame(this.facing));
@@ -1017,17 +1171,11 @@ export class WorldScene extends Phaser.Scene {
     realtime.send({ type: 'scene', scene: `shop:${building.name}` });
     this.ui.hidden = true;
     this.scene.pause();
-    this.scene.launch('Shop', {
+    this.scene.launch(scene, {
       building,
-      shop,
-      trade: () => {
-        if (!shop) this.openBuilding(building);
-        else if (shop.sells_furniture) this.openFurniture();
-        else if (shop.sells_medicine) this.openPharmacy(shop);
-        else if (shop.catalog?.length) this.openStore(shop);
-        else this.openShop(shop);
-      },
-      sell: shop?.catalog?.length && shop.buys_categories?.length ? () => this.openShop(shop) : undefined,
+      delivery: () => this.delivery,
+      onJobCancelled: () => this.dropParcel(),
+      ...data,
       onClose: () => {
         this.insideShop = null;
         clearTimeout(this.basketTimer);
@@ -1042,9 +1190,108 @@ export class WorldScene extends Phaser.Scene {
         this.facing = 'down';
         this.player.setFrame(idleFrame('down'));
         this.moveInput.syncJoystick(); // cảnh tiệm vừa gỡ lớp CSS joystick
+        this.dayNight.fx.variant = null; // sân thượng có tiếng mưa riêng: bật lại của ngoài phố
         this.scene.resume();
       },
     });
+  }
+
+  /* ---------------- Việc làm ---------------- */
+
+  /** Nghề nhận ở tòa nhà này (data/jobs.json), hoặc undefined. */
+  jobAt(building) {
+    return Object.entries(this.gameData.jobs).find(([, j]) => j.building === building.name)?.[0];
+  }
+
+  openJob(job) {
+    openJobPanel(this.gameData, job, {
+      pos: () => this.posPayload(),
+      onError: (err) => this.handleActionError(err),
+      onCancel: () => this.dropParcel(),
+      onStart: (shift, message) => {
+        closePanel();
+        if (job === 'milk_tea') return this.brewTea(shift);
+        toast(`📦 ${message}`, 'success', 4000);
+        this.setParcel(shift);
+        this.scene.get('Shop').close();
+        this.navigateTo(this.parcel.goal, true);
+      },
+    });
+  }
+
+  brewTea(shift) {
+    const back = () => this.insideShop && this.openJob('milk_tea');
+    openTeaCounter(this.gameData, shift, {
+      submit: async (drinks) => {
+        try {
+          this.jobDone(await api.finishJob(shift.id, this.posPayload(), drinks));
+          closePanel();
+        } catch (err) {
+          this.handleActionError(err);
+        }
+        back();
+      },
+      onLate: () => {
+        toast('Hết giờ mất rồi! Lượt này không có lương, lần sau nhanh tay hơn nhé.', 'error', 3500);
+        back();
+      },
+    });
+  }
+
+  /** Nhận (hoặc xong) bưu kiện: thẻ trên màn hình và hộp quà nhún nhảy trước cửa nơi nhận. */
+  setParcel(shift) {
+    this.parcel?.marker.destroy();
+    this.parcel = null;
+    this.delivery = shift; // ra khỏi thành phố thì việc vẫn còn tính giờ
+    if (!this.city) return;
+    this.jobChip.set(shift);
+    if (!shift) return;
+    const b = [...this.world.buildings, ...this.world.towers].find((x) => x.name === shift.task.to);
+    const s = this.world.tile_size;
+    const goal = { name: b.name, x: (b.x + b.w / 2) * s, y: (b.y + b.h) * s + s / 2 };
+    const marker = this.add.text(goal.x, goal.y - 70, '📦', { fontSize: '26px' }).setOrigin(0.5, 1).setDepth(1e6).setResolution(2);
+    if (!reducedMotion()) this.tweens.add({ targets: marker, y: goal.y - 80, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.parcel = { shift, goal, marker };
+  }
+
+  updateParcel() {
+    if (!this.parcel) return;
+    this.jobChip.tick(this.parcel.shift);
+    if (secondsLeft(this.parcel.shift) > 0 || this.busy) return;
+    toast('Trễ giờ mất rồi! Lượt này không có lương, lần sau nhanh chân hơn nhé.', 'error', 3500);
+    this.setParcel(null);
+    this.clearNavigation();
+  }
+
+  async deliver() {
+    this.busy = true;
+    this.player.stop();
+    this.player.setFrame(idleFrame('up'));
+    const { shift } = this.parcel;
+    try {
+      const res = await api.finishJob(shift.id, this.posPayload());
+      this.setParcel(null);
+      this.clearNavigation();
+      this.jobDone(res);
+    } catch (err) {
+      this.handleActionError(err);
+      if (['SHIFT_CLOSED', 'SHIFT_NOT_FOUND'].includes(err.code)) this.setParcel(null);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Kết quả một lượt làm: tiền bay lên, báo lên bậc và đồng phục mới. */
+  jobDone(res) {
+    this.applyResult(res, this.posPayload());
+    toast(res.message, res.done ? 'success' : 'error', 3500);
+    if (!res.done) return;
+    audio.coin();
+    sparkle(this, this.pos.x, this.pos.y - 30);
+    if (!res.rank_up) return;
+    audio.levelUp();
+    const { rank, uniform } = res.rank_up;
+    toast(`🎉 Lên bậc ${rank}!${uniform ? ` Tặng bạn ${uniform}, về nhà mở tủ đồ là mặc được.` : ''}`, 'success', 6000);
   }
 
   /** Tiệm bán theo giỏ (data/shops.json → catalog). Giỏ nằm trên server; ở đây chỉ hiện vật cầm trên tay. */
@@ -1081,19 +1328,23 @@ export class WorldScene extends Phaser.Scene {
 
   async runFarm(kind, tile, cropId) {
     this.busy = true;
+    this.hud.useSkill('farming');
     const c = this.tileCenter(tile);
+    // Server gửi sẵn thao tác này mất bao lâu: hoạt ảnh và thời gian chờ cùng theo số đó
+    const ms = vitals.current.work[kind].seconds * 1000;
+    const readyAt = performance.now() + ms;
     this.faceTowards(c.x, c.y);
     const pos = this.posPayload();
     // Hiệu ứng chạy ngay để cảm giác nhạy; kết quả thật đến từ server
     if (kind === 'till') {
-      swingTool(this, this.pos.x, this.pos.y, this.facing, 'tool_hoe');
-      this.time.delayedCall(180, () => {
+      swingTool(this, this.pos.x, this.pos.y, this.facing, 'tool_hoe', ms);
+      this.time.delayedCall(ms / 2, () => {
         audio.hoe();
         dust(this, c.x, c.y + 6);
       });
     } else if (kind === 'water') {
-      swingTool(this, this.pos.x, this.pos.y, this.facing, 'tool_can');
-      this.time.delayedCall(150, () => {
+      swingTool(this, this.pos.x, this.pos.y, this.facing, 'tool_can', ms);
+      this.time.delayedCall(ms * 0.4, () => {
         audio.water();
         splash(this, c.x, c.y + 4);
       });
@@ -1102,11 +1353,18 @@ export class WorldScene extends Phaser.Scene {
       dust(this, c.x, c.y + 6);
     }
     try {
-      let res;
-      if (kind === 'till') res = await api.farmTill(pos, tile);
-      else if (kind === 'water') res = await api.farmWater(pos, tile);
-      else if (kind === 'plant') res = await api.farmPlant(pos, tile, cropId);
-      else res = await api.farmHarvest(pos, tile);
+      const send = {
+        till: () => api.farmTill(pos, tile),
+        water: () => api.farmWater(pos, tile),
+        plant: () => api.farmPlant(pos, tile, cropId),
+        harvest: () => api.farmHarvest(pos, tile),
+      }[kind];
+      const res = await send().catch(async (err) => {
+        if (err.code !== 'COOLDOWN') throw err;
+        // Mạng lúc nhanh lúc chậm nên gói tới sớm hơn chút: đợi nốt rồi gửi lại, người chơi không thấy gì
+        await new Promise((r) => setTimeout(r, err.details.retry_after * 1000 + 20));
+        return send();
+      });
       this.applyResult(res, pos);
       this.farm.apply(res.plot);
       if (kind === 'harvest') {
@@ -1121,8 +1379,8 @@ export class WorldScene extends Phaser.Scene {
     } catch (err) {
       this.handleActionError(err);
     } finally {
-      // Mệt thì thao tác chậm hơn (khớp cooldown server)
-      this.time.delayedCall(220 + ((vitals.current?.action_mult ?? 1) - 1) * 500, () => {
+      this.hud.useSkill('farming');
+      this.time.delayedCall(Math.max(0, readyAt - performance.now()), () => {
         this.busy = false;
       });
     }
@@ -1145,8 +1403,9 @@ export class WorldScene extends Phaser.Scene {
     openSeedPicker(this.gameData, this.items, this.character, (cropId) => this.runFarm('plant', tile, cropId));
   }
 
-  async openBag() {
+  async openBag(tab) {
     if (this.fishing.active) return;
+    if (tab) bagView.tab = tab;
     try {
       await this.loadInventory();
       const onUse = async (itemCode) => {
@@ -1443,11 +1702,32 @@ export class WorldScene extends Phaser.Scene {
     if (!character) return;
     // Server không gửi vật cầm tay trong hồ sơ nhân vật: giữ cái đang cầm
     character = { held: this.character?.held, ...character };
+    const gains = expGains(this.gameData, this.character, character);
     this.character = character;
     this.registry.set('character', character);
     vitals.set(character.vitals);
     this.hud.update(character);
     this.refreshLook();
+    if (gains.length) this.showGains(gains);
+  }
+
+  /** Exp vừa nhận: mỗi loại một số bay lên đúng màu; lên cấp thì thêm vòng sáng và băng báo. */
+  showGains(gains) {
+    const { x, y } = this.pos;
+    const shown = gains.filter((g) => g.gained > 0);
+    shown.forEach(({ track, gained }, i) => {
+      const side = (i - (shown.length - 1) / 2) * 52;
+      floatText(this, x + side, y - 66, `+${Math.round(gained)} ${track.icon}`, track.color, '#fffdf5');
+    });
+    const ups = gains.filter((g) => g.leveledUp);
+    if (!ups.length) return;
+    const big = ups.some((g) => g.code === 'total');
+    if (big) audio.levelUp();
+    else audio.skillUp();
+    for (const g of ups) {
+      levelRing(this, x, y, g.track.color, g.code === 'total');
+      showLevelUp(g);
+    }
   }
 
   /** Đổi spritesheet của nhân vật mình khi diện mạo thay đổi (tủ đồ). */
@@ -1466,9 +1746,14 @@ export class WorldScene extends Phaser.Scene {
   /** Cập nhật HUD, túi đồ, kỹ năng từ phản hồi server (server là nguồn sự thật). */
   applyResult(res, sentPos) {
     if (res.notifications?.length) this.showNotices(res.notifications);
-    const prevLevel = this.character.level;
     this.setCharacter(res.character);
-    for (const change of res.inventory ?? []) {
+    this.mergeItems(res.inventory);
+    // Server đã nhận vị trí gửi kèm hành động: không cần autosave gửi lại
+    this.autosave.lastSaved = { ...sentPos };
+  }
+
+  mergeItems(changes) {
+    for (const change of changes ?? []) {
       const entry = this.items.find((i) => i.item_code === change.item_code);
       if (entry) entry.quantity = change.quantity;
       else if (change.quantity > 0) {
@@ -1477,18 +1762,6 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     this.items = this.items.filter((i) => i.quantity > 0);
-    // Server đã nhận vị trí gửi kèm hành động: không cần autosave gửi lại
-    this.autosave.lastSaved = { ...sentPos };
-    if (res.skill?.leveled_up) {
-      audio.levelUp();
-      const name = this.gameData.skills.skills[res.skill.code].name;
-      toast(`${name} lên cấp ${res.skill.level}!`, 'success', 3000);
-    }
-    if (res.character && res.character.level > prevLevel) {
-      audio.levelUp();
-      floatText(this, this.pos.x, this.pos.y - 60, `Lên cấp ${res.character.level}!`, '#fff6a8', '#f082a5');
-      toast(`Chúc mừng! Bạn đã lên cấp ${res.character.level}!`, 'success', 3200);
-    }
   }
 
   handleActionError(err) {

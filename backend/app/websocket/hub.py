@@ -48,6 +48,9 @@ SLOW_GRACE_SECONDS = 4.0
 CITY_ROOM = "thanh_pho"  # phòng chung của cả thành phố (nhìn thấy nhau và chat)
 
 
+WARP_SHOW_SECONDS = 1.5  # trong lúc này người khác thấy nhân vật "hiện ra" thay vì chỉ rõ dần
+
+
 @dataclass
 class Peer:
     ws: WebSocket
@@ -96,6 +99,11 @@ class Peer:
     # Giỏ hàng đang cầm trên tay (basket | bag_small | bag_large) và lúc giỏ hết hạn
     held: str | None = None
     held_until: datetime | None = None
+    # Số lần bị đổi chỗ. Client gửi kèm trong gói "move"; gói mang số cũ là gửi từ trước khi đổi chỗ nên bỏ qua
+    warp: int = 0
+    frozen: bool = False  # đang dịch chuyển dở: chưa nhận gói vị trí
+    warping: bool = False  # vừa dịch chuyển xong, tick kế tiếp báo cho người đang nhìn thấy
+    warped_at: float = -1e9
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def public(self) -> dict[str, Any]:
@@ -103,7 +111,7 @@ class Peer:
                 "gender": self.gender, "body_type": self.body_type, "hair_style": self.hair_style, "outfit": self.outfit,
                 "look": self.look,
                 "x": round(self.x, 1), "y": round(self.y, 1), "f": self.facing, "a": self.anim, "m": self.mood, "h": self.held,
-                "w": self.heavy}
+                "w": self.heavy, "n": time.monotonic() - self.warped_at < WARP_SHOW_SECONDS}
 
     @property
     def indoors(self) -> bool:
@@ -268,15 +276,31 @@ class Hub:
             if peer.user_id == user_id:
                 asyncio.run_coroutine_threadsafe(self.close(peer, 4001, "Phiên đăng nhập đã kết thúc."), loop)
 
-    def teleport(self, character_id: int, map_id: str, x: float, y: float, at: datetime) -> None:
+    def push(self, payload: dict[str, Any], character_ids: set[int] | None = None) -> None:
+        """Gửi một tin cho mọi người đang online, hoặc chỉ các nhân vật nêu tên (gọi được từ thread REST)."""
+        loop = self._loop
+        if loop is None:
+            return
+        for peer in list(self.peers.values()):
+            if character_ids is None or peer.character_id in character_ids:
+                asyncio.run_coroutine_threadsafe(self.send(peer, payload), loop)
+
+    def freeze(self, character_id: int, frozen: bool = True) -> None:
+        """Ngưng nhận gói vị trí trong lúc đang đổi chỗ, để vòng ghi DB không có gì mới hơn mà ghi đè."""
+        peer = self.peers.get(character_id)
+        if peer is not None:
+            peer.frozen = frozen
+
+    def teleport(self, character_id: int, map_id: str, x: float, y: float, at: datetime, show: bool = False) -> None:
         """Đổi bản đồ cho người chơi đang online (gọi từ thread REST sau khi đi thuyền đã ghi DB).
 
         Gán trực tiếp (các thao tác đơn giản, an toàn với GIL) để vòng ghi DB không đè vị trí cũ lên vị trí mới;
-        rồi báo client phòng chat mới trên event loop.
+        rồi báo client phòng chat mới trên event loop. show: người xung quanh thấy hiệu ứng biến mất và hiện ra.
         """
         peer = self.peers.get(character_id)
         if peer is None:
             return
+        peer.warp += 1
         peer.map_id = map_id
         peer.scene = "island"
         self._leave_shop(peer)
@@ -287,12 +311,17 @@ class Hub:
         peer.last_move_wall = at
         peer.db_dirty = False
         peer.dirty = True
+        peer.frozen = False
+        if show:
+            peer.anim, peer.facing = "idle", "down"
+            peer.warped_at = time.monotonic()
+            peer.warping = True
         loop = self._loop
         if loop is not None:
             asyncio.run_coroutine_threadsafe(self._send_room(peer), loop)
 
     async def _send_room(self, peer: Peer) -> None:
-        await self.send(peer, {"type": "room", "room": peer.chat_room, "room_name": peer.room_name,
+        await self.send(peer, {"type": "room", "room": peer.chat_room, "room_name": peer.room_name, "warp": peer.warp,
                                "history": list(self.history.get(peer.chat_room, deque())) if peer.in_town else []})
 
     def connections_from(self, ip: str) -> int:
@@ -315,6 +344,7 @@ class Hub:
             "room": peer.chat_room,
             "room_name": peer.room_name,
             "map_id": peer.map_id,
+            "warp": peer.warp,
             "history": list(self.history.get(peer.chat_room, deque()))[-cfg.chat.history_size:] if peer.in_town else [],
         })
 
@@ -393,6 +423,8 @@ class Hub:
         data = get_game_data()
         cfg = data.realtime.websocket
         now = time.monotonic()
+        if peer.frozen or msg.get("w", peer.warp) != peer.warp:
+            return
         # Giới hạn tần suất gói vị trí: gói đến quá dày bị bỏ qua (client gửi tối đa client_send_hz)
         if now - peer.last_move_msg < 0.8 / cfg.max_move_hz:
             return
@@ -453,6 +485,9 @@ class Hub:
                 peer.shop = scene[5:]  # peer.shop trống mà đang có giỏ = vừa kết nối lại trong tiệm: giữ giỏ
             return
         self._leave_shop(peer)
+        if msg.get("fresh"):
+            # Client vừa dựng cảnh mới: snapshot gửi trong lúc đang dựng đã rơi mất, nên gửi lại mọi người xung quanh
+            peer.visible = set()
         if scene == peer.scene:
             return
         if scene.startswith("house:"):
@@ -545,6 +580,14 @@ class Hub:
         grid: dict[tuple[str, int, int], list[Peer]] = {}
         for p in peers:
             grid.setdefault((p.space, int(p.x // radius), int(p.y // radius)), []).append(p)
+        warped = [p for p in peers if p.warping]
+        for p in warped:
+            p.warping = False
+            for viewer in peers:
+                if p.character_id in viewer.visible:
+                    # Biến mất ở chỗ cũ; nếu chỗ mới vẫn trong tầm nhìn thì snapshot dưới đây cho hiện lại
+                    viewer.visible.discard(p.character_id)
+                    await self.send(viewer, {"type": "warp", "id": p.character_id})
         for viewer in peers:
             cx, cy = int(viewer.x // radius), int(viewer.y // radius)
             near = {

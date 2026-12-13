@@ -25,6 +25,7 @@
     "cycle_seconds": 1.0,
     "perfect_from": 0.9,
     "perfect_bite_mult": 0.85,
+    "min_bite_seconds": 1,
     "far_from": 0.7,
     "far_rare_mult": 1.2,
     "low_durability": 0.2,

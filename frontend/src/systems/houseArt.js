@@ -220,6 +220,8 @@ export const SIGNS = {
   'Atlas Outdoor': ['....w....', '...www...', '...gwg.w.', '..ggggwww', '..gggggwg', '.gggggggg', 'ggggggggg'],
   'Kéo Vàng Salon': ['.k.....k.', '..k...k..', '...k.k...', '....y....', '..yyyyy..', '.yy...yy.', 'y.y...y.y', '.yy...yy.'],
   'Nhà Thuốc Mây Xanh': ['...uuu...', '...uuu...', '...uuu...', 'uuuuuuuuu', 'uuuuuuuuu', 'uuuuuuuuu', '...uuu...', '...uuu...', '...uuu...'],
+  'Bưu Cục Mây': ['kkkkkkkkk', 'kbbykybbk', 'kbbykybbk', 'kyyykyyyk', 'kkkkkkkkk', 'kbbykybbk', 'kbbykybbk', 'kkkkkkkkk'],
+  'Tiệm Trà Mây': ['.....u...', '....u....', '.wwwwwww.', '..ppppp..', '..pwpwp..', '..okoko..', '...kok...'],
   'Nhà Hàng Biển': ['r.......r', 'rr.k.k.rr', '.r.r.r.r.', '.rrrrrrr.', '..rrrrr..', '.r.rrr.r.', 'r..r.r..r'],
 };
 export const SIGN_COLORS = { r: '#ee6a7c', p: '#ff9fc0', y: '#ffd76a', o: '#e0a064', b: '#a8704c', u: '#6fb4e4', g: '#72bd78', k: '#5c4b78', w: '#ffffff' };

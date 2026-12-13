@@ -208,10 +208,11 @@ def test_gear_bonus_is_capped() -> None:
 def test_bite_is_faster_with_bait_and_perfect_cast(angler: Angler, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(fs.rng, "uniform", lambda a, b: 10.0, raising=False)
     angler.set(skill=10, baits={"worm": 5, "sparkle": 5})
-    assert angler.cast().json()["bite_in_seconds"] == 10
+    skill = 1 - 0.16  # cấp câu cá 10: cá cắn nhanh hơn 16%
+    assert angler.cast().json()["bite_in_seconds"] == pytest.approx(10 * skill)
     perfect = angler.cast(power=0.95).json()
-    assert perfect["perfect"] is True and perfect["bite_in_seconds"] == 8.5
-    assert angler.cast(power=1.0, bait="sparkle").json()["bite_in_seconds"] == pytest.approx(5.1)
+    assert perfect["perfect"] is True and perfect["bite_in_seconds"] == pytest.approx(8.5 * skill)
+    assert angler.cast(power=1.0, bait="sparkle").json()["bite_in_seconds"] == pytest.approx(5.1 * skill, abs=0.01)
 
 
 def test_session_keeps_gear_used_at_cast(angler: Angler, monkeypatch: pytest.MonkeyPatch) -> None:

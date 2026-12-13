@@ -6,6 +6,7 @@ server dừng với thông báo rõ ràng thay vì lỗi ngầm khi đang chơi.
 from __future__ import annotations
 
 import hashlib
+import heapq
 import json
 import math
 import threading
@@ -199,9 +200,10 @@ class RateLimitRule(BaseModel):
 
 _REQUIRED_RATE_LIMITS = (
     "api_global", "auth", "character_create", "position_save", "fishing", "farm_action", "shop",
-    "housing", "guestbook", "social", "admin", "travel", "island_view", "medicine", "vitals", "basket", "wardrobe", "pond",
+    "housing", "guestbook", "social", "admin", "travel", "teleport", "island_view", "medicine", "vitals", "basket", "wardrobe",
+    "pond", "jobs",
 )
-_REQUIRED_COOLDOWNS = ("position_save", "fishing_cast", "farm_action", "shop", "housing", "guestbook", "travel", "building_free", "medicine", "pond")
+_REQUIRED_COOLDOWNS = ("position_save", "fishing_cast", "farm_action", "shop", "housing", "guestbook", "travel", "building_free", "medicine", "pond", "job")
 
 
 class LoginProtection(BaseModel):
@@ -233,7 +235,43 @@ class ExpCurve(BaseModel):
     growth: float = Field(ge=1)
 
 
-class LevelingConfig(BaseModel):
+class Perk(BaseModel):
+    """Một lợi ích tăng theo cấp. levels: các mốc [cấp, mức giảm 0..1]; cấp ở giữa tính tăng đều, quá mốc cuối thì giữ nguyên."""
+
+    text: str = Field(pattern=r"\{value\}")
+    levels: list[tuple[int, float]] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "Perk":
+        if self.levels[0][0] != 1:
+            raise ValueError("Mốc đầu tiên phải là cấp 1")
+        for (la, va), (lb, vb) in zip(self.levels, self.levels[1:]):
+            if lb <= la or vb < va:
+                raise ValueError("Các mốc phải tăng dần theo cấp và mức thưởng")
+        if not all(0 <= v < 1 for _, v in self.levels):
+            raise ValueError("Mức thưởng phải từ 0 tới dưới 1")
+        return self
+
+    def at(self, level: int) -> float:
+        for (la, va), (lb, vb) in zip(self.levels, self.levels[1:]):
+            if level < lb:
+                return va + (vb - va) * max(0, level - la) / (lb - la)
+        return self.levels[-1][1]
+
+
+PerkId = Literal["stamina_less", "bite_faster", "action_faster", "walk_stamina_less"]
+
+
+class ExpTrack(BaseModel):
+    """Một loại kinh nghiệm (Tổng, Câu cá, Trồng cây & hoa): tên, màu, biểu tượng và lợi ích theo cấp."""
+
+    name: str
+    icon: str
+    color: str = Field(pattern=r"^#[0-9a-f]{6}$")
+    perks: dict[PerkId, Perk]
+
+
+class LevelCurve(BaseModel):
     max_level: int = Field(ge=1)
     exp_curve: ExpCurve
 
@@ -244,12 +282,12 @@ class LevelingConfig(BaseModel):
         return int(round(self.exp_curve.base * self.exp_curve.growth ** (level - 1)))
 
 
-class SkillDef(BaseModel):
-    name: str
+class LevelingConfig(LevelCurve, ExpTrack):
+    """Cấp nhân vật (Tổng)."""
 
 
-class SkillsConfig(LevelingConfig):
-    skills: dict[str, SkillDef]
+class SkillsConfig(LevelCurve):
+    skills: dict[str, ExpTrack]
 
     @model_validator(mode="after")
     def _required(self) -> "SkillsConfig":
@@ -340,9 +378,17 @@ class SeasonsConfig(BaseModel):
     order: list[SeasonDef] = Field(min_length=1)
 
 
+class PuddleConfig(BaseModel):
+    """Vũng nước: mưa bao lâu thì đầy, tạnh bao lâu thì khô (phút thật)."""
+
+    fill_minutes: float = Field(gt=0)
+    dry_minutes: float = Field(gt=0)
+
+
 class EnvironmentConfig(BaseModel):
     clock: ClockConfig
     phases: list[PhaseDef]
+    puddles: PuddleConfig
     weather: WeatherConfig
     seasons: SeasonsConfig
 
@@ -421,6 +467,7 @@ class CastingRules(BaseModel):
     cycle_seconds: float = Field(gt=0)  # thanh lực chạy một lượt 0 → 100%
     perfect_from: float = Field(gt=0, le=1)
     perfect_bite_mult: float = Field(gt=0, le=1)
+    min_bite_seconds: float = Field(ge=1)  # cần, mồi, kỹ năng cộng dồn cũng không chờ ít hơn mức này
     far_from: float = Field(gt=0, le=1)
     far_rare_mult: float = Field(ge=1)
     low_durability: float = Field(gt=0, lt=1)  # còn dưới mức này thì cảnh báo
@@ -546,14 +593,14 @@ _CLOTHING_CATEGORY = {"outfit": ("tops", "Áo & váy liền"), "bottom": ("botto
 
 
 class ClothingItem(BaseModel):
-    """Một dòng clothing.json: vừa là món trong tủ đồ "<type>:<id>", vừa là món trên kệ của tiệm `shop`."""
+    """Một dòng clothing.json: vừa là món trong tủ đồ "<type>:<id>", vừa là món trên kệ của tiệm `shop` (không có shop = chỉ tặng, như đồng phục)."""
 
     id: str = Field(pattern=r"^[a-z0-9_]{1,16}$")
     name: str
-    shop: str
+    shop: str | None = None
     type: Literal["outfit", "bottom", "shoes", "headwear", "accessory"]
     gender: Literal["unisex", "female", "male"] = "unisex"
-    price: int = Field(ge=1)
+    price: int | None = Field(default=None, ge=1)
     rarity: Literal["common", "rare", "epic", "legendary"] = "common"
     seasons: list[Season] = Field(default_factory=list)  # trống = bán và mặc quanh năm
     insulation: float = Field(default=0, ge=0, le=30)
@@ -584,15 +631,123 @@ def _merge_clothing(raw: dict[str, Any], layers: Path) -> bytes:
         else:
             option["layer"] = None
         (character["outfits"] if item.type == "outfit" else character["look_options"][item.type]["options"]).append(option)
+        if item.shop is None:
+            continue
         shop = shops.get(item.shop)
-        if shop is None:
-            raise GameDataError(f"clothing.json: {item.id} bán ở tiệm không tồn tại '{item.shop}'")
+        if shop is None or item.price is None:
+            raise GameDataError(f"clothing.json: {item.id} bán ở tiệm không tồn tại '{item.shop}' hoặc chưa có giá")
         category, label = _CLOTHING_CATEGORY[item.type]
         if category not in {c["id"] for c in shop.setdefault("categories", [])}:
             shop["categories"].append({"id": category, "name": label})
         shop.setdefault("catalog", []).append(
             {"code": f"{item.type}:{item.id}", "category": category, "price": item.price, "daily_stock": item.daily_stock})
     return images
+
+
+# ---------- jobs.json ----------
+class JobRank(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9_]{1,16}$")
+    name: str
+    turns: int = Field(ge=0)  # số lượt đã xong để lên bậc này
+    pay_mult: float = Field(ge=1)
+
+
+class JobSpec(BaseModel):
+    name: str
+    icon: str = ""
+    building: str
+    uniforms: dict[str, str] = Field(default_factory=dict)  # bậc → món trong tủ đồ được tặng
+
+
+class DeliverySpec(JobSpec):
+    base_pay: float = Field(ge=0)
+    pay_per_tile: float = Field(ge=0)
+    base_seconds: float = Field(gt=0)
+    seconds_per_tile: float = Field(gt=0)
+    fast_share: float = Field(gt=0, lt=1)
+    fast_bonus: float = Field(ge=0)
+    min_tiles: float = Field(ge=0)
+    parcels: list[str] = Field(min_length=1)
+    destinations: list[str] = Field(min_length=2)
+
+
+class TeaOption(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9_]{1,16}$")
+    name: str
+
+
+class MilkTeaSpec(JobSpec):
+    customers: int = Field(ge=1, le=10)
+    seconds: float = Field(gt=0)
+    fast_share: float = Field(gt=0, lt=1)
+    pay_per_part: float = Field(ge=0)
+    tip_max: float = Field(ge=0)
+    min_correct_share: float = Field(gt=0, le=1)  # pha sai quá nhiều thì lượt không có lương
+    guests: list[str] = Field(min_length=1)
+    teas: list[TeaOption] = Field(min_length=2)
+    toppings: list[TeaOption] = Field(min_length=2)
+    ices: list[TeaOption] = Field(min_length=2)
+
+    @model_validator(mode="after")
+    def _check(self) -> MilkTeaSpec:
+        if len(self.guests) < self.customers:
+            raise ValueError("milk_tea: ít tên khách hơn số khách một lượt")
+        return self
+
+
+class JobsConfig(BaseModel):
+    """Việc làm ở thành phố."""
+
+    daily_turns: int = Field(ge=1)
+    reach_px: float = Field(gt=0)
+    exp_per_turn: int = Field(ge=0)
+    ranks: list[JobRank] = Field(min_length=1)
+    delivery: DeliverySpec
+    milk_tea: MilkTeaSpec
+
+    @property
+    def jobs(self) -> dict[str, JobSpec]:
+        return {"delivery": self.delivery, "milk_tea": self.milk_tea}
+
+    def rank_of(self, completed: int) -> JobRank:
+        return max((r for r in self.ranks if r.turns <= completed), key=lambda r: r.turns)
+
+    def rank_after(self, completed: int) -> JobRank | None:
+        return min((r for r in self.ranks if r.turns > completed), key=lambda r: r.turns, default=None)
+
+    @model_validator(mode="after")
+    def _check(self) -> JobsConfig:
+        turns = [r.turns for r in self.ranks]
+        if turns[0] != 0 or turns != sorted(set(turns)):
+            raise ValueError("ranks phải bắt đầu từ 0 lượt và tăng dần")
+        for job in self.jobs.values():
+            if set(job.uniforms) - {r.id for r in self.ranks}:
+                raise ValueError(f"{job.name}: đồng phục cho bậc không có")
+        return self
+
+
+def walking_tiles(world: WorldConfig, start: tuple[float, float]) -> dict[tuple[int, int], float]:
+    """Quãng đường đi bộ (số ô, đi chéo tính √2) từ một điểm tới mọi ô đi được."""
+    s = world.tile_size
+    first = (int(start[0] // s), int(start[1] // s))
+    dist, todo = {first: 0.0}, [(0.0, first)]
+
+    def open_tile(x: int, y: int) -> bool:
+        ch = world.tile_char(x, y)
+        return ch is not None and world.tiles[ch].walkable
+
+    while todo:
+        d, (x, y) = heapq.heappop(todo)
+        if d > dist[x, y]:
+            continue
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            n, step = (x + dx, y + dy), math.hypot(dx, dy)
+            if not open_tile(*n) or (dx and dy and not (open_tile(x + dx, y) and open_tile(x, y + dy))):
+                continue
+            if d + step < dist.get(n, math.inf):
+                dist[n] = d + step
+                heapq.heappush(todo, (d + step, n))
+    return dist
 
 
 # ---------- travel.json ----------
@@ -609,13 +764,29 @@ class TravelLine(BaseModel):
     ride_seconds: float = Field(ge=0, le=20)
 
 
+class TeleportConfig(BaseModel):
+    """Nút dịch chuyển: giá tới từng bản đồ, hồi chiêu, vòng rải người quanh điểm center."""
+
+    cooldown_seconds: float = Field(gt=0)
+    spread_tiles: int = Field(ge=0, le=5)
+    prices: dict[str, int]
+
+    @field_validator("prices")
+    @classmethod
+    def _not_negative(cls, v: dict[str, int]) -> dict[str, int]:
+        if min(v.values(), default=0) < 0:
+            raise ValueError("Giá dịch chuyển không được âm")
+        return v
+
+
 class TravelConfig(BaseModel):
-    """Xe buýt và tàu chạy giữa hai trạm."""
+    """Xe buýt và tàu chạy giữa hai trạm, nút dịch chuyển đi mọi nơi."""
 
     station_reach_px: float = Field(gt=0)
     ticket_minutes: float = Field(gt=0)
     stations: list[Station] = Field(min_length=2, max_length=2)
     lines: list[TravelLine] = Field(min_length=1)
+    teleport: TeleportConfig
 
     def station(self, map_id: str) -> Station | None:
         return next((s for s in self.stations if s.map == map_id), None)
@@ -1202,9 +1373,12 @@ class WorldConfig(BaseModel):
     spawn: Point
     # Điểm đặt chân khi đi thuyền tới bản đồ này
     arrival: Point
+    # Khu trung tâm: nơi xuất hiện khi dịch chuyển
+    center: Point
     tiles: dict[str, TileDef]
     zones: list[dict[str, Any]]
     buildings: list[dict[str, Any]] = Field(default_factory=list)
+    towers: list[dict[str, Any]] = Field(default_factory=list)  # nhà cao tầng (có tên để giao hàng tới)
     fountain: dict[str, Any] | None = None
     house_lots: list[dict[str, Any]] = Field(default_factory=list)
     # Lô nhà riêng (chỉ có trên đảo nhà): 2 hàng trên là thân nhà, phần còn lại là vườn
@@ -1268,7 +1442,7 @@ class WorldConfig(BaseModel):
 
     def building_door(self, name: str) -> tuple[float, float] | None:
         """Tọa độ cửa (giữa cạnh dưới) của tòa nhà theo tên."""
-        for b in self.buildings:
+        for b in [*self.buildings, *self.towers]:
             if b["name"] == name:
                 s = self.tile_size
                 return (b["x"] + b["w"] / 2) * s, (b["y"] + b["h"]) * s
@@ -1416,6 +1590,59 @@ class ProfileConfig(BaseModel):
         return {p.id for p in self.patterns}
 
 
+# ---------- city_life.json: xe cộ và người đi đường (máy người chơi tự tính theo giờ server) ----------
+class VehicleSpec(BaseModel):
+    length: int = Field(gt=0)
+    max_speed: float = Field(gt=0)
+    cruise: float = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _check(self) -> "VehicleSpec":
+        if self.cruise >= self.max_speed:
+            raise ValueError("cruise phải nhỏ hơn max_speed để xe còn đuổi kịp giờ sau khi dừng đèn")
+        return self
+
+
+class TrafficRoute(BaseModel):
+    id: str
+    path: list[tuple[float, float]] = Field(min_length=2)
+    fleet: list[str] = Field(min_length=1)
+
+
+class Walker(BaseModel):
+    id: str
+    speed: float = Field(gt=0)
+    path: list[list[Any]] = Field(min_length=2)  # [ô x, ô y] hoặc [x, y, số giây dừng, look | sit]
+
+
+class FireworkShow(BaseModel):
+    """Giờ bắn pháo hoa trên nóc tháp (giờ trong game), cứ every_minutes phút một màn."""
+
+    from_hour: float = Field(ge=0, le=24)
+    to_hour: float = Field(ge=0, le=24)
+    every_minutes: float = Field(gt=0)
+    seconds: float = Field(gt=0)
+    gap_seconds: float = Field(gt=0)
+
+
+class TowerSpec(BaseModel):
+    building: str
+    fireworks: FireworkShow
+
+
+class CityLifeConfig(BaseModel):
+    vehicles: dict[str, VehicleSpec]
+    routes: list[TrafficRoute]
+    walkers: list[Walker] = Field(min_length=10, max_length=15)
+    tower: TowerSpec
+
+    @model_validator(mode="after")
+    def _check(self) -> "CityLifeConfig":
+        if bad := {k for r in self.routes for k in r.fleet} - set(self.vehicles):
+            raise ValueError(f"tuyến xe dùng loại xe chưa khai báo: {sorted(bad)}")
+        return self
+
+
 # ---------- Danh mục vật phẩm (dựng từ fish.json + crops.json) ----------
 class ItemDef(BaseModel):
     code: str
@@ -1453,7 +1680,7 @@ _FILES = (
     "character", "actions", "leveling", "world", "home_island", "environment", "skills", "fish", "crops", "shops",
     "furniture", "housing", "house_templates", "realtime", "npcs", "quests", "achievements",
     "stamina_costs", "vitals", "climate", "illnesses", "medicines", "items",
-    "city", "clothing", "travel", "pond", "profile",
+    "city", "city_life", "clothing", "travel", "pond", "jobs", "profile",
 )
 
 
@@ -1499,6 +1726,11 @@ class GameData:
             self.quests = QuestsConfig.model_validate(raw["quests"])
             self.achievements = AchievementsConfig.model_validate(raw["achievements"])
             self.stamina_costs = StaminaCosts.model_validate(raw["stamina_costs"])
+            for key, act in self.stamina_costs.actions.items():
+                if act.skill is not None and act.skill not in self.skills.skills:
+                    raise ValueError(f"stamina_costs.{key}: không có kỹ năng '{act.skill}'")
+                if act.cooldown is not None and act.cooldown not in self.actions.cooldowns_seconds:
+                    raise ValueError(f"stamina_costs.{key}: không có cooldown '{act.cooldown}'")
             self.vitals = VitalsConfig.model_validate(raw["vitals"])
             self.climate = ClimateConfig.model_validate(raw["climate"])
             self.illnesses = IllnessConfig.model_validate(raw["illnesses"])
@@ -1506,6 +1738,8 @@ class GameData:
             self.carry = CarryConfig.model_validate(raw["items"])
             self.pond = PondConfig.model_validate(raw["pond"])
             self.profile = ProfileConfig.model_validate(raw["profile"])
+            self.city_life = CityLifeConfig.model_validate(raw["city_life"])
+            self.jobs = JobsConfig.model_validate(raw["jobs"])
         except ValidationError as exc:
             raise GameDataError(f"Số liệu trong data/ không hợp lệ:\n{exc}") from exc
 
@@ -1533,11 +1767,30 @@ class GameData:
         """Bản đồ có tòa nhà của tiệm (tên tòa nhà không trùng giữa các bản đồ)."""
         return next(m.map_id for m in self.maps.values() if m.building_door(shop.building))
 
+    def _delivery_tiles(self) -> dict[str, float]:
+        """Đường đi bộ từ bưu cục tới cửa từng nơi nhận hàng (số ô)."""
+        cfg, city = self.jobs.delivery, self.city
+        for job in self.jobs.jobs.values():
+            if city.building_door(job.building) is None:
+                raise GameDataError(f"jobs.json: thành phố không có '{job.building}'")
+            if missing := [c for c in job.uniforms.values() if c not in self.wear]:
+                raise GameDataError(f"jobs.json: đồng phục không có trong clothing.json: {missing}")
+        tiles = walking_tiles(city, city.building_door(cfg.building))
+        out: dict[str, float] = {}
+        for name in cfg.destinations:
+            door = city.building_door(name)
+            at = door and tiles.get((int(door[0] // city.tile_size), int(door[1] // city.tile_size)))
+            if at is None or at < cfg.min_tiles:
+                raise GameDataError(f"jobs.json: không giao hàng tới '{name}' được (không có đường đi hoặc quá gần)")
+            out[name] = at
+        return out
+
     def _cross_check(self) -> None:
         """Kiểm tra tham chiếu chéo giữa các file."""
+        self.delivery_tiles = self._delivery_tiles()
         if (self.world.map_id, self.home.map_id, self.city.map_id) != (HUB_MAP, HOME_MAP, CITY_MAP):
             raise GameDataError(f"map_id phải là '{HUB_MAP}' (world.json), '{HOME_MAP}' (home_island.json) và '{CITY_MAP}' (city.json)")
-        names = [b["name"] for m in self.maps.values() for b in m.buildings]
+        names = [b["name"] for m in self.maps.values() for b in [*m.buildings, *m.towers]]
         if len(names) != len(set(names)):
             raise GameDataError("Tên tòa nhà không được trùng giữa các bản đồ")
         for st in self.travel.stations:
@@ -1545,8 +1798,10 @@ class GameData:
                 raise GameDataError(f"travel.json: không có trạm '{st.building}' trên bản đồ '{st.map}'")
         if len({st.map for st in self.travel.stations}) != 2:
             raise GameDataError("travel.json: hai trạm phải ở hai bản đồ khác nhau")
+        if set(self.travel.teleport.prices) != set(self.maps) or self.travel.teleport.prices[HOME_MAP]:
+            raise GameDataError("travel.json: teleport.prices cần đủ các bản đồ, về nhà phải miễn phí")
         for m in self.maps.values():
-            for label, p in (("spawn", m.spawn), ("arrival", m.arrival)):
+            for label, p in (("spawn", m.spawn), ("arrival", m.arrival), ("center", m.center)):
                 if not m.is_walkable(p.x, p.y):
                     raise GameDataError(f"{m.map_id}: điểm {label} nằm trên ô không đi được")
             if not m.docks and m is not self.city:
@@ -1610,6 +1865,12 @@ class GameData:
                     y = (ay + (by - ay) * i / steps) * s + s / 2
                     if not self.world.is_walkable(x, y):
                         raise GameDataError(f"NPC {npc.id}: đường đi đi qua ô không đi được gần ({x:.0f}, {y:.0f})")
+        if self.city.building_door(self.city_life.tower.building) is None:
+            raise GameDataError(f"city_life.json: không có tòa tháp '{self.city_life.tower.building}'")
+        for w in self.city_life.walkers:
+            for px, py in ((p[0] * s + s / 2, p[1] * s + s / 2) for p in w.path):
+                if not self.city.is_walkable(px, py):
+                    raise GameDataError(f"city_life.json: người đi đường {w.id} bước vào ô không đi được ({px:.0f}, {py:.0f})")
         npc_ids = set(self.npcs.by_id())
         for q in self.quests.quests:
             if q.npc not in npc_ids:
@@ -1647,6 +1908,8 @@ class GameData:
                 "free_help": self.raw["fish"]["free_help"],
                 "fish": self.raw["fish"]["fish"],
             },
+            "city_life": self.raw["city_life"],
+            "jobs": self.raw["jobs"],
             "pond": self.raw["pond"],
             "profile": self.raw["profile"],
             "crops": self.raw["crops"],

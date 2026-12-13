@@ -30,6 +30,6 @@ def test_mobile_hud(open_house, size) -> None:
     page.touchscreen.tap(size[0] * 0.6, size[1] * 0.7)
     assert not card.is_visible()
     page.locator(".hud-menu").tap()
-    page.locator(".hud-online").tap()
+    page.locator('.hud-online[title="Đang online"]').tap()
     page.locator(".panel[role=dialog], .modal-backdrop .panel").first.wait_for()
     assert not menu.is_visible() and page.errors == []

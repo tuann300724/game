@@ -8,6 +8,7 @@ const DEFAULTS = {
   musicVolume: 0.6, // nhạc nền 0..1
   showBubbles: true,
   showNames: true,
+  nature: true, // cây cối, sinh vật, mây chuyển động theo gió
   joystick: 'auto', // 'auto' (cảm ứng hoặc màn hẹp) | 'on' | 'off'
 };
 

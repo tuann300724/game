@@ -6,7 +6,6 @@ rồi tự quay xác suất theo địa điểm, giờ trong game, thời tiết
 """
 from __future__ import annotations
 
-import math
 import random
 import uuid
 from datetime import datetime, timedelta
@@ -23,7 +22,7 @@ from app.services.errors import GameError
 from app.services.game_data import HOME_MAP, BaitDef, FishConfig, FishDef, WorldConfig, get_game_data
 from app.services.interaction import begin_action, distance_to_rect
 from app.services.inventory_service import add_item, bag_room, lock_character, quantity_of, remove_item
-from app.services.progression import add_character_exp, add_skill_exp, get_skills
+from app.services.progression import benefits, levels_of, reward_work
 from app.services.vitals_service import spend
 
 # Nguồn ngẫu nhiên an toàn (không đoán trước được từ kết quả cũ); test có thể thay thế.
@@ -120,6 +119,14 @@ def location_at(world: WorldConfig, cfg: FishConfig, x: float, y: float) -> str 
     return next((loc_id for loc_id, loc in cfg.locations.items() if ch in loc.tiles), None)
 
 
+def bite_delay(cfg: FishConfig, base: float, bait: BaitDef, power: float, level: int) -> float:
+    """Số giây chờ cá cắn: cần (base) × mồi × quăng hoàn hảo × cấp câu cá, không dưới min_bite_seconds."""
+    delay = base * (1 - bait.bite_faster) * (1 - benefits("fishing", level)["bite_faster"])
+    if power >= cfg.casting.perfect_from:
+        delay *= cfg.casting.perfect_bite_mult
+    return max(cfg.casting.min_bite_seconds, delay)
+
+
 # ---------------- Luồng nghiệp vụ ----------------
 def cast(db: Session, user: User, x: float, y: float, facing: str, power: float, bait_id: str,
          request_id: str) -> dict[str, Any]:
@@ -152,7 +159,7 @@ def cast(db: Session, user: User, x: float, y: float, facing: str, power: float,
         raise GameError("HOME_POND", "Ao nhà chỉ để nuôi cá thôi, muốn câu thì ra hồ ở Sảnh hoặc bờ biển nhé.", 409)
     if not any(bag_room(db, character.id, f"fish_{f.id}") for f in cfg.fish if location in f.locations):
         raise GameError("BAG_FULL", "Túi đầy rồi, không chứa thêm được con cá nào. Bán bớt hoặc cất vào kho nhé.", 409)
-    spend(db, character, "fish", "fishing_cast")
+    spend(db, character, "fish")
 
     owned.durability -= 1
     remove_item(db, character.id, bait.item_code, 1)
@@ -165,9 +172,7 @@ def cast(db: Session, user: User, x: float, y: float, facing: str, power: float,
         .where(FishingSession.character_id == character.id, FishingSession.status == "active")
         .values(status="cancelled", resolved_at=ctx.now)
     )
-    delay = rng.uniform(*rod.bite_seconds) * (1 - bait.bite_faster)
-    if power >= cfg.casting.perfect_from:
-        delay *= cfg.casting.perfect_bite_mult
+    delay = bite_delay(cfg, rng.uniform(*rod.bite_seconds), bait, power, levels_of(db, character)["fishing"])
     session = FishingSession(
         id=str(uuid.uuid4()),
         request_id=request_id,
@@ -311,8 +316,7 @@ def reel(db: Session, user: User, session_id: str, toggles: list[int]) -> dict[s
     entry.best_size = max(entry.best_size, size)
     entry.last_caught_at = now
 
-    skill = add_skill_exp(db, character.id, "fishing", fish.exp)
-    char_gain = add_character_exp(character, max(1, math.ceil(fish.exp / 2)))
+    gains = reward_work(db, character, "fishing", fish.exp)
     # Giai đoạn 5: nhiệm vụ & thành tựu
     from app.services.progress_service import record, record_max
 
@@ -342,8 +346,7 @@ def reel(db: Session, user: User, session_id: str, toggles: list[int]) -> dict[s
         "first_time": first_time,
         "new_record": new_record and not first_time,
         "inventory": inventory,
-        "skill": {"code": "fishing", **skill.__dict__},
-        "character_level_up": char_gain.leveled_up,
+        **gains,
         "notifications": notices,
     }
 

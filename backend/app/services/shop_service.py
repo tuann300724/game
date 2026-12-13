@@ -67,7 +67,7 @@ def locked_reason(db: Session, character: Character, item_code: str) -> str | No
     crop = data.crops.crop_by_id()[item.ref_id]
     if get_skills(db, character.id)["farming"].level >= crop.min_farming_level:
         return None
-    return f"Cần kỹ năng Làm nông cấp {crop.min_farming_level} để mua hạt {crop.name}."
+    return f"Cần Trồng cây & hoa cấp {crop.min_farming_level} để mua hạt {crop.name}."
 
 
 def buy(db: Session, user: User, x: float, y: float, shop_id: str, item_code: str, qty: int,

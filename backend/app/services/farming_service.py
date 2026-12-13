@@ -26,7 +26,7 @@ from app.services.game_data import HOME_MAP, CropDef, FarmingRules, get_game_dat
 from app.services.interaction import begin_action, distance_to_rect
 from app.services.inventory_service import add_item, remove_item
 from app.services.progress_service import record
-from app.services.progression import add_character_exp, add_skill_exp, get_skills
+from app.services.progression import get_skills, reward_work
 from app.services.vitals_service import spend
 
 rng: random.Random = random.SystemRandom()
@@ -195,7 +195,7 @@ def till(db: Session, user: User, x: float, y: float, tx: int, ty: int) -> dict[
     _require_reach(ctx.character, tx, ty)
     plot = _plot(db, ctx.character.id, tx, ty, lock=True)
     if plot is None or plot.state == "withered":
-        spend(db, ctx.character, "till", "farm_action")
+        spend(db, ctx.character, "till")
     if plot is None:
         plot = FarmPlot(character_id=ctx.character.id, tile_x=tx, tile_y=ty, state="tilled", growth_minutes=0)
         db.add(plot)
@@ -227,8 +227,8 @@ def plant(db: Session, user: User, x: float, y: float, tx: int, ty: int, crop_id
         raise GameError("PLOT_BUSY", "Ô đất này đang có cây rồi.", 409)
     farming_level = get_skills(db, character.id)["farming"].level
     if farming_level < crop.min_farming_level:
-        raise GameError("SKILL_TOO_LOW", f"Cần kỹ năng Làm nông cấp {crop.min_farming_level} để trồng {crop.name}.", 409)
-    spend(db, character, "plant", "farm_action")
+        raise GameError("SKILL_TOO_LOW", f"Cần Trồng cây & hoa cấp {crop.min_farming_level} để trồng {crop.name}.", 409)
+    spend(db, character, "plant")
     remaining = remove_item(db, character.id, f"seed_{crop.id}", 1)
 
     now = ctx.now
@@ -258,7 +258,7 @@ def water(db: Session, user: User, x: float, y: float, tx: int, ty: int) -> dict
     if plot.state == "withered":
         db.commit()
         raise GameError("WITHERED", "Cây đã héo mất rồi, hãy cuốc lại đất nhé.", 409)
-    spend(db, ctx.character, "water", "farm_action")
+    spend(db, ctx.character, "water")
     plot.last_watered_at = now
     plot.wet_until = now + timedelta(minutes=data.crops.config.wet_duration_minutes)
     db.commit()
@@ -280,11 +280,10 @@ def harvest(db: Session, user: User, x: float, y: float, tx: int, ty: int) -> di
         db.commit()
         raise GameError("NOT_READY", f"{crop.name} chưa chín đâu, chờ thêm chút nhé.", 409)
 
-    spend(db, character, "harvest", "farm_action")
+    spend(db, character, "harvest")
     amount = rng.randint(*crop.yield_)
     quantity = add_item(db, character.id, f"crop_{crop.id}", amount)
-    skill = add_skill_exp(db, character.id, "farming", crop.exp)
-    char_gain = add_character_exp(character, max(1, math.ceil(crop.exp / 2)))
+    gains = reward_work(db, character, "farming", crop.exp)
     plot.state, plot.crop_id, plot.planted_at = "tilled", None, None
     plot.growth_minutes, plot.growth_updated_at = 0, None
     notices = record(db, character.id, "crop_harvested", amount, tags={"crop": crop.id})
@@ -294,6 +293,5 @@ def harvest(db: Session, user: User, x: float, y: float, tx: int, ty: int) -> di
         notifications=notices,
         harvested={"crop_id": crop.id, "name": crop.name, "amount": amount, "color": crop.produce},
         inventory=[{"item_code": f"crop_{crop.id}", "quantity": quantity}],
-        skill={"code": "farming", **skill.__dict__},
-        character_level_up=char_gain.leveled_up,
+        **gains,
     )

@@ -21,6 +21,8 @@ def _need(name: str, have, kind) -> None:
 class ActionCost(BaseModel):
     name: str
     cost: float = Field(ge=0, le=100)
+    skill: str | None = None  # kỹ năng giúp đỡ tốn thể lực và làm nhanh hơn (skills.json)
+    cooldown: str | None = None  # tên thời gian chờ trong actions.json → cooldowns_seconds
 
 
 class StaminaCosts(BaseModel):

@@ -147,6 +147,12 @@ def _write_storage(db: Session, character_id: int, wanted: dict[str, int]) -> No
             row.quantity = qty
 
 
+def add_to_storage(db: Session, character_id: int, gained: dict[str, int]) -> None:
+    """Cất thêm nội thất vào kho (vd. nhận quà)."""
+    storage = storage_map(db, character_id)
+    _write_storage(db, character_id, storage | {fid: storage.get(fid, 0) + qty for fid, qty in gained.items()})
+
+
 def are_friends(db: Session, a: int, b: int) -> bool:
     return db.scalar(
         select(Friendship.id).where(

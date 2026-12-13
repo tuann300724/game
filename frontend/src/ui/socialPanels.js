@@ -96,7 +96,7 @@ function resolveQuestTarget(q, ctx) {
       if (!isHub) return findZone('farm') || { x: 25 * s + 16, y: 17 * s + 16, name: 'Vườn rau', label: 'Chỉ đường tới Vườn rau' };
       {
         const dock = dockTarget();
-        return dock ? { ...dock, label: 'Về Đảo Nhà làm nông' } : null;
+        return dock ? { ...dock, label: 'Về Đảo Nhà trồng cây' } : null;
       }
     case 'ban_nong_san':
     case 'kiem_300_xu':
@@ -263,10 +263,13 @@ export async function openQuestPanel(ctx = null) {
 /** Bảng xếp hạng (dữ liệu server cache vài chục giây). */
 export function openLeaderboard(gameData, onProfile, kind = 'coins') {
   const kinds = gameData.realtime.leaderboard;
+  // Bảng theo cấp dùng đúng tên, màu, biểu tượng của loại kinh nghiệm đó
+  const tracks = { level: gameData.leveling, ...gameData.skills.skills };
   const panel = openPanel({ title: '🏆 Bảng xếp hạng', wide: true, content: h('p', { class: 'empty' }, 'Đang tải…') });
   const render = async () => {
     const tabs = h('div', { class: 'chip-row' }, Object.entries(kinds).map(([id, k]) => {
-      const b = h('button', { type: 'button', class: `chip${id === kind ? ' active' : ''}` }, k.name);
+      const t = tracks[id];
+      const b = h('button', { type: 'button', class: `chip${id === kind ? ' active' : ''}${t ? ' chip-track' : ''}`, style: t ? { '--track': t.color } : {} }, t ? `${t.icon} ${t.name}` : k.name);
       b.addEventListener('click', () => {
         audio.click();
         kind = id;

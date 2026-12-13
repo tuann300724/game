@@ -16,6 +16,7 @@ class Realtime extends EventTarget {
     this.retryTimer = null;
     this.pingTimer = null;
     this.wanted = false;
+    this.warp = 0; // số lần server đổi chỗ mình: gói vị trí gửi từ trước đó server sẽ bỏ
   }
 
   emit(type, detail) {
@@ -51,6 +52,7 @@ class Realtime extends EventTarget {
         this.setStatus('online');
         this.startPing();
       }
+      if (msg.warp !== undefined) this.warp = msg.warp;
       if (msg.server_time) setServerTime(msg.server_time);
       this.emit(msg.type, msg);
     });
@@ -78,7 +80,7 @@ class Realtime extends EventTarget {
 
   send(obj) {
     if (this.ws && this.ws.readyState === WebSocket.OPEN && this.status === 'online') {
-      this.ws.send(JSON.stringify(obj));
+      this.ws.send(JSON.stringify(obj.type === 'move' ? { ...obj, w: this.warp } : obj));
       return true;
     }
     return false;

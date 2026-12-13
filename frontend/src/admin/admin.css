@@ -313,7 +313,9 @@ body.admin-body {
   margin-bottom: 8px;
 }
 
-.admin-row input {
+.admin-row input:not([type='checkbox']),
+.admin-row select,
+.admin-row textarea {
   flex: 1 1 140px;
   min-width: 0;
   font: inherit;
@@ -326,7 +328,9 @@ body.admin-body {
   outline: none;
 }
 
-.admin-row input:focus {
+.admin-row input:focus,
+.admin-row select:focus,
+.admin-row textarea:focus {
   border-color: var(--pink);
 }
 
@@ -354,6 +358,73 @@ body.admin-body {
 
 .admin-list .minus {
   color: var(--danger);
+}
+
+.admin-form {
+  max-width: 640px;
+}
+
+.admin-form h3 {
+  margin: 4px 0 8px;
+  font-size: 15px;
+  color: var(--pink-ink);
+}
+
+.admin-row textarea {
+  flex: 1 1 100%;
+  min-height: 92px;
+  resize: vertical;
+}
+
+.admin-row .gift-qty {
+  flex: 0 1 80px;
+}
+
+.admin-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.gift-chips:empty {
+  display: none;
+}
+
+.gift-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 999px;
+  background: #fff0c9;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.gift-chip button {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--danger);
+  font: inherit;
+  cursor: pointer;
+}
+
+.admin-post {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin-post p {
+  margin: 2px 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .admin-audit li {

@@ -60,15 +60,15 @@
         "unit": "xu"
       },
       "level": {
-        "name": "Cấp độ",
+        "name": "Tổng",
         "unit": "cấp"
       },
       "fishing": {
-        "name": "Cần thủ",
+        "name": "Câu cá",
         "unit": "cấp"
       },
       "farming": {
-        "name": "Nhà nông",
+        "name": "Trồng cây & hoa",
         "unit": "cấp"
       },
       "beauty": {

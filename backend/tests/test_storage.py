@@ -107,7 +107,7 @@ def test_heavy_bag_costs_more_stamina(player: Player, clock: FakeClock) -> None:
             s = vitals_service.settle(db, c)
             s.row.stamina = 80
             db.flush()
-            vitals_service.spend(db, c, "till", "farm_action")
+            vitals_service.spend(db, c, "till")
             left = s.row.stamina
             db.rollback()
             return 80 - left

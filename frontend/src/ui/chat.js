@@ -34,6 +34,7 @@ export function createChat({ maxLength, onSend, isTouch }) {
   const el = h('div', { class: 'chat-wrap' }, box, pill);
 
   let unread = 0;
+  let news = []; // thông báo đang ghim, cũ trước mới sau; đổi phòng chat vẫn còn
   let roomName = 'Khu vực';
   const stored = localStorage.getItem(COLLAPSE_KEY);
   // Lần đầu: điện thoại thu gọn sẵn (màn nhỏ), máy tính mở sẵn
@@ -105,6 +106,22 @@ export function createChat({ maxLength, onSend, isTouch }) {
       unread += 1;
       render();
     }
+    return line;
+  };
+
+  const addNews = (a) => {
+    add(null, `${a.icon} ${a.title}${a.body ? `: ${a.body}` : ''}`, 'news').dataset.id = a.id;
+  };
+  /** Thông báo của quản trị viên: thêm tin mới, rút tin đã gỡ. live = vừa đăng, tính là tin chưa đọc. */
+  const setNews = (list, live = false) => {
+    for (const line of log.querySelectorAll('.chat-news')) if (!list.some((a) => String(a.id) === line.dataset.id)) line.remove();
+    const fresh = list.filter((a) => !news.some((n) => n.id === a.id));
+    news = list;
+    fresh.forEach(addNews);
+    if (live && collapsed && fresh.length) {
+      unread += fresh.length;
+      render();
+    }
   };
 
   render();
@@ -115,12 +132,14 @@ export function createChat({ maxLength, onSend, isTouch }) {
       return document.activeElement === input;
     },
     add,
+    setNews,
     system: (text) => add(null, text, 'system'),
     setRoom: (name, history = []) => {
       roomName = name;
       room.textContent = `💬 ${name}`;
       log.replaceChildren();
       for (const m of history) add(m.name, m.text, 'history');
+      news.forEach(addNews);
       render();
     },
     setStatus: (text) => {

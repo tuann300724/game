@@ -85,7 +85,7 @@ data/                số liệu cân bằng (JSON)
   character.json     bảng màu, luật đặt tên, chỉ số khởi đầu, quà khởi đầu
   actions.json       tốc độ, cooldown, rate limit, tham số chống gian lận
   leveling.json      đường cong exp nhân vật
-  skills.json        kỹ năng (Câu cá, Làm nông) + đường cong exp kỹ năng
+  skills.json        kỹ năng (Câu cá, Trồng cây & hoa): lợi ích theo cấp + đường cong exp
   environment.json   độ dài ngày, múi giờ, các pha ngày/đêm, 4 mùa và thời tiết theo mùa
   climate.json       nhiệt độ theo mùa/giờ/thời tiết, tốc độ ướt và khô (chỉ số trang phục nằm trong character.json)
   vitals.json        hồi thể lực, sức khỏe, giới hạn offline, ngất, chế độ thư giãn, câu nhắc
@@ -153,6 +153,7 @@ Mọi hành động gửi kèm `x, y` hiện tại; server kiểm tra vị trí 
 - **Câu cá:** server hẹn giờ cá cắn (ngẫu nhiên theo cần câu) và cấp một `seed`. Minigame là mô phỏng **tất định**: bước cố định 60Hz, bộ sinh số mulberry32, viết giống hệt nhau ở `services/fishing_sim.py` và `systems/fishingSim.js`. Client chỉ gửi các tick bấm/thả. Server chạy lại đúng ván đó để quyết thắng/thua, và từ chối nếu kết quả cần nhiều thời gian chơi hơn thời gian thực đã trôi qua. Luật "dây chùng": không giữ liên tục quá `slack_seconds` (và trước lần giật cần đầu tiên) thì không tính tiến độ, nên ngồi im không thắng được. Server cũng từ chối nếu kéo trước lúc cá cắn, sớm hơn `min_reel_seconds` hoặc trễ hơn `max_reel_seconds`. Loài cá được quay theo trọng số: độ hiếm × thưởng cần câu × thưởng thời tiết ưa thích, lọc theo địa điểm, giờ trong game và cấp cần câu.
 - **Cần và mồi:** mỗi cần có tầm quăng, độ bền; mỗi mồi làm cá cắn nhanh hơn, tăng tỉ lệ cá hiếm. Mồi là vật phẩm trong túi (`bait_<id>`), cần đã mua nằm ở bảng `character_rods`, `characters.rod_level` là cần đang cầm. Giữ nút để lấy lực: quăng quá 70% tầm thì dễ gặp cá hiếm hơn, đúng 90–100% thì cá cắn nhanh hơn 15%. Mọi con số ở `data/fish.json` (`rods`, `baits`, `casting`, `free_help`).
 - **Làm nông:** cây lớn theo thời gian thực (kể cả khi offline). Đất ẩm trong `wet_duration_minutes` sau khi tưới. Mưa tự tưới, và đất còn ẩm thêm chừng ấy sau khi tạnh. Đất khô thì cây lớn chậm (`dry_growth_rate`); khô liên tục quá `wither_after_minutes` thì cây héo. Cây đã chín thì không héo.
+- **Vũng nước:** đọng dần khi mưa, khô dần sau khi tạnh (`environment.json → puddles`, phút thật). Server trả đợt mưa gần nhất ở `rain` của `/world/environment` nên ai vào sau cũng thấy giống nhau; `systems/puddles.js` chỉ vẽ, không ảnh hưởng luật chơi.
 - **Ngày/đêm & thời tiết:** tính từ đồng hồ server. `day_length_minutes = 1440` nghĩa là trùng giờ thực Việt Nam; đặt nhỏ hơn (ví dụ 48) để ngày trôi nhanh khi thử nghiệm.
 
 ## API giai đoạn 4 (nhà ở & nội thất)
@@ -307,6 +308,36 @@ Chống gian lận và tối ưu:
 | GET | `/api/v1/shops` | Danh sách tiệm, số món hôm nay, giảm giá theo mùa |
 | GET / PUT / POST | `/api/v1/shops/{id}`, `/basket`, `/try-on`, `/checkout` | API giỏ hàng của 6B, dùng cho cả salon |
 
+## Giai đoạn 8: Thành phố Mây Xanh mở rộng và việc làm
+
+- **Bản đồ**: `data/city.json` rộng 80×60, mở về phía đông và nam nên cửa hàng cũ giữ nguyên tọa độ. Đường phố (`roads`), 15 nhà cao tầng (`towers`), quầy ăn (`stalls`),
+  dây đèn lồng (`lanterns`) và màn hình quảng cáo (`ad_screen`) đều nằm trong file này. Nhân vật đứng sau nhà thì nhà mờ đi.
+- **Xe và người đi đường**: `data/city_life.json`. Vị trí tính từ giờ server nên máy nào cũng thấy gần giống nhau, không gửi qua mạng và không chặn nhân vật.
+  Xe dừng đèn đỏ và nhường người. Giờ bật đèn cửa sổ (`windows`) và giờ bắn pháo hoa ở Tháp Mây (`tower.fireworks`) cũng ở đây.
+- **Việc làm**: `data/jobs.json`. Giao hàng ở Bưu Cục Mây, pha trà sữa ở Tiệm Trà Mây, mỗi việc 5 lượt một ngày. Server giao việc, tính giờ, chấm và trả lương
+  (`jobs_service.py`, bảng `job_shifts` và `job_progress`, migration `0022`). Nhận việc là tính một lượt, kể cả khi trễ giờ. Lên bậc thì được tặng đồng phục
+  (món trong `clothing.json` không có `shop`). `tests/test_jobs.py` giữ cho thu nhập mỗi giờ không vượt câu cá; đổi lương thì chạy lại file này.
+- **Tháp Mây**: thang máy lên sân thượng ngắm toàn cảnh và bắn pháo hoa (`TowerScene.js`).
+
+## Dịch chuyển nhanh
+
+- Nút cổng xoáy (phím **T**) có ở mọi màn hình: về nhà, Sảnh Chính (miễn phí) hoặc Thành phố Mây Xanh (40 xu). Luôn tới khu trung tâm, là `center` trong
+  `home_island.json`, `world.json`, `city.json`. Giá, thời gian hồi và độ tản khi nhiều người tới cùng lúc ở `data/travel.json` → `teleport`.
+- `GET /api/v1/teleport` trả ba nơi đến kèm giá, thời tiết, số người. `POST /api/v1/teleport {to}` chỉ nhận nơi đến; server tự chọn chỗ đứng, trừ xu, đổi chỗ và ghi
+  giờ hồi trong một giao dịch (`teleport_service.py`, cột `characters.teleported_at`, migration `0023`).
+- Đang giao hàng thì phải giao xong hoặc hủy việc: `POST /api/v1/jobs/shifts/{id}/cancel` (không có lương, vẫn tính một lượt).
+- Gói vị trí gửi từ trước khi dịch chuyển mà tới trễ thì bị bỏ: WebSocket so số `w`, REST so `teleport_ready_at` (lỗi `STALE_POSITION`).
+- Hiệu ứng: `systems/warpFx.js`; luồng đi và xử lý mất mạng: `systems/teleport.js`; nút và bảng: `ui/teleportPanel.js`.
+
+## Ba loại kinh nghiệm
+
+- **Tổng** ⭐ (cấp nhân vật, `data/leveling.json`), **Câu cá** 🎣 và **Trồng cây & hoa** 🌱 (mã `farming`, `data/skills.json`). Câu được cá cộng Tổng + Câu cá;
+  thu hoạch cộng Tổng + Trồng cây & hoa. Tên, màu, biểu tượng dùng chung cho HUD, Túi đồ → Cấp độ, trang cá nhân và bảng xếp hạng.
+- **Lợi ích theo cấp** (`perks`): mỗi dòng `[cấp, mức giảm]` là một mốc, cấp ở giữa tính tăng đều. Mọi nơi đều lấy qua `progression.benefits()`.
+  Cấp Tổng 1 chưa được gì, từ cấp 2 mỗi cấp bớt 1% thể lực đi bộ, tối đa 20% ở cấp 21.
+- `vitals.work` gửi kèm thể lực và số giây của từng thao tác. Server chờ và client chạy hoạt ảnh theo cùng số này (`stamina_costs.json` nối thao tác với kỹ năng và thời gian chờ).
+- Cá cắn: cần × mồi × quăng hoàn hảo × cấp câu cá, chốt lúc quăng, không dưới `fish.json → casting.min_bite_seconds`. Thể lực lưu số thực nên giữ được phần lẻ.
+
 ## Bảo mật đã áp dụng
 
 - **Mật khẩu:** bcrypt; tài khoản mới tối thiểu 8 ký tự.
@@ -369,10 +400,16 @@ Tài khoản đã tồn tại thì khởi động lại chỉ đảm bảo còn 
 **Dùng:** mở `http://localhost:8000/admin` và đăng nhập (admin cũng vào game bình thường, HUD có nút 🛡️ mở trang quản trị).
 Trang có: thống kê (tài khoản, online, bị khóa, tổng xu…), tìm theo tên tài khoản / tên nhân vật / ID, lọc trạng thái, và với từng người:
 khóa / mở khóa (kèm lý do, đá khỏi game ngay), đăng xuất mọi nơi, cấp / gỡ quyền admin, đặt lại mật khẩu, cộng / trừ xu (ghi sổ cái `admin_adjust`, không cho âm),
-cộng / trừ kinh nghiệm (đủ EXP tự lên cấp theo `data/leveling.json`, trừ thì không tụt cấp) hoặc đặt thẳng cấp,
+cộng / trừ kinh nghiệm hoặc đặt thẳng cấp của từng loại Tổng / Câu cá / Trồng cây & hoa (đủ EXP tự lên cấp, trừ thì không tụt cấp), tặng quà,
 xóa vĩnh viễn (phải gõ đúng tên tài khoản). Mọi thao tác ghi vào bảng `admin_audit` (tab **Nhật ký**; không bao giờ ghi mật khẩu).
 Admin không thể tự khóa / tự xóa / tự gỡ quyền của mình. API: `GET /admin/stats`, `GET /admin/users`, `GET /admin/users/{id}`,
-`POST /admin/users/{id}/ban|logout|admin|password|coins|exp|level|delete`, `GET /admin/audit` (tiền tố `/api/v1`, chỉ tài khoản `is_admin`, rate limit `actions.json → rate_limits.admin`).
+`POST /admin/users/{id}/ban|logout|admin|password|coins|exp|level|gift|delete`, `POST /admin/gifts`, `GET|POST /admin/announcements`, `GET /admin/audit` (tiền tố `/api/v1`, chỉ tài khoản `is_admin`, rate limit `actions.json → rate_limits.admin`).
+
+**Tặng quà** (tab 🎁, hoặc trong “Quản lý” của một người): xu, đồ trong túi, nội thất, quần áo, gửi cho một người, mọi người hoặc chỉ người đang online.
+Quà nằm ở bảng `gifts` tới khi người chơi bấm nhận trong cửa sổ 📢 Thông báo; túi không đủ chỗ thì nhận phần vừa, phần còn lại được giữ. Xu ghi sổ cái `admin_gift`.
+
+**Thông báo** (tab 📢): loại (thông báo / sự kiện / cập nhật), tiêu đề, nội dung, số ngày hiện, nơi hiện (bảng ở Sảnh, khung chat). Người đang online thấy ngay.
+Trong game: bảng gỗ cạnh đài phun nước ở Sảnh, nút 📢 (phím N) có số tin chưa đọc + quà chưa nhận, và hai tin mới nhất trong khung chat. API người chơi: `GET /news`, `POST /news/gifts/{id}/claim`.
 
 ## Triển khai (deploy)
 
@@ -446,5 +483,5 @@ Sao lưu PostgreSQL hằng ngày (cron): `pg_dump -Fc daokeobong > /backup/dkb-$
 - Máy tính: **WASD** hoặc **phím mũi tên** để đi, **E / Space** để hành động (cuốc, gieo, tưới, thu hoạch, câu cá, vào tiệm), **I** túi đồ, **B** sổ cá, **R** ngồi nghỉ / đứng dậy, **Esc** đóng cửa sổ.
 - Điện thoại / màn hẹp (≤ 900px): **joystick ảo** (chạm nửa dưới bên trái rồi kéo) + **nút hành động** tròn góc dưới phải. Bật/tắt trong ⚙️ Cài đặt → *Joystick ảo: Tự động / Luôn hiện / Ẩn* (chuột kéo cũng điều khiển được).
 - Minigame câu cá: giữ chuột / chạm / Space để kéo vùng xanh lên, giữ cá trong vùng xanh đến khi đầy thanh.
-- **Enter** mở ô chat (Esc để thoát), **Q** nhiệm vụ, nút 🏆 bảng xếp hạng, ⚙️ cài đặt (âm lượng, bong bóng chat, tên người chơi, xem lại hướng dẫn, đăng xuất).
+- **Enter** mở ô chat (Esc để thoát), **Q** nhiệm vụ, **T** dịch chuyển, nút 🏆 bảng xếp hạng, ⚙️ cài đặt (âm lượng, bong bóng chat, tên người chơi, xem lại hướng dẫn, đăng xuất).
 - Trong nhà (chế độ trang trí): chạm để chọn, kéo (hoặc nhấn giữ 0,4 giây) để di chuyển, kéo chỗ trống để dời khung nhìn, chụm hai ngón / lăn chuột để phóng. **R** xoay, **Delete** cất, **Esc** bỏ chọn, **Ctrl+Z / Ctrl+Y** hoàn tác/làm lại. Bán nội thất được `furniture_sell_ratio` (data/housing.json) giá mua, tính khi bấm Lưu.

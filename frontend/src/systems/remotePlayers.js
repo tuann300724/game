@@ -2,6 +2,7 @@
 // tư thế ngồi/nằm/câu, bong bóng chat trên đầu.
 import { BUBBLE_Y, CHIBI_ORIGIN_Y, CHIBI_SCALE, EMOTES, REST_FACING, SLEEP_FRAME, TAG_Y, breathe, ensureChibiTexture, ensureEmoteAnim, idleFrame, lookOf, sitFrame } from './chibi.js';
 import { serverNow } from './serverTime.js';
+import { appear, vanish } from './warpFx.js';
 
 const BUFFER_MAX = 30;
 
@@ -10,6 +11,63 @@ export function emoteSymbol(scene, emote, x, y) {
   if (!emote.symbol) return;
   const t = scene.add.text(x + 16, y - 40, emote.symbol, { fontSize: '16px' }).setOrigin(0.5).setDepth(1e6 + 3).setResolution(2);
   scene.tweens.add({ targets: t, y: y - 62, alpha: { from: 1, to: 0 }, duration: 1600, ease: 'Sine.easeOut', onComplete: () => t.destroy() });
+}
+
+/** Bong bóng thoại bật lên; gốc tọa độ ở đầu nhọn phía dưới. */
+export function speechBubble(scene, text) {
+  const txt = scene.add
+    .text(0, 0, text, {
+      fontFamily: 'Quicksand, "Segoe UI", sans-serif',
+      fontSize: '11px',
+      fontStyle: 'bold',
+      color: '#5b4a68',
+      wordWrap: { width: 156, useAdvancedWrap: true },
+      align: 'center',
+    })
+    .setOrigin(0.5, 0.5)
+    .setResolution(2);
+
+  const padX = 10;
+  const padY = 6;
+  const bw = Math.max(32, Math.ceil(txt.width + padX * 2));
+  const bh = Math.max(22, Math.ceil(txt.height + padY * 2));
+  const r = Math.min(11, bh / 2);
+
+  const bg = scene.add.graphics();
+  // Bóng đổ pastel nhẹ
+  bg.fillStyle(0xc06c8c, 0.18);
+  bg.fillRoundedRect(-bw / 2, -bh - 5 + 2, bw, bh, r);
+  // Thân bong bóng kem ấm + viền hồng pastel
+  bg.fillStyle(0xfffaf2, 0.97);
+  bg.lineStyle(1.6, 0xf4a6b7, 1);
+  bg.fillRoundedRect(-bw / 2, -bh - 5, bw, bh, r);
+  bg.strokeRoundedRect(-bw / 2, -bh - 5, bw, bh, r);
+  // Đuôi nhọn chỉ xuống đầu nhân vật
+  bg.fillStyle(0xfffaf2, 0.97);
+  bg.fillTriangle(-5, -6, 5, -6, 0, 0);
+  bg.lineStyle(1.6, 0xf4a6b7, 1);
+  bg.beginPath();
+  bg.moveTo(-5, -5.5);
+  bg.lineTo(0, 0);
+  bg.lineTo(5, -5.5);
+  bg.strokePath();
+
+  txt.setPosition(0, -bh / 2 - 5);
+
+  const container = scene.add
+    .container(0, 0, [bg, txt])
+    .setDepth(1e6 + 2)
+    .setScale(0.75)
+    .setAlpha(0);
+
+  scene.tweens.add({
+    targets: container,
+    scale: 1,
+    alpha: 1,
+    duration: 160,
+    ease: 'Back.easeOut',
+  });
+  return container;
 }
 
 export class RemotePlayers {
@@ -52,8 +110,12 @@ export class RemotePlayers {
         .setResolution(2);
       rp = { id: p.id, name: p.name, key, sprite, tag, bubble: null, buffer: [], pose: null };
       this.players.set(p.id, rp);
-      sprite.setAlpha(0);
-      this.scene.tweens.add({ targets: sprite, alpha: 1, duration: 250 });
+      if (p.n) {
+        appear(this.scene, sprite, tag); // vừa dịch chuyển tới
+      } else {
+        sprite.setAlpha(0);
+        this.scene.tweens.add({ targets: sprite, alpha: 1, duration: 250 });
+      }
     }
     // Người chơi vừa thay đồ: đổi sang spritesheet mới, giữ nguyên khung đang hiển thị
     rp.look = lookOf(p, p.m);
@@ -76,6 +138,18 @@ export class RemotePlayers {
     this.players.delete(id);
   }
 
+  /** Người này vừa dịch chuyển đi: tách hình ra cho tan dần. Nếu chỗ mới vẫn trong tầm nhìn thì snapshot sau tạo hình mới. */
+  warpOut(id) {
+    const rp = this.players.get(id);
+    if (!rp) return;
+    this.players.delete(id);
+    rp.bubble?.destroy();
+    vanish(this.scene, rp.sprite, rp.tag).then(() => {
+      rp.sprite.destroy();
+      rp.tag.destroy();
+    });
+  }
+
   clear() {
     for (const id of [...this.players.keys()]) this.remove(id);
   }
@@ -91,59 +165,7 @@ export class RemotePlayers {
     if (!target) return;
     target.bubble?.destroy();
 
-    const txt = this.scene.add
-      .text(0, 0, text, {
-        fontFamily: 'Quicksand, "Segoe UI", sans-serif',
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#5b4a68',
-        wordWrap: { width: 156, useAdvancedWrap: true },
-        align: 'center',
-      })
-      .setOrigin(0.5, 0.5)
-      .setResolution(2);
-
-    const padX = 10;
-    const padY = 6;
-    const bw = Math.max(32, Math.ceil(txt.width + padX * 2));
-    const bh = Math.max(22, Math.ceil(txt.height + padY * 2));
-    const r = Math.min(11, bh / 2);
-
-    const bg = this.scene.add.graphics();
-    // Bóng đổ pastel nhẹ
-    bg.fillStyle(0xc06c8c, 0.18);
-    bg.fillRoundedRect(-bw / 2, -bh - 5 + 2, bw, bh, r);
-    // Thân bong bóng kem ấm + viền hồng pastel
-    bg.fillStyle(0xfffaf2, 0.97);
-    bg.lineStyle(1.6, 0xf4a6b7, 1);
-    bg.fillRoundedRect(-bw / 2, -bh - 5, bw, bh, r);
-    bg.strokeRoundedRect(-bw / 2, -bh - 5, bw, bh, r);
-    // Đuôi nhọn chỉ xuống đầu nhân vật
-    bg.fillStyle(0xfffaf2, 0.97);
-    bg.fillTriangle(-5, -6, 5, -6, 0, 0);
-    bg.lineStyle(1.6, 0xf4a6b7, 1);
-    bg.beginPath();
-    bg.moveTo(-5, -5.5);
-    bg.lineTo(0, 0);
-    bg.lineTo(5, -5.5);
-    bg.strokePath();
-
-    txt.setPosition(0, -bh / 2 - 5);
-
-    const container = this.scene.add
-      .container(target.sprite.x, target.sprite.y - BUBBLE_Y, [bg, txt])
-      .setDepth(1e6 + 2)
-      .setScale(0.75)
-      .setAlpha(0);
-
-    this.scene.tweens.add({
-      targets: container,
-      scale: 1,
-      alpha: 1,
-      duration: 160,
-      ease: 'Back.easeOut',
-    });
-
+    const container = speechBubble(this.scene, text).setPosition(target.sprite.x, target.sprite.y - BUBBLE_Y);
     target.bubble = container;
     if (ownSprite) this.ownBubble = { bubble: container, sprite: ownSprite };
 

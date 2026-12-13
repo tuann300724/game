@@ -1,0 +1,56 @@
+{
+  "daily_turns": 5,
+  "reach_px": 70,
+  "exp_per_turn": 8,
+  "ranks": [
+    {"id": "tap_su", "name": "Tập sự", "turns": 0, "pay_mult": 1.0},
+    {"id": "quen_viec", "name": "Quen việc", "turns": 10, "pay_mult": 1.12},
+    {"id": "chuyen_nghiep", "name": "Chuyên nghiệp", "turns": 30, "pay_mult": 1.25}
+  ],
+  "delivery": {
+    "name": "Giao hàng",
+    "icon": "📦",
+    "building": "Bưu Cục Mây",
+    "uniforms": {"quen_viec": "outfit:courier_jacket", "chuyen_nghiep": "outfit:courier_suit"},
+    "base_pay": 6,
+    "pay_per_tile": 0.8,
+    "base_seconds": 20,
+    "seconds_per_tile": 0.6,
+    "fast_share": 0.4,
+    "fast_bonus": 0.25,
+    "min_tiles": 18,
+    "parcels": ["Hộp bánh kem", "Bó hoa tươi", "Thùng sách cũ", "Gấu bông", "Túi len đan", "Đèn ngủ hình mây", "Hũ mứt dâu", "Chậu xương rồng"],
+    "destinations": ["Lumi Basic", "Kéo Vàng Salon", "Nhà Thuốc Mây Xanh", "Tiệm Trà Mây", "Khách Sạn Hoa Đào", "Chung Cư Gió Xuân", "Tháp Chuông Gió",
+                     "Chung Cư Cam Ngọt", "Nhà Vườn Xanh", "Chung Cư Bạc Hà", "Nhà Vườn Tím", "Chung Cư Mật Ong"]
+  },
+  "milk_tea": {
+    "name": "Pha trà sữa",
+    "icon": "🥤",
+    "building": "Tiệm Trà Mây",
+    "uniforms": {"quen_viec": "outfit:barista_apron", "chuyen_nghiep": "outfit:barista_suit"},
+    "customers": 3,
+    "seconds": 75,
+    "fast_share": 0.35,
+    "pay_per_part": 3,
+    "tip_max": 18,
+    "min_correct_share": 0.5,
+    "guests": ["Bé Dâu", "Anh Cường", "Cô Lan", "Chú Bảy", "Chị Ngân", "Bạn Minh", "Bà Tư", "Em Su"],
+    "teas": [
+      {"id": "black", "name": "Hồng trà", "color": "#c98a5c"},
+      {"id": "green", "name": "Trà xanh", "color": "#a9c98a"},
+      {"id": "oolong", "name": "Ô long", "color": "#d9ac6a"},
+      {"id": "taro", "name": "Khoai môn", "color": "#b9a0dc"}
+    ],
+    "toppings": [
+      {"id": "pearl", "name": "Trân châu", "color": "#4a3340"},
+      {"id": "pudding", "name": "Pudding", "color": "#ffd76a"},
+      {"id": "jelly", "name": "Thạch dâu", "color": "#f58ab0"},
+      {"id": "none", "name": "Không topping", "color": "#ffffff"}
+    ],
+    "ices": [
+      {"id": "none", "name": "Không đá", "cubes": 0},
+      {"id": "less", "name": "Ít đá", "cubes": 2},
+      {"id": "full", "name": "Nhiều đá", "cubes": 5}
+    ]
+  }
+}

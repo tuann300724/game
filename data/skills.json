@@ -1,7 +1,19 @@
 {
   "skills": {
-    "fishing": {"name": "Câu cá"},
-    "farming": {"name": "Làm nông"}
+    "fishing": {
+      "name": "Câu cá", "icon": "🎣", "color": "#4a9fe0",
+      "perks": {
+        "stamina_less": {"text": "bớt {value}% thể lực", "levels": [[1, 0], [5, 0.12], [10, 0.24], [15, 0.32], [20, 0.40]]},
+        "bite_faster": {"text": "cá cắn nhanh {value}%", "levels": [[1, 0], [5, 0.08], [10, 0.16], [15, 0.23], [20, 0.30]]}
+      }
+    },
+    "farming": {
+      "name": "Trồng cây & hoa", "icon": "🌱", "color": "#5fae57",
+      "perks": {
+        "stamina_less": {"text": "bớt {value}% thể lực", "levels": [[1, 0], [5, 0.12], [10, 0.24], [15, 0.32], [20, 0.40]]},
+        "action_faster": {"text": "thao tác nhanh {value}%", "levels": [[1, 0], [5, 0.10], [10, 0.20], [15, 0.27], [20, 0.35]]}
+      }
+    }
   },
   "max_level": 20,
   "exp_curve": {"base": 60, "growth": 1.3}

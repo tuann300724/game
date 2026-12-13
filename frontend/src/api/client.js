@@ -25,6 +25,10 @@ export class ApiError extends Error {
   }
 }
 
+let writes = 0;
+/** Đang có hành động gửi dở chưa thấy server trả lời. */
+export const isSending = () => writes > 0;
+
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY);
 }
@@ -42,7 +46,7 @@ export function clearToken() {
  * @param {'GET'|'POST'|'PUT'|'DELETE'} method
  * @param {string} path đường dẫn sau /api/v1
  * @param {object} [body]
- * @param {{keepalive?: boolean, timeoutMs?: number, silent401?: boolean}} [opts]
+ * @param {{keepalive?: boolean, timeoutMs?: number, silent401?: boolean, background?: boolean}} [opts]
  */
 export async function request(method, path, body, opts = {}) {
   const headers = { Accept: 'application/json' };
@@ -54,6 +58,8 @@ export async function request(method, path, body, opts = {}) {
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 8000);
 
   let res;
+  const write = method !== 'GET' && !opts.background;
+  if (write) writes++;
   try {
     res = await fetch(API_BASE + path, {
       method,
@@ -66,6 +72,7 @@ export async function request(method, path, body, opts = {}) {
     netEvents.dispatchEvent(new Event('offline'));
     throw new ApiError(0, 'NETWORK', 'Không kết nối được tới máy chủ.');
   } finally {
+    if (write) writes--;
     clearTimeout(timer);
   }
 
@@ -118,13 +125,16 @@ export const api = {
   myCharacter: () => request('GET', '/characters/me'),
   // Đảo riêng & Sảnh chính
   travel: (pos, to) => request('POST', '/travel', { ...pos, to }),
+  // Dịch chuyển: chỉ gửi nơi đến, server tự chọn chỗ đứng
+  teleportBoard: () => request('GET', '/teleport'),
+  teleport: (to) => request('POST', '/teleport', { to }),
   viewIsland: (characterId) => request('GET', `/islands/${characterId}`),
   createCharacter: (name, look) => request('POST', '/characters', { name, gender: look.gender, body_type: look.bodyType, ...lookPayload(look) }),
-  savePosition: (x, y, opts) => request('PUT', '/characters/me/position', { x, y }, opts),
+  savePosition: (x, y, teleport_ready_at, opts) => request('PUT', '/characters/me/position', { x, y, teleport_ready_at }, { ...opts, background: true }),
   // Giai đoạn 6A — sức khỏe: chỉ số do server tính, client chỉ đọc
   vitals: () => request('GET', '/characters/me/vitals'),
   setRelaxed: (relaxed) => request('PUT', '/characters/me/vitals/settings', { relaxed }),
-  rest: (mode) => request('POST', '/characters/me/rest', { mode }),
+  rest: (mode) => request('POST', '/characters/me/rest', { mode }, { background: true }),
   useMedicine: (itemCode) => request('POST', '/characters/me/medicine', { item_code: itemCode }),
   examine: (pos) => request('POST', '/characters/me/examine', pos),
   eat: (itemCode) => request('POST', '/characters/me/eat', { item_code: itemCode }),
@@ -185,6 +195,10 @@ export const api = {
   storeAll: (containerId) => request('POST', `/storage/${containerId}/store-all`),
 
   // Ao cá ở đảo nhà. Sức chứa, cá trong túi, độ lớn do server quyết
+  jobs: () => request('GET', '/jobs'),
+  startJob: (job, pos) => request('POST', `/jobs/${job}/start`, pos),
+  finishJob: (shiftId, pos, drinks = []) => request('POST', `/jobs/shifts/${shiftId}/finish`, { ...pos, drinks }),
+  cancelJob: (shiftId) => request('POST', `/jobs/shifts/${shiftId}/cancel`),
   pond: () => request('GET', '/pond'),
   pondRelease: (pos, itemCode) => request('POST', '/pond/release', { ...pos, item_code: itemCode }),
   pondTake: (pos, fishId) => request('POST', `/pond/${fishId}/take`, pos),
@@ -217,6 +231,9 @@ export const api = {
   removeFriend: (characterId) => request('DELETE', `/friends/${characterId}`),
 
   // Giai đoạn 5 — nhiệm vụ, thành tựu, bảng xếp hạng, online
+  // Thông báo của quản trị viên và hộp quà
+  news: () => request('GET', '/news', undefined, { background: true }),
+  claimGift: (id) => request('POST', `/news/gifts/${id}/claim`),
   quests: () => request('GET', '/quests'),
   acceptQuest: (pos, id) => request('POST', `/quests/${id}/accept`, pos),
   claimQuest: (pos, id) => request('POST', `/quests/${id}/claim`, pos),

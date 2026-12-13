@@ -101,6 +101,25 @@ class WeatherTimeline:
     def variant_at(self, t: datetime) -> WeatherVariant:
         return self.variant_for_slot(self.slot_index(t), self.weather_at(t))
 
+    def last_rain(self, t: datetime) -> tuple[datetime, datetime | None, float] | None:
+        """Đợt mưa đang rơi hoặc vừa tạnh mà đất còn ướt: (bắt đầu, tạnh lúc, độ ướt 0..1). None nếu đất đã khô."""
+        rules = self.cfg.puddles
+        index = self.slot_index(t)
+        dry_from = t - timedelta(minutes=rules.dry_minutes)
+        last = index
+        while self.weather_for_slot(last) != "rain":
+            if self.slot_start(last) <= dry_from:
+                return None
+            last -= 1
+        # Lùi về đầu đợt mưa; mưa đủ lâu thì vũng đã đầy nên không cần tìm xa hơn
+        first, wet = last, self.variant_for_slot(last, "rain").wet
+        while self.slot_start(first) > t - timedelta(minutes=rules.fill_minutes + rules.dry_minutes) \
+                and self.weather_for_slot(first - 1) == "rain":
+            first -= 1
+            wet = max(wet, self.variant_for_slot(first, "rain").wet)
+        ended = None if last == index else self.slot_start(last + 1)
+        return self.slot_start(first), ended, min(1.0, wet)
+
     def next_change(self, t: datetime) -> datetime:
         """Thời điểm bắt đầu slot kế tiếp (ranh giới có thể đổi thời tiết)."""
         return self.slot_start(self.slot_index(t) + 1)
@@ -114,6 +133,14 @@ def environment_payload(now: datetime, cfg: EnvironmentConfig) -> dict[str, Any]
     index = timeline.slot_index(now)
     current = timeline.weather_at(now)
     variant = timeline.variant_at(now)
+    spell = timeline.last_rain(now)
+    rain = None if spell is None else {
+        "started_at": spell[0].isoformat() + "Z",
+        "ended_at": spell[1].isoformat() + "Z" if spell[1] else None,
+        "wet": spell[2],
+        "fill_minutes": cfg.puddles.fill_minutes,
+        "dry_minutes": cfg.puddles.dry_minutes,
+    }
     forecast = []
     for i in range(1, cfg.weather.forecast_slots + 1):
         w = timeline.weather_for_slot(index + i)
@@ -127,6 +154,8 @@ def environment_payload(now: datetime, cfg: EnvironmentConfig) -> dict[str, Any]
         "season": {"id": season.id, "name": season.name},
         # id: loại gốc dùng cho luật chơi; variant: kiểu cụ thể để hiển thị
         "weather": {"id": current, "variant": variant.id, "name": variant.name, "icon": variant.icon},
+        # Đợt mưa gần nhất để mọi máy thấy cùng những vũng nước; null khi đất đã khô
+        "rain": rain,
         "next_weather_change_at": timeline.next_change(now).isoformat() + "Z",
         "forecast": forecast,
     }

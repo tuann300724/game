@@ -46,6 +46,8 @@ class Character(Base):
     pos_x: Mapped[float] = mapped_column(Float, nullable=False)
     pos_y: Mapped[float] = mapped_column(Float, nullable=False)
     pos_updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+    # Lần dịch chuyển gần nhất (tính hồi chiêu)
+    teleported_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     coins: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     level: Mapped[int] = mapped_column(Integer, nullable=False, default=1)

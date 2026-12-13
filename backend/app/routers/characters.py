@@ -55,7 +55,7 @@ def save_position(
     user: User = Depends(rate_limit_user("position_save")),
     db: Session = Depends(get_db),
 ) -> PositionResult:
-    return character_service.save_position(db, user, body.x, body.y)
+    return character_service.save_position(db, user, body.x, body.y, body.teleport_ready_at)
 
 
 @router.get("/me/vitals")

@@ -29,6 +29,9 @@ export const BUILDING_ICONS = {
   'Atlas Outdoor': '🏔️',
   'Kéo Vàng Salon': '✂️',
   'Nhà Thuốc Mây Xanh': '💊',
+  'Bưu Cục Mây': '📦',
+  'Tiệm Trà Mây': '🥤',
+  'Tháp Mây': '🗼',
 };
 
 const SERVICE_MENUS = {
@@ -89,7 +92,7 @@ const SERVICE_MENUS = {
     ],
   },
   'Lò Rèn': {
-    subtitle: 'Bảo dưỡng dụng cụ câu cá & làm nông sáng bóng.',
+    subtitle: 'Bảo dưỡng dụng cụ câu cá & trồng cây sáng bóng.',
     items: [
       { id: 'polish_rod', icon: '⚒️', name: 'Đánh bóng cần câu', desc: 'Hồi +15⚡ · +5 EXP', cost: 30 },
     ],

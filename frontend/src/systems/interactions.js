@@ -20,12 +20,25 @@ export class InteractionFinder {
     // Tiệm chỉ có ở Sảnh chính và thành phố (đảo riêng không có tòa nhà nào)
     this.stations = new Set(gameData.travel.stations.map((s) => s.building));
     const shops = new Map(gameData.shops.shops.map((s) => [s.building, s]));
-    this.doors = (this.world.buildings ?? []).map((b) => ({
+    // Trong các nhà cao tầng chỉ Tháp Mây vào được
+    this.tower = (this.world.towers ?? []).find((t) => t.name === gameData.city_life.tower.building);
+    this.doors = [...(this.world.buildings ?? []), ...(this.tower ? [this.tower] : [])].map((b) => ({
       building: b,
       shop: shops.get(b.name) ?? null,
       door: { x: (b.x + b.w / 2) * this.s, y: (b.y + b.h) * this.s },
     }));
     this.dockReach = (gameData.home.rules?.dock_reach_px ?? 56) - MARGIN;
+  }
+
+  /** Bảng thông báo ở Sảnh. */
+  get board() {
+    const p = (this.world.props ?? []).find((b) => b.type === 'notice_board');
+    return p ? { x: (p.x + 0.5) * this.s, y: (p.y + 1) * this.s } : null;
+  }
+
+  boardTarget(pos, reach = 52) {
+    const b = this.board;
+    return b && Math.hypot(pos.x - b.x, pos.y - b.y) <= reach ? { kind: 'news', icon: '📢', label: 'Xem thông báo' } : null;
   }
 
   /** Đứng ở bến thuyền → hành động đi thuyền sang bản đồ khác. */
@@ -106,6 +119,7 @@ export class InteractionFinder {
       if (d <= reach && (!best || d < best.d)) best = { ...t, d };
     }
     if (best && this.stations.has(best.building.name)) return { kind: 'station', icon: '🚏', label: `Mua vé ở ${best.building.name}`, building: best.building };
+    if (best && best.building === this.tower) return { kind: 'tower', icon: '🗼', label: `Lên sân thượng ${best.building.name}`, building: best.building };
     return best && { kind: 'enter_shop', icon: '🚪', label: `Vào ${best.building.name}`, building: best.building, shop: best.shop };
   }
 

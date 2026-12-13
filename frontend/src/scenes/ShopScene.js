@@ -12,6 +12,7 @@ import { pixTexture } from '../systems/pixelKit.js';
 import { floorPix, framePix, wallpaperPix } from '../systems/roomArt.js';
 import { catTexture, counterTexture, forgeTexture, glyphTexture, shelfTexture, tankTexture } from '../systems/shopArt.js';
 import { ROOM_H, ROOM_W, SHOP_ROOMS } from '../systems/shopRooms.js';
+import { attachTeleport } from '../systems/teleport.js';
 import { vitals } from '../systems/vitals.js';
 import { createActionButton } from '../ui/actionButton.js';
 import { BUILDING_ICONS } from '../ui/buildingPanels.js';
@@ -41,6 +42,7 @@ export class ShopScene extends Phaser.Scene {
     this.trade = data.trade;
     this.sell = data.sell;
     this.onClose = data.onClose;
+    this.warpOpts = { delivery: data.delivery, onJobCancelled: data.onJobCancelled };
     this.room = SHOP_ROOMS[data.building.name];
     // Phaser dùng lại cùng một đối tượng cảnh: đặt lại trạng thái lần trước
     this.closing = false;
@@ -62,7 +64,8 @@ export class ShopScene extends Phaser.Scene {
     const exit = h('button', { type: 'button', class: 'btn btn-primary btn-small' }, '🚪 Ra ngoài');
     exit.addEventListener('click', () => this.close());
     const title = h('span', { class: 'shop-bar-name' }, `${BUILDING_ICONS[name] ?? '🛍️'} ${name}`);
-    const ui = mountForScene(this, h('div', { class: 'world-ui' }, h('div', { class: 'shop-bar' }, title, exit)));
+    const ui = mountForScene(this, h('div', { class: 'world-ui' }, h('div', { class: 'shop-bar' }, title, h('span', { class: 'shop-bar-side' }, exit))));
+    attachTeleport(this, { ...this.warpOpts, mount: (el) => exit.before(el), blocked: () => this.closing && 'Đang ra ngoài, đợi chút nhé.' });
     this.moveInput = new MoveInput(this, ui);
     this.actionButton = createActionButton({ onPress: () => this.doAction(), keyHint: !isTouchDevice() });
     ui.append(this.actionButton.el);

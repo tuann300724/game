@@ -33,6 +33,30 @@ const ART = {
 
 const cache = new Map();
 
+/** Cổng xoáy của nút dịch chuyển. */
+export function portalIcon(size = 30) {
+  if (!cache.has('portal')) {
+    const N = 22;
+    const c = N / 2 - 0.5;
+    const pix = new Pix(N, N).area(0, 0, N, N, (x, y) => {
+      const r = Math.hypot(x - c, y - c);
+      if (r > 10.6) return null;
+      if (r > 9.5) return '#5b4a8a';
+      if (r < 1.7) return '#ffffff';
+      const arm = (((Math.atan2(y - c, x - c) / Math.PI) * 1.5 + r * 0.34) % 1 + 1) % 1;
+      return arm < 0.26 ? '#fff0b8' : arm < 0.5 ? '#ffb3d1' : arm < 0.76 ? '#b79cf0' : '#8fc9f5';
+    });
+    cache.set('portal', upscale(pix.canvas(), 4).toDataURL());
+  }
+  const img = new Image(size, size);
+  img.src = cache.get('portal');
+  img.alt = '';
+  img.className = 'px-icon';
+  img.style.width = img.style.height = `${size}px`;
+  img.draggable = false;
+  return img;
+}
+
 /** Thẻ <img> của biểu tượng, hiển thị 24×24. */
 export function uiIcon(name) {
   if (!cache.has(name)) cache.set(name, upscale(new Pix(12, 12).stamp(0, 0, ART[name], COLORS).canvas(), 4).toDataURL());

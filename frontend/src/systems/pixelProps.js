@@ -1,5 +1,4 @@
 // Vật thể pixel ngoài trời: cây, đá, núi tuyết, đồi cỏ, hàng rào, đài phun nước, đèn, ghế, bồn hoa, thuyền, sóng.
-import { busPix } from './cityArt.js';
 import { Pix, bayer, hash, mix, noise, pixTexture, ramp } from './pixelKit.js';
 
 const WOOD = ramp('#c98f62');
@@ -8,11 +7,11 @@ const STONE = ramp('#cfc3da');
 const METAL = ramp('#7d6a94');
 const CREAM = ramp('#fff2dc');
 const PINK = ramp('#f58fb0');
-const PETALS = ['#ff9fc0', '#fff0a0', '#ffffff', '#cfb4ff'];
+export const PETALS = ['#ff9fc0', '#fff0a0', '#ffffff', '#cfb4ff'];
 
 /* ---------------------------- Tán lá ---------------------------- */
 /** Tán lá từ nhiều cụm tròn chồng nhau; mỗi cụm sáng trên-trái, tối dưới-phải, mép răng cưa như lá. */
-function foliage(p, blobs, color, seed) {
+export function foliage(p, blobs, color, seed) {
   const r = ramp(color);
   const deep = mix(color, '#35506e', 0.42);
   for (const [cx, cy, rad] of blobs) {
@@ -239,7 +238,6 @@ export function fountainTexture(scene) {
 }
 
 const PROPS = {
-  bus: busPix,
   lamp: () => {
     const p = new Pix(24, 66);
     p.area(10, 22, 4, 38, (x) => [METAL.l, METAL.b, METAL.d, METAL.o][x - 10]);
@@ -264,6 +262,49 @@ const PROPS = {
     const clay = ramp('#eeb396');
     p.box(5, 26, 26, 11, clay).box(3, 24, 30, 5, clay);
     return p.outline('#5c4460').shadow(18, 36, 16, 3);
+  },
+  stone_bench: () => {
+    const p = new Pix(40, 22);
+    for (const x of [6, 28]) p.box(x, 9, 7, 10, STONE);
+    return p.box(1, 4, 38, 8, STONE).area(4, 6, 20, 1, STONE.h).shadow(20, 18, 18, 2.6);
+  },
+  table: () => {
+    const p = new Pix(54, 34);
+    for (const [x, c] of [[8, '#ee8a7c'], [46, '#8fc4f0']]) p.ball(x, 24, 6, 4, ramp(c)).area(x - 1, 27, 3, 5, METAL.o);
+    p.area(25, 18, 4, 13, (x) => (x < 27 ? WOOD.b : WOOD.d));
+    p.ball(27, 14, 15, 8, WOOD).ball(27, 13, 12, 5.5, CREAM, false);
+    return p.stamp(20, 9, ['.rr.', 'rwwr', '.rr.'], { r: '#ee6a7c', w: '#fffaf0' }).stamp(29, 10, ['yyy', 'yyy', '.y.'], { y: '#ffd76a' }).shadow(27, 30, 22, 3);
+  },
+  laundry: () => {
+    const p = new Pix(64, 48);
+    for (const x of [3, 58]) p.area(x, 6, 3, 38, (ix) => (ix === x ? WOOD.l : WOOD.d));
+    p.area(4, 9, 56, 1, '#8d7f9c');
+    [['#ff9fc0', 12, 16], ['#fffaf0', 10, 20], ['#8fc4f0', 12, 14], ['#ffd76a', 9, 12]].reduce((x, [c, w, h]) => {
+      p.box(x, 9, w, h, ramp(c)).area(x + 2, 8, 1, 3, WOOD.o).area(x + w - 3, 8, 1, 3, WOOD.o);
+      return x + w + 2;
+    }, 9);
+    return p.shadow(32, 44, 28, 2.4);
+  },
+  bus_stop: () => {
+    const p = new Pix(60, 56);
+    const c = ramp('#6fb4e4');
+    for (const x of [5, 50]) p.area(x, 10, 4, 42, (ix) => (ix === x ? METAL.l : METAL.d));
+    p.area(9, 14, 41, 24, (x, y) => ((x + y) % 18 < 4 ? '#e6f8ff' : '#bfe6f6')).box(10, 36, 40, 6, WOOD);
+    for (const x of [13, 44]) p.area(x, 42, 3, 9, WOOD.d);
+    p.box(0, 4, 60, 9, c).ball(30, 9, 8, 8, CREAM);
+    return p.stamp(26, 5, ['yyyyyyyy', 'ywywwywy', 'yyyyyyyy', 'yyyyyyyy', '.k....k.'], { y: '#ffb347', w: '#8fd0ea', k: '#5c4b78' }).shadow(30, 52, 27, 2.6);
+  },
+  notice_board: () => {
+    const p = new Pix(64, 60);
+    for (const x of [9, 50]) p.box(x, 16, 5, 41, WOOD);
+    p.box(4, 14, 56, 32, WOOD).area(8, 18, 48, 24, (x, y) => (hash(x, y, 5) > 0.8 ? '#e2b98a' : '#efcda0'));
+    // Mái nhỏ che bảng
+    p.area(0, 3, 64, 12, (x, y) => (Math.abs(x - 31.5) > 20 + (y - 3) * 1.1 ? null : y === 14 ? PINK.o : y < 5 ? PINK.l : (x + (y >> 2) * 4) % 8 < 1 ? PINK.d : PINK.b));
+    for (const [x, y, w, hh, c, pin] of [[11, 20, 13, 17, '#fffdf5', '#e2627f'], [27, 19, 15, 12, '#fff0a0', '#4a9fe0'], [45, 21, 9, 15, '#d8f0ff', '#5fae57'], [28, 33, 13, 7, '#ffd6e4', '#e0a21b']]) {
+      p.area(x, y, w, hh, (ix, iy) => (iy === y + hh - 1 ? '#c9a27a' : (iy - y) % 3 === 0 && iy > y + 2 && ix > x + 1 && ix < x + w - 2 ? '#b9a6b8' : c));
+      p.area(x + (w >> 1), y, 2, 2, pin);
+    }
+    return p.shadow(32, 57, 26, 2.6);
   },
   signpost: () => {
     const p = new Pix(44, 48);

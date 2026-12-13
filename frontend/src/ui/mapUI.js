@@ -3,6 +3,7 @@ import { h, uiRoot } from './dom.js';
 import { BUILDING_ICONS } from './buildingPanels.js';
 import { audio } from '../systems/audio.js';
 import { CanvasGestures } from '../systems/gestures.js';
+import { portalIcon } from '../systems/uiIcons.js';
 
 /** Trích xuất danh sách địa điểm nổi bật từ dữ liệu world.json để hiển thị & chỉ đường. */
 export function collectLocations(world) {
@@ -41,6 +42,12 @@ export function collectLocations(world) {
       x: (b.x + b.w / 2) * s,
       y: (b.y + b.h + 0.6) * s,
     });
+  }
+
+  for (const t of world.towers ?? []) {
+    const door = { x: (t.x + t.w / 2) * s, y: (t.y + t.h + 0.6) * s };
+    if (!world.tiles[world.rows[t.y + t.h]?.[Math.floor(door.x / s)]]?.walkable) continue; // tòa nền, không có lối vào
+    list.push({ id: `t_${t.x}_${t.y}`, kind: 'building', icon: BUILDING_ICONS[t.name] ?? '🏙️', name: t.name, desc: `Nhà cao ${t.floors} tầng`, ...door });
   }
 
   for (const d of world.docks ?? []) {
@@ -82,6 +89,19 @@ export function collectLocations(world) {
   }
 
   return list;
+}
+
+/** Hình nhỏ của cả bản đồ, cắt vừa khung quanh khu trung tâm, cho thẻ chọn nơi đến. */
+export function mapThumb(world, width, height) {
+  const base = renderBaseMap(world, BASE_SCALE);
+  const canvas = h('canvas', { width, height, 'aria-hidden': 'true' });
+  const w = Math.min(base.width, (base.height * width) / height);
+  const t = (w * height) / width;
+  const at = (center, tiles, size, span) => Math.max(0, Math.min(size - span, (center / world.tile_size / tiles) * size - span / 2));
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(base, at(world.center.x, world.width, base.width, w), at(world.center.y, world.height, base.height, t), w, t, 0, 0, width, height);
+  return canvas;
 }
 
 /** Vẽ lớp nền địa hình tĩnh (ô đất, công trình, bến thuyền) lên một canvas offscreen. */
@@ -127,7 +147,7 @@ function renderBaseMap(world, scale) {
   }
 
   // Các công trình
-  for (const b of world.buildings ?? []) {
+  for (const b of [...(world.towers ?? []), ...(world.buildings ?? [])]) {
     ctx.fillStyle = b.roof || '#f4a6b7';
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = Math.max(1, scale * 0.14);
@@ -160,7 +180,7 @@ function layoutLabels(ctx, world, scale, unit) {
   const line = (size + 3) * unit;
   const labels = [];
   const placed = [];
-  const houses = [...(world.buildings ?? []), ...(world.home_lot ? [world.home_lot] : [])];
+  const houses = [...(world.towers ?? []), ...(world.buildings ?? []), ...(world.home_lot ? [world.home_lot] : [])];
   const onHouse = (x, y, half) => houses.some((b) => x + half > b.x * scale && x - half < (b.x + b.w) * scale
     && y + line / 2 > b.y * scale && y - line / 2 < (b.y + b.h) * scale);
   const add = (text, x, y, weight, color, rows, avoidHouses = false) => {
@@ -179,7 +199,7 @@ function layoutLabels(ctx, world, scale, unit) {
   };
   const inside = (o, text) => add(text, (o.x + o.w / 2) * scale, (o.y + o.h / 2) * scale, 800, '#7a3c58', [0, 1, -1, 2, -2]);
   if (world.home_lot) inside(world.home_lot, 'Nhà chính');
-  for (const b of world.buildings ?? []) inside(b, b.name);
+  for (const b of [...(world.buildings ?? []), ...(world.towers ?? [])]) inside(b, b.name);
   for (const z of world.zones ?? []) {
     // Tên khu tránh nằm trên ô nhà kẻo tưởng là tên tiệm; hết chỗ mới chấp nhận
     const at = [z.name, (z.x + z.w / 2) * scale, (z.y + 1.1) * scale, 700, '#5b4a68'];
@@ -297,7 +317,7 @@ function drawDynamicOverlay(ctx, world, scale, state, mark = scale) {
  * @param {{world: object, onOpenFull: () => void, onCancelNav: () => void}} opts
  */
 export function createMinimap({ world, onOpenFull, onCancelNav }) {
-  const scale = 3; // 64*3=192px, 48*3=144px (hoặc 48*3=144x108 cho đảo nhà)
+  const scale = Math.min(3, 192 / world.width); // rộng tối đa 192px
   const base = renderBaseMap(world, scale);
   const canvas = h('canvas', {
     class: 'minimap-canvas',
@@ -389,14 +409,14 @@ export function closeFullMap() {
  * Mở cửa sổ Bản đồ lớn (phím M): xem toàn đảo, danh sách địa điểm, chú thích và bấm để chỉ đường.
  * Phóng to/thu nhỏ bằng lăn chuột, chụm hai ngón, nút hoặc phím + − 0; kéo để xem chỗ khác.
  */
-export function openFullMap({ world, getState, onNavigate, onCancelNav }) {
+export function openFullMap({ world, getState, onNavigate, onCancelNav, onTeleport }) {
   if (activeMapModal) {
     closeFullMap();
     return;
   }
 
   // Cỡ hiển thị khi chưa phóng (CSS tự co lại trên màn hẹp)
-  const fit = Math.max(7, Math.min(11, Math.floor(Math.min(window.innerWidth * 0.56, window.innerHeight * 0.72) / world.width)));
+  const fit = Math.max(7, Math.min(11, Math.floor(Math.min((window.innerWidth * 0.56) / world.width, (window.innerHeight * 0.72) / world.height))));
   const base = renderBaseMap(world, BASE_SCALE);
   const canvas = h('canvas', { class: 'fullmap-canvas', width: world.width * fit, height: world.height * fit });
   canvas.style.width = `${world.width * fit}px`;
@@ -476,7 +496,7 @@ export function openFullMap({ world, getState, onNavigate, onCancelNav }) {
     const s = world.tile_size;
     const tx = px / s;
     const ty = py / s;
-    for (const b of world.buildings ?? []) {
+    for (const b of [...(world.buildings ?? []), ...(world.towers ?? []), ...(world.stalls ?? [])]) {
       if (tx >= b.x && tx <= b.x + b.w && ty >= b.y && ty <= b.y + b.h) return b.name;
     }
     if (world.home_lot) {
@@ -570,6 +590,13 @@ export function openFullMap({ world, getState, onNavigate, onCancelNav }) {
     });
   }
 
+  const warpBtn = h('button', { type: 'button', class: 'btn btn-primary map-warp-btn' }, portalIcon(22), 'Dịch chuyển');
+  warpBtn.addEventListener('click', () => {
+    audio.click();
+    closeFullMap();
+    onTeleport();
+  });
+
   const legendFull = h(
     'div',
     { class: 'fullmap-legend' },
@@ -613,6 +640,7 @@ export function openFullMap({ world, getState, onNavigate, onCancelNav }) {
         h(
           'div',
           { class: 'fullmap-side' },
+          warpBtn,
           clearNavBtn,
           h('div', { class: 'fullmap-sub' }, 'Địa điểm (bấm để chỉ đường)'),
           h('div', { class: 'map-loc-list' }, locButtons),

@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class PositionedAction(BaseModel):
@@ -19,6 +19,14 @@ class PositionedAction(BaseModel):
         if not math.isfinite(v):
             raise ValueError("Tọa độ phải là số hữu hạn")
         return v
+
+
+class TeleportRequest(BaseModel):
+    """Chỉ nhận nơi đến. Gửi kèm tọa độ là bị từ chối: server tự lấy điểm đến từ data/."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    to: str = Field(min_length=1, max_length=32)
 
 
 class TileAction(PositionedAction):

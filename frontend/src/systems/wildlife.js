@@ -1,5 +1,5 @@
 // Sinh vật nhỏ làm cảnh: bướm ban ngày, đom đóm ban đêm, đàn chim bay ngang, lá rơi từ tán cây.
-import { calmMotion } from './breeze.js';
+import { natureStill } from './breeze.js';
 import { Pix } from './pixelKit.js';
 import { OVERLAY_DEPTH } from './weatherFx.js';
 
@@ -23,7 +23,7 @@ export class Wildlife {
   constructor(scene, breeze) {
     this.scene = scene;
     this.breeze = breeze;
-    this.calm = calmMotion();
+    this.calm = natureStill();
     if (this.calm) return;
     sheet(scene, 'butterfly', [['ww...ww', 'wwwkwww', '.wwkww.', '.w.k.w.'], ['..w.w..', '..wkw..', '..wkw..', '...k...']], { w: '#ffffff', k: '#5a4668' });
     sheet(scene, 'bird', [['w.......w', '.ww...ww.', '...www...', '....w....'], ['.........', '...www...', '.wwwwwww.', 'w...w...w']], { w: '#fffaf4' });
@@ -47,7 +47,7 @@ export class Wildlife {
     // Lá lìa cành: mỗi lần chọn một cây đang thấy trên màn hình
     this.fall = scene.add.particles(0, 0, 'wx_leaf', {
       emitting: false,
-      speedX: { onEmit: () => -8 - this.breeze.wind * 30 - Math.random() * 14 },
+      speedX: { onEmit: () => -8 - this.breeze.force * 34 - Math.random() * 14 },
       speedY: { min: 14, max: 26 },
       lifespan: 2600,
       rotate: { start: 0, end: 300 },
@@ -70,7 +70,7 @@ export class Wildlife {
 
     this.leafWait -= delta;
     if (this.leafWait <= 0) {
-      this.leafWait = 900 / (0.4 + this.breeze.wind);
+      this.leafWait = 900 / (0.4 + this.breeze.force * 1.3);
       const near = this.breeze.trees.filter((t) => view.contains(t.x, t.y));
       const tree = near[Math.floor(Math.random() * near.length)];
       if (tree) {

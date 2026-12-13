@@ -8,12 +8,12 @@ from typing import Any
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import AdminAudit, Character, CurrencyTransaction, User
-from app.services import inventory_service, leaderboard_service
+from app.models import AdminAudit, Announcement, Character, CurrencyTransaction, Gift, User
+from app.services import inventory_service, leaderboard_service, news_service
 from app.services.clock import utcnow
 from app.services.errors import GameError
 from app.services.game_data import get_game_data
-from app.services.progression import add_character_exp
+from app.services.progression import TOTAL, apply_exp, get_skills, track_of
 from app.services.security import hash_password
 
 logger = logging.getLogger(__name__)
@@ -139,12 +139,25 @@ def user_detail(db: Session, user_id: int) -> dict[str, Any]:
              "created_at": t.created_at.isoformat()}
             for t in txs
         ]
+        out["character"]["tracks"] = _tracks(db, user.character)
+        out["gifts"] = [news_service.gift_out(g) for g in db.scalars(
+            select(Gift).where(Gift.character_id == user.character.id, Gift.claimed_at.is_(None)).order_by(Gift.id.desc()).limit(15))]
     else:
         out["transactions"] = []
+        out["gifts"] = []
     out["audit"] = [_audit_out(a) for a in db.scalars(
         select(AdminAudit).where(AdminAudit.target_user_id == user.id).order_by(AdminAudit.id.desc()).limit(15)
     ).all()]
     return out
+
+
+def _tracks(db: Session, character: Character) -> list[dict[str, Any]]:
+    """Cấp của cả ba loại kinh nghiệm."""
+    data = get_game_data()
+    skills = get_skills(db, character.id)
+    rows = [(TOTAL, character, data.leveling)] + [(code, skills[code], data.skills) for code in data.skills.skills]
+    return [{"code": code, "name": track_of(code).name, "icon": track_of(code).icon, "level": row.level, "exp": row.exp,
+             "exp_to_next": curve.exp_to_next(row.level), "max_level": curve.max_level} for code, row, curve in rows]
 
 
 def _audit_out(a: AdminAudit) -> dict[str, Any]:
@@ -228,57 +241,139 @@ def reset_password(db: Session, admin: User, user_id: int, new_password: str) ->
     return _summary(target)
 
 
-def adjust_coins(db: Session, admin: User, user_id: int, delta: int, reason: str) -> dict[str, Any]:
-    target = _get_user(db, user_id)
+def _locked_character(db: Session, target: User) -> Character:
+    """Khóa dòng nhân vật để không đè lên giao dịch đang diễn ra của người chơi."""
     character = target.character
     if character is None:
         raise GameError("NO_CHARACTER", "Tài khoản này chưa tạo nhân vật.", 409)
-    # Khóa dòng nhân vật để không đè lên giao dịch đang diễn ra của người chơi
-    db.refresh(character, with_for_update=True)
+    inventory_service.lock_character(db, character.id)
+    db.refresh(character)
+    return character
+
+
+def _changed(character: Character) -> None:
+    """Số liệu của người chơi vừa bị sửa: làm mới bảng xếp hạng và báo máy đang mở tải lại nhân vật."""
+    from app.websocket.hub import hub
+
+    leaderboard_service.clear_cache()
+    hub.push({"type": "profile"}, {character.id})
+
+
+def adjust_coins(db: Session, admin: User, user_id: int, delta: int, reason: str) -> dict[str, Any]:
+    target = _get_user(db, user_id)
+    character = _locked_character(db, target)
     balance = inventory_service.change_coins(db, character, delta, "admin_adjust", ref=f"admin:{admin.username}")
     _audit(db, admin, "adjust_coins", target, {"delta": delta, "balance_after": balance, "reason": reason})
     db.commit()
-    leaderboard_service.clear_cache()
+    _changed(character)
     return _summary(target)
 
 
-def adjust_exp(db: Session, admin: User, user_id: int, delta: int, reason: str) -> dict[str, Any]:
-    """Cộng kinh nghiệm (tự lên cấp theo đường cong data/leveling.json) hoặc trừ trong cấp hiện tại (không tụt cấp)."""
+def _track_row(db: Session, character: Character, track: str) -> tuple[Any, Any]:
+    """(dòng giữ level/exp, đường cong) của kinh nghiệm Tổng hoặc một kỹ năng."""
+    data = get_game_data()
+    if track == TOTAL:
+        return character, data.leveling
+    if track not in data.skills.skills:
+        raise GameError("VALIDATION_ERROR", "Không có loại kinh nghiệm này.", 422)
+    row = get_skills(db, character.id)[track]
+    db.flush()
+    return row, data.skills
+
+
+def adjust_exp(db: Session, admin: User, user_id: int, delta: int, reason: str, track: str = TOTAL) -> dict[str, Any]:
+    """Cộng kinh nghiệm (tự lên cấp theo đường cong) hoặc trừ trong cấp hiện tại (không tụt cấp)."""
     target = _get_user(db, user_id)
-    character = target.character
-    if character is None:
-        raise GameError("NO_CHARACTER", "Tài khoản này chưa tạo nhân vật.", 409)
-    db.refresh(character, with_for_update=True)
-    before = (character.level, character.exp)
+    character = _locked_character(db, target)
+    row, curve = _track_row(db, character, track)
+    before = row.level
     if delta > 0:
-        add_character_exp(character, delta)
+        row.level, row.exp = apply_exp(row.level, row.exp, delta, curve)
     else:
-        character.exp = max(0, character.exp + delta)
+        row.exp = max(0, row.exp + delta)
     _audit(db, admin, "adjust_exp", target, {
-        "delta": delta, "reason": reason, "level_before": before[0], "level_after": character.level,
-        "exp_after": character.exp,
+        "delta": delta, "reason": reason, "track": track_of(track).name,
+        "level_before": before, "level_after": row.level, "exp_after": row.exp,
     })
     db.commit()
-    leaderboard_service.clear_cache()
+    _changed(character)
     return _summary(target)
 
 
-def set_level(db: Session, admin: User, user_id: int, level: int, reason: str) -> dict[str, Any]:
-    """Đặt thẳng cấp nhân vật (kinh nghiệm trong cấp về 0)."""
-    max_level = get_game_data().leveling.max_level
-    if not 1 <= level <= max_level:
-        raise GameError("VALIDATION_ERROR", f"Cấp phải từ 1 đến {max_level}.", 422)
+def set_level(db: Session, admin: User, user_id: int, level: int, reason: str, track: str = TOTAL) -> dict[str, Any]:
+    """Đặt thẳng cấp của một loại kinh nghiệm (kinh nghiệm trong cấp về 0)."""
     target = _get_user(db, user_id)
-    character = target.character
-    if character is None:
-        raise GameError("NO_CHARACTER", "Tài khoản này chưa tạo nhân vật.", 409)
-    db.refresh(character, with_for_update=True)
-    before = character.level
-    character.level, character.exp = level, 0
-    _audit(db, admin, "set_level", target, {"reason": reason, "level_before": before, "level_after": level})
+    character = _locked_character(db, target)
+    row, curve = _track_row(db, character, track)
+    if not 1 <= level <= curve.max_level:
+        raise GameError("VALIDATION_ERROR", f"Cấp phải từ 1 đến {curve.max_level}.", 422)
+    before = row.level
+    row.level, row.exp = level, 0
+    _audit(db, admin, "set_level", target, {
+        "reason": reason, "track": track_of(track).name, "level_before": before, "level_after": level,
+    })
     db.commit()
-    leaderboard_service.clear_cache()
+    _changed(character)
     return _summary(target)
+
+
+# ---------- Quà và thông báo ----------
+def _gift_note(message: str, coins: int, items: list[dict[str, Any]]) -> dict[str, Any]:
+    names = news_service.gift_catalog()
+    return {"reason": message, "coins": coins,
+            "items": [f"{i['qty']} {names[i['kind'] + ':' + i['code']]['name']}" for i in items]}
+
+
+def gift_user(db: Session, admin: User, user_id: int, message: str, coins: int, items: list[dict[str, Any]]) -> dict[str, Any]:
+    from app.websocket.hub import hub
+
+    target = _get_user(db, user_id)
+    if target.character is None:
+        raise GameError("NO_CHARACTER", "Tài khoản này chưa tạo nhân vật.", 409)
+    items = news_service.check_gift_items(items)
+    news_service.send_gift(db, admin, [target.character.id], message, coins, items)
+    _audit(db, admin, "gift", target, _gift_note(message, coins, items))
+    db.commit()
+    hub.push({"type": "gift"}, {target.character.id})
+    return _summary(target)
+
+
+def gift_many(db: Session, admin: User, who: str, message: str, coins: int, items: list[dict[str, Any]]) -> int:
+    from app.websocket.hub import hub
+
+    items = news_service.check_gift_items(items)
+    ids = news_service.gift_targets(db, who)
+    if not ids:
+        raise GameError("NO_TARGET", "Hiện không có ai để tặng.", 409)
+    news_service.send_gift(db, admin, ids, message, coins, items)
+    _audit(db, admin, "gift_online" if who == "online" else "gift_all", None,
+           {**_gift_note(message, coins, items), "players": len(ids)})
+    db.commit()
+    hub.push({"type": "gift"}, set(ids))
+    return len(ids)
+
+
+def announce(db: Session, admin: User, **fields: Any) -> dict[str, Any]:
+    from app.websocket.hub import hub
+
+    row = news_service.post(db, admin, **fields)
+    _audit(db, admin, "announce", None, {"reason": row.title})
+    db.commit()
+    out = news_service.announcement_out(row)
+    hub.push({"type": "announce", "announcement": out})
+    return out
+
+
+def remove_announcement(db: Session, admin: User, announcement_id: int) -> None:
+    from app.websocket.hub import hub
+
+    row = db.get(Announcement, announcement_id)
+    if row is None:
+        raise GameError("ANNOUNCEMENT_NOT_FOUND", "Thông báo này đã được gỡ rồi.", 404)
+    _audit(db, admin, "remove_announcement", None, {"reason": row.title})
+    db.delete(row)
+    db.commit()
+    hub.push({"type": "unannounce", "id": announcement_id})
 
 
 def delete_user(db: Session, admin: User, user_id: int, confirm_username: str) -> dict[str, Any]:

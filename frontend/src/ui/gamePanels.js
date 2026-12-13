@@ -4,6 +4,7 @@ import { drawChibiPreview, lookOf } from '../systems/chibi.js';
 import { fishIcon, itemIcon } from '../systems/icons.js';
 import { vitals } from '../systems/vitals.js';
 import { h } from './dom.js';
+import { trackCards } from './expTracks.js';
 import { gearViews } from './gearViews.js';
 import { kg, loadBar } from './loadBar.js';
 import { createWardrobeView } from './wardrobePanel.js';
@@ -14,24 +15,6 @@ const fmt = new Intl.NumberFormat('vi-VN');
 function hoursText(hours) {
   if (hours.some(([a, b]) => a === 0 && b === 24)) return 'Cả ngày';
   return hours.map(([a, b]) => `${a}h–${b}h`).join(', ');
-}
-
-function skillBars(character) {
-  return h(
-    'div',
-    { class: 'skill-list' },
-    Object.entries(character.skills).map(([code, s]) => {
-      const pct = s.exp_to_next ? Math.min(100, (s.exp / s.exp_to_next) * 100) : 100;
-      return h(
-        'div',
-        { class: 'skill-row' },
-        h('span', { class: 'skill-icon', 'aria-hidden': 'true' }, code === 'fishing' ? '🎣' : '🌾'),
-        h('span', { class: 'skill-name' }, `${s.name} · Cấp ${s.level}`),
-        h('div', { class: 'skill-bar' }, h('div', { class: 'skill-fill', style: { width: `${pct}%` } })),
-        h('span', { class: 'skill-exp' }, s.exp_to_next ? `${s.exp}/${s.exp_to_next}` : 'Tối đa'),
-      );
-    }),
-  );
 }
 
 function itemCard(gameData, entry, extra) {
@@ -48,6 +31,7 @@ function itemCard(gameData, entry, extra) {
 
 const BAG_TABS = [
   { id: 'all', icon: '🎒', label: 'Tất cả' },
+  { id: 'levels', icon: '⭐', label: 'Cấp độ' },
   { id: 'clothes', icon: '👕', label: 'Quần áo' },
   { id: 'seed', icon: '🌱', label: 'Hạt giống' },
   { id: 'crop', icon: '🥕', label: 'Nông sản' },
@@ -57,10 +41,11 @@ const BAG_TABS = [
 ];
 const PREVIEW_DIRS = ['down', 'left', 'up', 'right'];
 // Nhớ tab và hướng xoay giữa các lần mở túi (vd. sau khi ăn, túi được mở lại)
-const bagView = { tab: 'all', dir: 0 };
+export const bagView = { tab: 'all', dir: 0 };
+const NO_COUNT = new Set(['clothes', 'levels']);
 
 /**
- * Túi đồ: nhân vật xem trước bên trái, kỹ năng + đồ phân loại theo tab bên phải (có cả quần áo để mặc).
+ * Túi đồ: nhân vật xem trước bên trái, ba loại kinh nghiệm + đồ phân loại theo tab bên phải (có cả quần áo để mặc).
  * @param {(itemCode: string) => Promise<void>} [onUse] ăn nông sản hoặc dùng thuốc
  * @param {(ch: object) => void} onWorn báo cảnh chơi khi vừa thay đồ
  */
@@ -112,7 +97,7 @@ export function openInventoryPanel(gameData, character, items, onUse, onWorn) {
           'button',
           { type: 'button', class: 'bag-tab', role: 'tab', 'aria-selected': String(bagView.tab === t.id) },
           `${t.icon} ${t.label}`,
-          t.id === 'clothes' ? null : h('span', { class: 'bag-tab-count' }, String(counts[t.id] || 0)),
+          NO_COUNT.has(t.id) ? null : h('span', { class: 'bag-tab-count' }, String(counts[t.id] || 0)),
         );
         b.addEventListener('click', () => {
           audio.click();
@@ -144,19 +129,17 @@ export function openInventoryPanel(gameData, character, items, onUse, onWorn) {
     return h(
       'div',
       {},
-      h('div', { class: 'section-title' }, `Kỹ năng · Cần câu: ${ch.rod_name}`),
-      skillBars(ch),
       h('div', { class: 'section-title' }, `${load.name} (${items.length} loại)`),
       loadBar(load, 'Khối lượng mang theo', gameData.carry.load.heavy_from),
       load.heavy ? h('p', { class: 'shop-desc' }, 'Túi đang nặng nên bạn đi chậm và tốn thể lực hơn. Cất bớt vào tủ ở nhà nhé.') : null,
       tabs,
-      bagView.tab === 'clothes' ? clothes() : shown.length ? h('div', { class: 'item-grid' }, cards) : h('p', { class: 'empty' }, emptyText),
+      bagView.tab === 'clothes' ? clothes() : bagView.tab === 'levels' ? trackCards(ch) : shown.length ? h('div', { class: 'item-grid' }, cards) : h('p', { class: 'empty' }, emptyText),
     );
   };
 
   function render() {
     nameEl.textContent = ch.name;
-    subEl.textContent = `Cấp ${ch.level} · ${fmt.format(ch.coins)} xu`;
+    subEl.textContent = `Cấp ${ch.level} · ${fmt.format(ch.coins)} xu · ${ch.rod_name}`;
     main.replaceChildren(bagMain());
     drawPreview();
   }

@@ -1,7 +1,7 @@
 // Hiệu ứng của từng kiểu thời tiết: hạt mưa/tuyết/hoa/lá, sương mù, bóng mây, tia nắng, cầu vồng, sấm chớp, sao băng.
 // Kiểu thời tiết do server chọn (data/environment.json → variants); bảng KINDS chỉ quyết định cách vẽ.
 import { audio } from './audio.js';
-import { calmMotion } from './breeze.js';
+import { calmMotion, natureStill } from './breeze.js';
 import { Pix, bayer, pixTexture } from './pixelKit.js';
 
 export const OVERLAY_DEPTH = 9.5e5;
@@ -20,10 +20,10 @@ export const KINDS = {
   petals: { wind: 0.9, cloud: 0.35, rays: 0.4, emit: { petal: 1 }, tint: [0xffd3e2, 0.08] },
   leaves: { wind: 1, cloud: 0.4, emit: { dryLeaf: 1 }, tint: [0xffc98a, 0.08] },
   starfall: { wind: 0.45, meteors: true },
-  rain: { wind: 0.8, emit: { rain: 1, splash: 1 }, tint: [0x5a6a9a, 0.22], rain: 1 },
-  drizzle: { wind: 0.5, emit: { drizzle: 1, splash: 0.35 }, fog: 0.25, tint: [0x8494b8, 0.15], rain: 0.4 },
-  storm: { wind: 1.9, emit: { storm: 1, splash: 1.8, streak: 0.5 }, tint: [0x3a4372, 0.38], rain: 1.7, gale: 1, lightning: true },
-  sunshower: { wind: 0.6, rays: 0.7, emit: { drizzle: 1, splash: 0.4 }, tint: [0xffe0a0, 0.08], rain: 0.4, rainbow: true },
+  rain: { wind: 1.05, emit: { far: 1, rain: 1, near: 1, splash: 1, ripple: 1 }, fog: 0.16, tint: [0x5a6a9a, 0.22], rain: 1 },
+  drizzle: { wind: 0.5, emit: { far: 0.5, drizzle: 1, splash: 0.35, ripple: 0.4 }, fog: 0.25, tint: [0x8494b8, 0.15], rain: 0.4 },
+  storm: { wind: 1.9, emit: { far: 1.8, storm: 1, near: 2.2, splash: 1.8, ripple: 1.8, leaf: 0.5, streak: 0.5 }, fog: 0.28, tint: [0x3a4372, 0.38], rain: 1.7, gale: 1, lightning: true },
+  sunshower: { wind: 0.6, rays: 0.7, emit: { far: 0.5, drizzle: 1, splash: 0.4, ripple: 0.4 }, tint: [0xffe0a0, 0.08], rain: 0.4, rainbow: true },
   snow: { wind: 0.4, emit: { snow: 1 }, tint: [0xb9c9ea, 0.2] },
   blizzard: { wind: 1.9, emit: { blizzard: 1, streak: 1 }, fog: 0.4, tint: [0xa9bde0, 0.32], gale: 1.2 },
   cold_wind: { wind: 1.5, emit: { streak: 1 }, tint: [0x9db4d8, 0.16], gale: 0.9 },
@@ -97,6 +97,7 @@ function textures(scene) {
   pixTexture(scene, 'wx_petal', () => new Pix(5, 5).stamp(0, 0, ['.ww..', 'wwww.', 'wwwww', '.wwww', '..ww.'], { w: '#ffffff' }));
   pixTexture(scene, 'wx_leaf', () => new Pix(7, 6).stamp(0, 0, ['....ww.', '..wwwww', '.wwwdww', 'wwwdww.', '.wdww..', 'd......'], { w: '#ffffff', d: '#c4b8b0' }));
   pixTexture(scene, 'wx_splash', () => new Pix(9, 5).stamp(0, 0, ['..w...w..', '....w....', '.ww...ww.', 'w.......w', '.wwwwwww.'], { w: '#e6f5ff' }));
+  rippleTexture(scene);
   pixTexture(scene, 'wx_meteor', () => {
     const p = new Pix(60, 30);
     for (let i = 0; i < 54; i++) for (const j of [0, 1]) p.set(2 + i, 26 - Math.round(i / 2) + j, '#fff6d0', Math.round(255 * (1 - i / 54)));
@@ -104,11 +105,14 @@ function textures(scene) {
   });
 }
 
+/** Vòng nước lan khi hạt mưa rơi xuống hồ, biển, vũng nước. */
+export const rippleTexture = (scene) => pixTexture(scene, 'wx_ripple', () => new Pix(13, 6).stamp(0, 0, ['...wwwwwww...', '.ww.......ww.', 'w...........w', 'w...........w', '.ww.......ww.', '...wwwwwww...'], { w: '#e9f7ff' }));
+
 /* ---------------------------- Lớp hiệu ứng ---------------------------- */
 export class WeatherFx {
   /**
    * @param {Phaser.Scene} scene
-   * @param {{width: number, height: number}} size
+   * @param {{width: number, height: number, world?: object, floor?: number}} size world: để biết chỗ nào là nước; floor: mép trên mặt sàn (sân thượng)
    * @param {import('./breeze.js').Breeze} breeze
    */
   constructor(scene, size, breeze) {
@@ -117,16 +121,28 @@ export class WeatherFx {
     this.variant = null;
     this.kind = {};
     this.calm = calmMotion();
+    this.size = size;
     textures(scene);
 
     // Vùng phát hạt: trên trời (lệch sang phải vì gió thổi về trái) và mặt đất đang nhìn thấy
     this.sky = new Phaser.Geom.Rectangle(0, 0, 10, 10);
     this.ground = new Phaser.Geom.Rectangle(0, 0, 10, 10);
+    // Hạt rơi xuống đất thì bắn tung, rơi xuống nước thì loang vòng
+    this.land = this.pickZone(false);
+    this.water = this.pickZone(true);
     const emitter = (texture, config, zone = this.sky, depth = OVERLAY_DEPTH + 1) => ({
       e: scene.add.particles(0, 0, texture, { emitZone: { type: 'random', source: zone }, emitting: false, ...config }).setDepth(depth),
       every: config.frequency,
     });
-    const drop = (config) => emitter('raindrop', { alpha: { start: 0.85, end: 0.2 }, scale: 0.5, ...config });
+    // Mưa xiên theo sức gió từng lúc: gió giật thì cả màn mưa ngả theo
+    const drop = (fast, config) => emitter('raindrop', {
+      alpha: { start: 0.85, end: 0.2 },
+      scale: 0.5,
+      speedY: { min: fast * 0.92, max: fast * 1.08 },
+      speedX: { onEmit: () => -fast * this.slant() },
+      rotate: { onEmit: () => Phaser.Math.RadToDeg(Math.atan(this.slant())) },
+      ...config,
+    });
     const flutter = (texture, config) => emitter(texture, {
       speedX: { min: -85, max: -25 },
       speedY: { min: 22, max: 48 },
@@ -137,9 +153,12 @@ export class WeatherFx {
       ...config,
     });
     this.emitters = {
-      rain: drop({ speedY: { min: 520, max: 640 }, speedX: { min: -90, max: -60 }, lifespan: 650, quantity: 5, frequency: 25, rotate: 8 }),
-      drizzle: drop({ speedY: { min: 300, max: 380 }, speedX: { min: -40, max: -20 }, lifespan: 900, quantity: 3, frequency: 30, alpha: { start: 0.8, end: 0.15 }, scale: 0.45, rotate: 5 }),
-      storm: drop({ speedY: { min: 680, max: 820 }, speedX: { min: -330, max: -250 }, lifespan: 620, quantity: 15, frequency: 24, scale: { min: 0.5, max: 0.8 }, rotate: 21 }),
+      rain: drop(580, { lifespan: 650, quantity: 5, frequency: 28 }),
+      drizzle: drop(340, { lifespan: 900, quantity: 3, frequency: 30, alpha: { start: 0.8, end: 0.15 }, scale: 0.45 }),
+      storm: drop(750, { lifespan: 620, quantity: 13, frequency: 24, scale: { min: 0.5, max: 0.8 } }),
+      // Hai lớp tạo chiều sâu: màn mưa mờ phía xa và vài giọt lớn sát mắt
+      far: drop(400, { lifespan: 850, quantity: 5, frequency: 28, scale: 0.34, alpha: { start: 0.45, end: 0.1 } }),
+      near: drop(930, { lifespan: 520, quantity: 1, frequency: 55, scale: { min: 0.9, max: 1.3 }, alpha: { start: 0.5, end: 0.12 } }),
       snow: emitter('snowflake', { speedY: { min: 45, max: 80 }, speedX: { min: -25, max: 15 }, lifespan: 5000, frequency: 40, scale: { min: 0.5, max: 1 }, alpha: { start: 0.95, end: 0 } }),
       blizzard: emitter('snowflake', { speedY: { min: 90, max: 170 }, speedX: { min: -380, max: -230 }, lifespan: 2300, quantity: 6, frequency: 22, scale: { min: 0.5, max: 1.2 }, alpha: { start: 1, end: 0.2 } }),
       streak: emitter('windstreak', { speedX: { min: -420, max: -300 }, speedY: { min: -8, max: 14 }, lifespan: 900, frequency: 110, alpha: { start: 0.8, end: 0 } }),
@@ -147,7 +166,8 @@ export class WeatherFx {
       leaf: flutter('wx_leaf', { frequency: 75, tint: [0x9bd47a, 0x6fb866, 0xc9ee9f] }),
       dryLeaf: flutter('wx_leaf', { frequency: 75, tint: [0xe8a33d, 0xd9663a, 0xf2c95c, 0xb5503c] }),
       mote: emitter('spark', { speedY: { min: -22, max: -8 }, speedX: { min: -8, max: 8 }, lifespan: 3200, frequency: 110, scale: { min: 0.15, max: 0.35 }, alpha: { start: 0.9, end: 0 }, tint: [0xffe27a, 0xfff3c0] }, this.ground),
-      splash: emitter('wx_splash', { lifespan: 260, frequency: 22, scale: { start: 0.4, end: 0.95 }, alpha: { start: 0.85, end: 0 } }, this.ground, -30),
+      splash: emitter('wx_splash', { lifespan: 260, frequency: 22, scale: { start: 0.4, end: 0.95 }, alpha: { start: 0.85, end: 0 } }, this.land, -30),
+      ripple: emitter('wx_ripple', { lifespan: 620, frequency: 26, scale: { start: 0.25, end: 1.1 }, alpha: { start: 0.75, end: 0 } }, this.water, -80),
     };
 
     const layer = (key, depth, scale) => scene.add.tileSprite(0, 0, size.width, size.height, key).setOrigin(0, 0).setTileScale(scale).setDepth(depth).setAlpha(0).setVisible(false);
@@ -162,6 +182,26 @@ export class WeatherFx {
       audio.rain(0);
       audio.wind(0);
     });
+  }
+
+  /** Độ xiên của mưa (px ngang trên mỗi px rơi). */
+  slant() {
+    return Math.min(0.72, 0.08 + this.breeze.force * 0.2 + Math.random() * 0.03);
+  }
+
+  /** Vùng chọn điểm rơi ngẫu nhiên trong khung nhìn, chỉ lấy nước hoặc chỉ lấy đất. */
+  pickZone(wantWater) {
+    const { world, floor = -1e9 } = this.size;
+    const zone = new Phaser.Geom.Rectangle(0, 0, 10, 10);
+    zone.getRandomPoint = (point) => {
+      for (let i = 0; i < 8; i++) {
+        this.ground.getRandomPoint(point);
+        const ch = world?.rows[Math.floor(point.y / world.tile_size)]?.[Math.floor(point.x / world.tile_size)];
+        if (point.y >= floor && (ch === '~' || ch === 'w') === wantWater) return point;
+      }
+      return point.setTo(-999, -999); // quanh đây không có chỗ phù hợp
+    };
+    return zone;
   }
 
   setVariant(variant) {
@@ -188,7 +228,8 @@ export class WeatherFx {
     this.ground.setTo(view.x, view.y, view.width, view.height);
 
     // Màn hình rộng hay thu nhỏ thì nhìn thấy nhiều đất hơn: phát hạt dày hơn tương ứng
-    const area = Phaser.Math.Clamp((view.width * view.height) / 400000, 0.5, 2.5);
+    // Gió giật thì mưa, lá cũng ào tới dày hơn
+    const area = Phaser.Math.Clamp((view.width * view.height) / 400000, 0.5, 2.5) * (1 + this.breeze.gust * 0.6);
     if (Math.abs(area - this.area) > 0.1) {
       this.area = area;
       for (const [name, amount] of Object.entries(emit)) this.emitters[name].e.frequency = this.emitters[name].every / (amount * area);
@@ -196,8 +237,8 @@ export class WeatherFx {
 
     const k = Math.min(1, delta / 1500);
     const fade = (obj, to) => obj.setAlpha(obj.alpha + (to - obj.alpha) * k).setVisible(to > 0 || obj.alpha > 0.004);
-    const move = this.calm ? 0 : delta / 1000;
-    const { wind } = this.breeze;
+    const move = natureStill() ? 0 : delta / 1000;
+    const wind = this.breeze.force;
     fade(this.clouds, day ? cloud * 0.17 : 0);
     this.clouds.tilePositionX += move * (3 + wind * 5);
     this.clouds.tilePositionY -= move * 1.2;

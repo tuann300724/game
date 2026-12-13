@@ -11,6 +11,7 @@
     {"id": "dusk", "name": "Hoàng hôn", "start_hour": 17, "end_hour": 19, "tint": "#ff7f6e", "alpha": 0.22},
     {"id": "night", "name": "Đêm", "start_hour": 19, "end_hour": 24, "tint": "#1d2257", "alpha": 0.45}
   ],
+  "puddles": {"fill_minutes": 6, "dry_minutes": 25},
   "weather": {
     "slot_minutes": 60,
     "seed": 20261202,

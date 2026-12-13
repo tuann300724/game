@@ -67,6 +67,7 @@ class State:
     illness_chance_mult: float = 1
     fainted: bool = False
     heavy: bool = False  # túi đồ đã tới mức nặng (items.json → load)
+    walk_less: float = 0  # cấp Tổng bớt thể lực khi đi bộ (0..1)
 
 
 def clamp(v: float, lo: float = 0, hi: float = 100) -> float:
@@ -228,7 +229,7 @@ def _step(data: GameData, s: State, gear: Gear, exp: Exposure, air: Air, now: da
 
     # Thể lực
     if exp.moving:
-        s.stamina = clamp(s.stamina - data.stamina_costs.move_per_minute * stamina_mult(data, s) * dt)
+        s.stamina = clamp(s.stamina - data.stamina_costs.move_per_minute * stamina_mult(data, s) * (1 - s.walk_less) * dt)
     else:
         s.stamina = clamp(s.stamina + getattr(data.vitals.stamina.regen_per_minute, s.resting) * dt)
 

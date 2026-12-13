@@ -1,6 +1,7 @@
 // Dựng bản đồ lên scene: mặt đất (terrain.js) + vật thể có chiều sâu (pixelProps.js, houseArt.js).
 import { Breeze, growMeadow } from './breeze.js';
-import { cityShopTexture, towerTexture } from './cityArt.js';
+import { cityShopTexture } from './cityArt.js';
+import { stallTexture, towerArt } from './cityTowers.js';
 import { SIGNS, SIGN_COLORS, shopChimneyX, shopTexture } from './houseArt.js';
 import { hash } from './pixelKit.js';
 import { HILL_RISE, TREES, boatTexture, fenceTexture, fountainTexture, hillTexture, peakTexture, propTexture, rockTexture, treeTextures, waveAnim } from './pixelProps.js';
@@ -143,26 +144,38 @@ export function buildWorld(scene, world, groundKey = `ground_${world.map_id}`) {
   }
 
   // 5) Nhà trong làng, cửa hàng ở phố + biển tên
+  // Nhà cao che mất đường phía sau: cityView.js làm mờ khi nhân vật đi khuất
+  const facades = [];
+  const nameTag = (text, x, y, depth) => scene.add
+    .text(x, y, text, {
+      fontFamily: 'Quicksand, "Segoe UI", sans-serif',
+      fontSize: '10px',
+      fontStyle: 'bold',
+      color: '#6b5b7b',
+      backgroundColor: '#fffaf2',
+      padding: { x: 5, y: 1 },
+    })
+    .setOrigin(0.5, 1)
+    .setDepth(depth)
+    .setResolution(3);
   for (const t of world.towers ?? []) {
     const bottom = (t.y + t.h) * s;
-    scene.add.image(t.x * s, bottom, towerTexture(scene, t, s)).setOrigin(0, 1).setDepth(bottom);
+    const art = towerArt(scene, t, s);
+    const img = scene.add.image(t.x * s, bottom, art.key).setOrigin(0, 1).setDepth(bottom);
+    // Tòa nền phía sau dãy phố không có lối vào nên không treo biển
+    const open = world.tiles[rows[t.y + t.h]?.[Math.floor(t.x + t.w / 2)]]?.walkable;
+    facades.push({ def: t, img, art, tag: open ? nameTag(t.name, (t.x + t.w / 2) * s, bottom - 36, bottom + 1) : null });
+  }
+  for (const st of world.stalls ?? []) {
+    const bottom = (st.y + st.h) * s;
+    facades.push({ def: st, img: scene.add.image(st.x * s, bottom, stallTexture(scene, st, s)).setOrigin(0, 1).setDepth(bottom), tag: null });
   }
   for (const b of world.buildings ?? []) {
     const bottom = (b.y + b.h) * s;
     const img = scene.add.image(b.x * s - 4, bottom, b.style === 'city' ? cityShopTexture(scene, b, s, SIGNS[b.name], SIGN_COLORS) : shopTexture(scene, b, s)).setOrigin(0, 1).setDepth(bottom);
     if (b.style !== 'city') breeze.smoke(img.x + shopChimneyX(b, img.width), bottom - img.height + 2, bottom + 0.5);
-    scene.add
-      .text(b.x * s + (b.w * s) / 2, bottom - img.height - 2, b.name, {
-        fontFamily: 'Quicksand, "Segoe UI", sans-serif',
-        fontSize: '10px',
-        fontStyle: 'bold',
-        color: '#6b5b7b',
-        backgroundColor: '#fffaf2',
-        padding: { x: 5, y: 1 },
-      })
-      .setOrigin(0.5, 1)
-      .setDepth(bottom + 1)
-      .setResolution(3);
+    const tag = nameTag(b.name, b.x * s + (b.w * s) / 2, bottom - img.height - 2, bottom + 1);
+    if (b.style === 'city') facades.push({ def: b, img, tag });
   }
 
   // 5b) Đồ trang trí phố: đèn đường, ghế, bồn hoa, biển chỉ đường
@@ -177,11 +190,13 @@ export function buildWorld(scene, world, groundKey = `ground_${world.map_id}`) {
   // 8) Gợn sóng trên mặt nước
   addWaves(scene, world);
 
-  return { width: W, height: H, glows, breeze };
+  // Vật đứng yên của bản đồ. Chốt ngay tại đây, trước khi nhân vật và các thứ biết đi được thêm vào cảnh
+  const statics = scene.children.list.filter((o) => ['Image', 'Sprite', 'Text'].includes(o.type) && o.width < 1000 && !glows.includes(o));
+  return { width: W, height: H, glows, breeze, facades, statics, world };
 }
 
 /** Quầng sáng đèn đường (bật về chiều tối/ban đêm). */
-function lampGlowTexture(scene) {
+export function lampGlowTexture(scene) {
   if (scene.textures.exists('lamp_glow')) return 'lamp_glow';
   const tex = scene.textures.createCanvas('lamp_glow', 96, 96);
   const ctx = tex.getContext();

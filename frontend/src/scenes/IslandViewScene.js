@@ -7,6 +7,7 @@ import { FarmView } from '../systems/farmView.js';
 import { HousesView } from '../systems/housesView.js';
 import { PondView } from '../systems/pondView.js';
 import { buildWorld } from '../systems/worldRenderer.js';
+import { attachTeleport } from '../systems/teleport.js';
 import { h, mountForScene } from '../ui/dom.js';
 import { closePanel, isPanelOpen } from '../ui/panel.js';
 import { openFishCard } from '../ui/pondPanel.js';
@@ -117,7 +118,8 @@ export class IslandViewScene extends Phaser.Scene {
           h('span', {}, `🌱 ${crops} luống đang trồng`),
           h('span', {}, `🐟 ${this.view.pond.fish.length} con cá`)),
         h('div', { class: 'island-view-hint' }, 'Chỉ xem thôi nhé · kéo để nhìn quanh, cuộn để phóng to'),
-        close)));
+        h('div', { class: 'shop-bar-side' }, close))));
+    attachTeleport(this, { mount: (el) => close.after(el) });
     this.onKey = (e) => {
       if (e.key === 'Escape' && !isPanelOpen()) this.close();
     };

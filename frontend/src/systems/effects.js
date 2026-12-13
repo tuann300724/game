@@ -1,6 +1,7 @@
 // Hiệu ứng nhỏ trong thế giới: bụi đất, nước bắn, chữ bay lên, vật phẩm nảy ra, vung dụng cụ.
 import { Pix, upscale } from './pixelKit.js';
 import { itemPix } from './icons.js';
+import { reducedMotion } from './waterFx.js';
 
 const FX_DEPTH = 9e5;
 
@@ -33,6 +34,31 @@ export function sparkle(scene, x, y) {
 }
 
 /** Chữ nổi lên rồi mờ dần (ví dụ "+2 Cà rốt"). */
+/** Vòng sáng lan ra dưới chân lúc lên cấp. big: cấp Tổng. */
+export function levelRing(scene, x, y, color, big) {
+  if (reducedMotion()) return;
+  const tint = parseInt(color.slice(1), 16);
+  const rings = big ? 3 : 1;
+  const g = scene.add.graphics().setDepth(y - 1);
+  scene.tweens.addCounter({
+    from: 0,
+    to: 1,
+    duration: big ? 1100 : 600,
+    onUpdate: (tween) => {
+      g.clear();
+      for (let i = 0; i < rings; i++) {
+        const t = Math.max(0, Math.min(1, tween.getValue() * (1 + (rings - 1) * 0.25) - i * 0.25));
+        if (t <= 0 || t >= 1) continue;
+        g.lineStyle(4 * (1 - t) + 1, tint, 1 - t);
+        g.strokeEllipse(x, y, t * (big ? 150 : 70), t * (big ? 66 : 30));
+      }
+    },
+    onComplete: () => g.destroy(),
+  });
+  if (big) for (let i = 0; i < 4; i++) scene.time.delayedCall(i * 160, () => sparkle(scene, x + (i - 1.5) * 18, y - 20 - (i % 2) * 18));
+  else sparkle(scene, x, y - 20);
+}
+
 export function floatText(scene, x, y, text, color = '#ffffff', stroke = '#c06c8c') {
   const t = scene.add
     .text(x, y, text, {
@@ -84,7 +110,8 @@ export function itemPop(scene, fromX, fromY, toTarget, textureKey) {
 }
 
 /** Vung dụng cụ cạnh tay nhân vật (cuốc, bình tưới). */
-export function swingTool(scene, x, y, facing, toolKey) {
+/** ms: thời lượng cả cú vung, bằng thời gian chờ của thao tác. */
+export function swingTool(scene, x, y, facing, toolKey, ms) {
   const dir = facing === 'left' ? -1 : 1;
   const img = scene.add
     .image(x + dir * 10, y - 18, toolKey)
@@ -95,7 +122,7 @@ export function swingTool(scene, x, y, facing, toolKey) {
     targets: img,
     angle: 35 * dir,
     y: y - 8,
-    duration: 180,
+    duration: ms / 2,
     yoyo: true,
     ease: 'Back.easeIn',
     onComplete: () => img.destroy(),

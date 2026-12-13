@@ -148,12 +148,14 @@ def create_app() -> FastAPI:
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
         fields = [".".join(str(p) for p in err["loc"] if p != "body") for err in exc.errors()]
+        # Lỗi từ validator tự viết có sẵn câu giải thích; "ctx" của nó giữ đối tượng ValueError nên không đổi sang JSON được
+        said = [str(err["ctx"]["error"]) for err in exc.errors() if err["type"] == "value_error"]
         return JSONResponse(
             {
                 "ok": False,
                 "error_code": "VALIDATION_ERROR",
-                "message": "Dữ liệu gửi lên không hợp lệ: " + ", ".join(f for f in fields if f),
-                "details": {"errors": exc.errors()},
+                "message": " ".join(said) or "Dữ liệu gửi lên không hợp lệ: " + ", ".join(f for f in fields if f),
+                "details": {"errors": [{k: v for k, v in err.items() if k != "ctx"} for err in exc.errors()]},
             },
             status_code=422,
         )

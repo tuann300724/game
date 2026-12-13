@@ -15,7 +15,10 @@ export function h(tag, attrs = {}, ...children) {
     } else if (key === 'class') {
       el.className = value;
     } else if (key === 'style' && typeof value === 'object') {
-      Object.assign(el.style, value);
+      for (const [k, v] of Object.entries(value)) {
+        if (k.startsWith('--')) el.style.setProperty(k, v);
+        else el.style[k] = v;
+      }
     } else if (key === 'dataset') {
       Object.assign(el.dataset, value);
     } else if (value === true) {

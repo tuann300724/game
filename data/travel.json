@@ -8,5 +8,10 @@
   "lines": [
     {"id": "bus", "name": "Xe buýt Kẹo Bông", "icon": "🚌", "price": 15, "ride_seconds": 6},
     {"id": "train", "name": "Tàu nhanh Mây Xanh", "icon": "🚆", "price": 35, "ride_seconds": 3}
-  ]
+  ],
+  "teleport": {
+    "cooldown_seconds": 20,
+    "spread_tiles": 2,
+    "prices": {"home": 0, "hub": 0, "city": 40}
+  }
 }

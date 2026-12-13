@@ -16,7 +16,7 @@ from app.services.chat_filter import clean_text, filter_text
 from app.services.errors import GameError
 from app.services.game_data import get_game_data
 from app.services.inventory_service import lock_character
-from app.services.progression import skills_summary
+from app.services.progression import TOTAL, skills_summary, track_summary
 
 # Bộ đếm được công khai. Không có coins_earned: tiền bạc là chuyện riêng
 PUBLIC_STATS = ("fish_caught", "fish_legendary", "crop_harvested", "quests_claimed")
@@ -118,6 +118,7 @@ def _view(db: Session, character: Character, viewer_id: int, own: bool) -> dict[
         "showcase": [items[code] for code in (row.showcase if row else []) if code in items],
         "hidden": hidden,
         "stats": _stats(db, character) if shown("stats") else None,
+        "total": track_summary(TOTAL, character.level, character.exp) if shown("skills") else None,
         "skills": skills_summary(db, character.id) if shown("skills") else None,
         "achievements": {
             "total": len(data.achievements.achievements),

@@ -5,7 +5,7 @@ import math
 import random
 import re
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -16,10 +16,10 @@ from app.models import Character, User
 from app.schemas.character import CharacterOut, PositionResult
 from app.services import clock, gear_service, vitals_service, wardrobe_service
 from app.services.errors import GameError
-from app.services.game_data import HOME_MAP, HUB_MAP, WorldConfig, get_game_data
+from app.services.game_data import CITY_MAP, HOME_MAP, HUB_MAP, WorldConfig, get_game_data
 from app.services.inventory_service import add_item, change_coins, remove_item
 from app.services.movement import check_step
-from app.services.progression import add_character_exp, get_skills, skills_summary
+from app.services.progression import TOTAL, add_character_exp, get_skills, skills_summary, track_summary
 from app.services.rate_limit import cooldowns
 
 # Tên nhân vật: chữ cái (kể cả tiếng Việt có dấu), số, khoảng trắng và gạch dưới
@@ -68,6 +68,7 @@ def to_out(db: Session, character: Character) -> CharacterOut:
         map_id=character.map_id,
         x=character.pos_x,
         y=character.pos_y,
+        teleport_ready_at=teleport_ready_at(character),
         coins=character.coins,
         level=character.level,
         exp=character.exp,
@@ -77,8 +78,16 @@ def to_out(db: Session, character: Character) -> CharacterOut:
         rod_level=character.rod_level,
         rod_name=data.fish.rod(character.rod_level).name,
         gear=gear_service.view(db, character),
+        total=track_summary(TOTAL, character.level, character.exp),
         skills=skills_summary(db, character.id),
     )
+
+
+def teleport_ready_at(character: Character) -> str | None:
+    """Lúc hết hồi chiêu dịch chuyển; None nếu chưa dịch chuyển lần nào."""
+    if character.teleported_at is None:
+        return None
+    return (character.teleported_at + timedelta(seconds=get_game_data().travel.teleport.cooldown_seconds)).isoformat() + "Z"
 
 
 def map_of(character: Character) -> WorldConfig:
@@ -91,12 +100,13 @@ def get_character(db: Session, user: User) -> Character:
     character = db.scalar(select(Character).where(Character.user_id == user.id))
     if character is None:
         raise GameError("NO_CHARACTER", "Bạn chưa tạo nhân vật.", 404)
-    # Bản đồ lạ hoặc vị trí không còn đi được (vd. bản đồ vừa đổi) → đưa về trước cửa nhà trên đảo riêng
+    # Vị trí không còn đi được vì bản đồ vừa đổi: ở thành phố thì đứng lại trước ga, nơi khác thì về đảo nhà
     data = get_game_data()
     world = data.map(character.map_id)
     if world is None or not world.is_walkable(character.pos_x, character.pos_y):
-        character.map_id = HOME_MAP
-        character.pos_x, character.pos_y = data.home.spawn.x, data.home.spawn.y
+        safe = data.city.arrival if character.map_id == CITY_MAP else data.home.spawn
+        character.map_id = CITY_MAP if character.map_id == CITY_MAP else HOME_MAP
+        character.pos_x, character.pos_y = safe.x, safe.y
         character.pos_updated_at = clock.utcnow()
         db.commit()
     return character
@@ -323,10 +333,12 @@ def apply_move(character: Character, x: float, y: float, now: datetime) -> None:
     character.pos_updated_at = now
 
 
-def save_position(db: Session, user: User, x: float, y: float) -> PositionResult:
+def save_position(db: Session, user: User, x: float, y: float, ready_at: str | None = None) -> PositionResult:
     """Kiểm tra và lưu vị trí mới. Nếu từ chối, trả về vị trí hợp lệ cuối cùng để client kéo nhân vật về."""
     cooldown = get_game_data().actions.cooldowns_seconds["position_save"]
     character = get_character(db, user)
+    if ready_at != teleport_ready_at(character):
+        raise GameError("STALE_POSITION", "Vị trí này là của trước lúc dịch chuyển.", 409)
     now = clock.utcnow()
     elapsed = (now - character.pos_updated_at).total_seconds()
 

@@ -955,6 +955,7 @@ export function renderPixels(rawLook, dir, pose = {}) {
   const wornOutfit = look.outfit;
   const outfitArt = CLOTHING.get(`outfit:${wornOutfit}`)?.art;
   if (outfitArt) look.outfit = outfitArt.base ?? 'tee';
+  if (outfitArt?.color) look.shirt = outfitArt.color; // đồng phục có màu riêng, không theo màu áo đã chọn
   if (look.mannequin) look.hair = MANNEQUIN;
   const px = new Array(PW * PH).fill(null);
   const flip = dir === 'right';

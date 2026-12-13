@@ -171,4 +171,15 @@ def test_clock_and_weather_are_deterministic() -> None:
     payload = environment_payload(t, env)["weather"]
     assert payload["id"] == tl.weather_at(t) and payload["variant"] == tl.variant_at(t).id
 
+    # Vũng nước: đang mưa thì chưa có giờ tạnh; tạnh rồi thì còn ướt tới khi khô hẳn
+    start = tl.slot_start(tl.slot_index(t))
+    rainy = next(i for i in range(5000) if tl.weather_at(start + timedelta(hours=i)) == "rain"
+                 and tl.weather_at(start + timedelta(hours=i + 1)) != "rain")
+    end = start + timedelta(hours=rainy + 1)
+    dry = timedelta(minutes=env.puddles.dry_minutes)
+    began, ended, wet = tl.last_rain(end - timedelta(minutes=1))
+    assert began < end and ended is None and 0 < wet <= 1
+    assert tl.last_rain(end + dry / 2) == (tl.last_rain(end)[0], end, wet)
+    assert tl.last_rain(end + dry + timedelta(minutes=1)) is None or tl.weather_at(end + dry) == "rain"
+
     assert hour_in_ranges(23, [(19, 5)]) and hour_in_ranges(3, [(19, 5)]) and not hour_in_ranges(12, [(19, 5)])

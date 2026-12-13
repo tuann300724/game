@@ -149,7 +149,7 @@ Mỗi tài khoản có một nhân vật, tên duy nhất 3–16 ký tự.
 |---|---|---|---|
 | Nhân vật | 50 | 100 | ×1,25 |
 | Câu cá | 20 | 60 | ×1,3 |
-| Làm nông | 20 | 60 | ×1,3 |
+| Trồng cây & hoa | 20 | 60 | ×1,3 |
 
 Chỉ có hai kỹ năng này. ❌ Không có cây kỹ năng hay kỹ năng chủ động.
 
@@ -222,7 +222,7 @@ Có đúng **3 bản đồ ngoài trời**, dạng lưới ký tự trong JSON:
 |---|---|---|---|---|
 | `home` | Đảo nhà | `home_island.json` | 44×32 | Riêng từng người |
 | `hub` | Sảnh Chính Đảo Kẹo Bông | `world.json` | 64×48 | Chung |
-| `city` | Thành phố Mây Xanh | `city.json` | 50×36 | Chung |
+| `city` | Thành phố Mây Xanh | `city.json` | 80×60 | Chung |
 
 ### 4.1 Đảo nhà
 
@@ -236,8 +236,8 @@ Nhà chính, Vườn rau (39 ô ruộng), Ao cá, Bến thuyền. Người mới
 
 ### 4.3 Thành phố Mây Xanh
 
-- **Khu vực:** Ga Mây Xanh, Quảng Trường Mây, Công Viên Lá Xanh, Ngõ Kéo Vàng, Phố Mua Sắm.
-- **Tòa nhà:** Ga Mây Xanh, Lumi Basic, Nova Street, Hana Mode, Atlas Outdoor, Kéo Vàng Salon, Nhà Thuốc Mây Xanh, cùng 8 tháp trang trí.
+- **Khu vực:** Ga Mây Xanh, Quảng Trường Mây, Công Viên Lá Xanh, Ngõ Kéo Vàng, Phố Mua Sắm, Trung Tâm Mây, Phố Ẩm Thực, Khu Dân Cư, Bờ Sông.
+- **Tòa nhà:** Ga Mây Xanh, Lumi Basic, Nova Street, Hana Mode, Atlas Outdoor, Kéo Vàng Salon, Nhà Thuốc Mây Xanh, Bưu Cục Mây (giao hàng), Tiệm Trà Mây (pha trà sữa), Tháp Mây (lên sân thượng ngắm cảnh), cùng 14 nhà cao tầng.
 
 ### 4.4 Cách đi lại
 
@@ -248,6 +248,7 @@ Nhà chính, Vườn rau (39 ô ruộng), Ao cá, Bến thuyền. Người mới
 - Không đi thẳng từ đảo nhà tới thành phố.
 - Vé hạn 10 phút. Cảnh đi xe buýt 6 giây, tàu 3 giây, bấm để bỏ qua.
 - Hết tiền ở thành phố thì xe buýt về miễn phí.
+- **Dịch chuyển nhanh** (nút cổng xoáy, phím T): ở đâu cũng bấm được, tới giữa đảo nhà, Sảnh (miễn phí) hoặc thành phố (40 xu), hồi 20 giây.
 
 ### 4.5 Không gian trong nhà
 
@@ -303,7 +304,7 @@ Mọi mục dưới đây là ✅ trừ khi ghi khác.
 | Bạc Lấp Lánh | 3.000 | 6 |
 | Cầu Vồng | 10.000 | 10 |
 
-### 5.4 Làm nông
+### 5.4 Trồng cây & hoa
 
 | Cây | Thời gian (phút) | Giá hạt | Giá bán | Cấp nông |
 |---|---|---|---|---|
@@ -379,7 +380,7 @@ Mỗi NPC giao 2 việc/ngày, chọn từ 12 mẫu, làm mới lúc 0h. Phải 
 
 10 thành tựu: Cần thủ tập sự, Ngư dân lão luyện, Truyền thuyết mặt hồ, Nhà sưu tầm, Bàn tay xanh, Phú ông, Có nhà có cửa, Kiến trúc sư tí hon, Người thân thiện, Người được việc.
 
-5 bảng xếp hạng: xu, cấp, câu cá, làm nông, độ đẹp nhà.
+5 bảng xếp hạng: xu, Tổng, Câu cá, Trồng cây & hoa, độ đẹp nhà.
 
 ### 5.10 Realtime và xã hội
 
@@ -391,7 +392,8 @@ Mỗi NPC giao 2 việc/ngày, chọn từ 12 mẫu, làm mới lúc 0h. Phải 
 
 ### 5.11 Quản trị
 
-- Trang `/admin`: thống kê, khóa tài khoản, sửa xu/EXP/cấp, đổi mật khẩu, xóa, nhật ký.
+- Trang `/admin`: thống kê, khóa tài khoản, sửa xu/EXP/cấp (từng loại kinh nghiệm), đổi mật khẩu, xóa, tặng quà, đăng thông báo, nhật ký.
+- **Thông báo và hộp quà:** bảng ở Sảnh, nút 📢 (phím N) và khung chat; quà chờ tới khi người chơi bấm nhận.
 - Dòng lệnh: `python -m app.cli` (chạy trong `backend/`).
 
 ---

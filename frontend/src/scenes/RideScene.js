@@ -2,6 +2,8 @@
 import { audio } from '../systems/audio.js';
 import { busPix, trainPix } from '../systems/cityArt.js';
 import { hash, pixTexture } from '../systems/pixelKit.js';
+import { attachTeleport } from '../systems/teleport.js';
+import { h, mountForScene } from '../ui/dom.js';
 
 const FONT = 'Quicksand, "Segoe UI", sans-serif';
 
@@ -49,9 +51,10 @@ export class RideScene extends Phaser.Scene {
       .setOrigin(0.5).setResolution(2);
     text(H * 0.36, '24px', `Đang tới ${this.ride.to}…`);
     text(H - 28, '13px', 'Bấm để bỏ qua');
+    attachTeleport(this, { mount: (el) => mountForScene(this, h('div', { class: 'world-ui' }, h('div', { class: 'shop-bar' }, h('span', {}), el))), blocked: () => 'Đang ngồi xe, tới nơi đã nhé.' });
     audio.pop();
     this.input.once('pointerdown', () => this.arrive());
-    this.input.keyboard.once('keydown', () => this.arrive());
+    this.input.keyboard.on('keydown', (e) => e.code !== 'KeyT' && this.arrive());
     this.time.delayedCall(ms, () => this.arrive());
   }
 

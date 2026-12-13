@@ -14,7 +14,7 @@ const DIRT = 2;
 const PLAZA = 3;
 const SOIL = 4;
 const ASPHALT = 5;
-const OVER = { r: COBBLE, ':': DIRT, p: PLAZA, o: PLAZA, F: SOIL, a: ASPHALT, z: ASPHALT };
+const OVER = { r: COBBLE, ':': DIRT, p: PLAZA, o: PLAZA, k: PLAZA, F: SOIL, a: ASPHALT, z: ASPHALT, Z: ASPHALT };
 
 export const isWater = (ch) => ch === '~' || ch === 'w';
 
@@ -33,7 +33,7 @@ const STONE_C = ['#ece0e6', '#e2d3dd', '#d8c7d5', '#efe2dc'].map(c);
 const STONE_HI = c('#fbf4f4');
 const STONE_GAP = c('#b59fb6');
 const PLAZA_C = { a: c('#f8e8ea'), b: c('#f0d6df'), hi: c('#fff8f5'), lo: c('#dcbccb'), x: c('#b795b0') };
-const ASPHALT_C = { l: c('#a29eb4'), b: c('#9692a9'), d: c('#8a869e'), x: c('#6c6884'), line: c('#ffe9a8'), zebra: c('#f6f2fa') };
+const ASPHALT_C = { l: c('#a29eb4'), b: c('#9692a9'), d: c('#8a869e'), x: c('#6c6884'), zebra: c('#f6f2fa') };
 const SOIL_C = { l: c('#c9986c'), b: c('#b58259'), d: c('#9a6a48'), x: c('#7c5239') };
 
 /** Phân lớp từng ô: nền dưới (nước/cát/đá/cỏ) và lớp phủ (đường, quảng trường, luống đất). */
@@ -187,11 +187,11 @@ export function paintGround(world) {
                 out[p] = edge ? DIRT_C.d : n > 0.64 ? DIRT_C.l : n < 0.3 ? DIRT_C.d : DIRT_C.b;
               } else if (k === ASPHALT) {
                 const ch = rows[y >> 5]?.[x >> 5];
-                const middle = ch === 'a' && OVER[rows[(y >> 5) - 1]?.[x >> 5]] === ASPHALT && OVER[rows[(y >> 5) + 1]?.[x >> 5]] === ASPHALT;
                 const n = hash(x >> 1, y >> 1, 12);
                 out[p] = edge ? ASPHALT_C.x : n > 0.9 ? ASPHALT_C.l : n < 0.1 ? ASPHALT_C.d : ASPHALT_C.b;
-                if (middle && (y & 31) >> 1 === 7 && x % 48 < 28) out[p] = ASPHALT_C.line;
-                if (ch === 'z' && !edge && x % 16 > 2 && x % 16 < 12) out[p] = ASPHALT_C.zebra;
+                // Vạch qua đường nằm dọc theo chiều xe chạy: z cắt đường ngang, Z cắt đường dọc
+                const stripe = ch === 'z' ? y % 16 : ch === 'Z' ? x % 16 : 0;
+                if (!edge && stripe > 2 && stripe < 12) out[p] = ASPHALT_C.zebra;
               } else if (k === SOIL) {
                 const r = y % 8;
                 out[p] = edge ? SOIL_C.x : r === 0 ? SOIL_C.x : r === 1 || r === 7 ? SOIL_C.d : r === 3 && hash(x >> 1, y, 9) > 0.35 ? SOIL_C.l : SOIL_C.b;
@@ -269,6 +269,7 @@ export function paintGround(world) {
   const field = new Pix(W * s, H * s);
   field.data.set(shoreField(cls, field.w, field.h));
 
+  laneMarks(pix, world);
   decorate(pix, kind, world);
   for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
     if (rows[ty][tx] !== '=') continue;
@@ -281,6 +282,23 @@ export function paintGround(world) {
     }
   }
   return { base: pix.canvas(), foam: foam.canvas(), field: field.canvas() };
+}
+
+/** Vạch đứt giữa lòng đường (world.roads), chừa ngã tư và vạch qua đường. */
+function laneMarks(pix, world) {
+  const { rows, tile_size: s, roads = [] } = world;
+  const inside = (r, t) => t >= r.at && t < r.at + r.size;
+  for (const r of roads) {
+    const crossing = roads.filter((o) => o.dir !== r.dir && r.at + r.size > o.from && r.at < o.to);
+    const mid = Math.round((r.at + r.size / 2) * s);
+    for (let d = r.from * s; d < r.to * s; d++) {
+      const tile = Math.floor(d / s);
+      const ch = r.dir === 'h' ? rows[r.at][tile] : rows[tile][r.at];
+      if (d % 48 >= 28 || ch !== 'a' || crossing.some((o) => inside(o, tile))) continue;
+      if (r.dir === 'h') pix.area(d, mid - 1, 1, 2, '#ffe9a8');
+      else pix.area(mid - 1, d, 2, 1, '#ffe9a8');
+    }
+  }
 }
 
 const TUFT = [['l..d.', '.l.d.', '.ldd.'], ['d...l', '.d.l.', '.ddl.'], ['.l.', 'ld.', '.d.']];
@@ -327,7 +345,8 @@ function decorate(pix, kind, world) {
 function bridgeTile(pix, rows, tx, ty, s) {
   const is = (dx, dy) => rows[ty + dy]?.[tx + dx] === '=';
   const wet = (dx, dy) => isWater(rows[ty + dy]?.[tx + dx] ?? '~');
-  const vertical = is(0, 1) || (is(0, -1) && !is(-1, 0) && !is(1, 0));
+  const run = (dx, dy) => (is(dx, dy) ? 1 + run(dx + Math.sign(dx), dy + Math.sign(dy)) : 0);
+  const vertical = is(0, 1) || (is(0, -1) && run(0, -1) > run(-1, 0) + run(1, 0));
   const px = tx * s;
   const py = ty * s;
   const tone = ['#e6b988', '#dcab78', '#e0b17f', '#d2a06e'];

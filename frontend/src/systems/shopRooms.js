@@ -73,6 +73,22 @@ export const SHOP_ROOMS = {
     shelf: 'books',
     items: store(['ke_sach', 0, 3], ['ke_sach', 8, 3], ['ghe_banh', 1, 4.6]),
   },
+  'Bưu Cục Mây': {
+    keeper: { name: 'Chú Bưu Tá Phong', gender: 'male', hair: '#5b4636', shirt: '#e07a5f', hairStyle: 'sidepart', outfit: 'varsity', headwear: 'cap_black' },
+    lines: ['Hàng về nhiều quá, bạn giao giúp vài kiện nhé?', 'Cứ theo đường kẻ hồng là tới đúng tòa nhà.', 'Giao nhanh là chú thưởng thêm đó!'],
+    offer: '📦 Nhận việc giao hàng',
+    floor: tile('#fbefe6', '#f2dccb'),
+    wall: wall('stripes', '#fff3ea', '#f8dcc9'),
+    items: store(['tu_quan_ao', 0, 3], ['ban_hoc', 8, 3]),
+  },
+  'Tiệm Trà Mây': {
+    keeper: { name: 'Chị Trân Châu', gender: 'female', hair: '#8c4136', shirt: '#b98a6a', hairStyle: 'buns', outfit: 'overalls' },
+    lines: ['Khách đông lắm, bạn vào quầy pha giúp chị nha!', 'Nghe kỹ khách gọi trà gì, thêm gì, đá bao nhiêu nhé.'],
+    offer: '🥤 Vào quầy pha trà',
+    floor: wood,
+    wall: wall('dots', '#fdf1e4', '#f1d9bd'),
+    items: cafe('ban_tra_kem', 'ghe_dem_hong', 'am_tra'),
+  },
   'Tiệm Thú Cưng': {
     keeper: { name: 'Bé Bông', gender: 'female', hair: '#f6d47a', shirt: '#8fd3b6', hairStyle: 'twintails', outfit: 'hoodie_cat', headwear: 'cat_pink' },
     lines: ['Meo! Mèo Mây chào bạn kìa!', 'Vuốt nhẹ thôi nha, mấy bé nhột lắm.'],

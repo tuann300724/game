@@ -11,10 +11,11 @@ export class PositionAutosave {
    * @param {number} opts.minDistance
    * @param {{x: number, y: number}} opts.initial vị trí đã lưu trên server
    */
-  constructor({ getPosition, onCorrected, intervalSeconds, minDistance, initial, shouldSkip }) {
+  constructor({ getPosition, readyAt, onCorrected, intervalSeconds, minDistance, initial, shouldSkip }) {
     // Khi WebSocket đang online, server tự lưu vị trí từ luồng realtime nên REST tạm nghỉ
     this.shouldSkip = shouldSkip ?? (() => false);
     this.getPosition = getPosition;
+    this.readyAt = readyAt; // lần dịch chuyển mình đang biết: server bỏ gói gửi từ trước đó mà tới trễ
     this.onCorrected = onCorrected;
     this.intervalMs = intervalSeconds * 1000;
     this.minDistance = minDistance;
@@ -54,7 +55,7 @@ export class PositionAutosave {
     const y = Math.round(pos.y * 100) / 100;
     this.inflight = true;
     try {
-      const res = await api.savePosition(x, y, { keepalive });
+      const res = await api.savePosition(x, y, this.readyAt(), { keepalive });
       this.lastSaved = { x: res.x, y: res.y };
       if (!res.accepted) {
         this.onCorrected(res.x, res.y);

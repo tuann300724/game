@@ -1,5 +1,6 @@
 // HUD trong thế giới: tên, cấp độ, exp, tiền, giờ/thời tiết, số người online, các nút cửa sổ, tên khu vực.
 import { h } from './dom.js';
+import { createSkillPill } from './expTracks.js';
 import { audio } from '../systems/audio.js';
 import { EMOTES, drawChibiPreview, lookOf } from '../systems/chibi.js';
 import { vitals } from '../systems/vitals.js';
@@ -9,9 +10,9 @@ const fmt = new Intl.NumberFormat('vi-VN');
 
 /**
  * @param {{character: object, gameData: object, onSit?: Function, onBag?: Function, onBook?: Function, onFriends?: Function, onQuests?: Function,
- *   onLeaderboard?: Function, onSettings?: Function, onOnline?: Function, onProfile?: Function}} opts
+ *   onLeaderboard?: Function, onNews?: Function, onSettings?: Function, onOnline?: Function, onProfile?: Function, onLevels?: Function}} opts
  */
-export function createHud({ character, gameData, onSit, onBag, onBook, onFriends, onQuests, onLeaderboard, onSettings, onOnline, onEmote, onProfile }) {
+export function createHud({ character, gameData, onSit, onBag, onBook, onFriends, onQuests, onLeaderboard, onNews, onSettings, onOnline, onEmote, onProfile, onLevels }) {
   const avatar = h('canvas', { class: 'hud-avatar-px', width: 108, height: 108, 'aria-hidden': 'true' });
   const avatarBtn = h('button', { type: 'button', class: 'hud-avatar-btn', 'aria-label': 'Trang cá nhân (P)', title: 'Trang cá nhân (P)' }, avatar);
   avatarBtn.addEventListener('click', () => {
@@ -24,6 +25,13 @@ export function createHud({ character, gameData, onSit, onBag, onBook, onFriends
   const level = h('span', { class: 'hud-level' });
   const expFill = h('div', { class: 'hud-exp-fill' });
   const expText = h('span', { class: 'hud-exp-text' });
+  const exp = h('button', { type: 'button', class: 'hud-exp', title: 'Xem ba loại kinh nghiệm' }, expFill, expText);
+  exp.addEventListener('click', () => {
+    audio.click();
+    closeSmall();
+    onLevels?.();
+  });
+  const skillPill = createSkillPill();
   const coins = h('span', { class: 'hud-coins-value' });
 
   // Nút góc phải: mỗi nút một cửa sổ (Đăng xuất + âm thanh nằm trong Cài đặt)
@@ -37,14 +45,18 @@ export function createHud({ character, gameData, onSit, onBag, onBook, onFriends
     return b;
   };
   // Điện thoại: chỉ còn Túi đồ và Menu, các nút khác nằm trong menu xổ xuống
+  const newsBtn = btn('📢', 'Thông báo (N)', onNews);
+  const badges = [0, 1].map(() => h('span', { class: 'chat-badge hud-badge', hidden: true })); // trên nút Thông báo và nút Menu
+  newsBtn.append(badges[0]);
   const more = h('div', { class: 'hud-more' },
+    newsBtn,
     btn('📖', 'Sổ cá (B)', onBook),
     btn('📜', 'Nhiệm vụ (Q)', onQuests),
     btn('🏆', 'Bảng xếp hạng', onLeaderboard),
     btn('👥', 'Bạn bè', onFriends),
     btn('😊', 'Biểu cảm (G)', () => toggleEmotes()),
     btn('⚙️', 'Cài đặt', onSettings));
-  const menuBtn = h('button', { type: 'button', class: 'btn btn-round hud-menu', 'aria-label': 'Menu', 'aria-expanded': 'false' }, '☰');
+  const menuBtn = h('button', { type: 'button', class: 'btn btn-round hud-menu', 'aria-label': 'Menu', 'aria-expanded': 'false' }, '☰', badges[1]);
   const actions = h('div', { class: 'hud-actions' }, btn('🎒', 'Túi đồ (I)', onBag), more, menuBtn);
   // Thanh biểu cảm: vẫy tay, nhảy mừng, thả tim…
   const emoteBar = h('div', { class: 'emote-bar', role: 'group', 'aria-label': 'Biểu cảm', hidden: true },
@@ -83,12 +95,14 @@ export function createHud({ character, gameData, onSit, onBag, onBook, onFriends
   const miniAvatar = h('canvas', { class: 'mini-avatar', width: 72, height: 72, 'aria-hidden': 'true' });
   const miniLevel = h('span', { class: 'mini-level' });
   const miniCoins = h('span', {});
+  const miniExp = h('i', { class: 'mini-exp-fill' });
   const mini = h('button', { type: 'button', class: 'hud-mini', 'aria-expanded': 'false' });
   const miniVitals = createVitalsMini((low, text) => {
     mini.dataset.low = low ? '1' : '0';
     mini.setAttribute('aria-label', `${text}. Chạm để xem chi tiết`);
   });
   mini.append(miniAvatar, miniLevel, h('span', { class: 'mini-info' }, miniVitals.el,
+    h('span', { class: 'mini-track mini-exp' }, miniExp),
     h('span', { class: 'mini-coins' }, h('span', { class: 'coin-icon', 'aria-hidden': 'true' }), miniCoins)));
   /** Chỉ một trong hai (thẻ nhân vật, menu) mở cùng lúc. */
   const setSmall = (which) => {
@@ -120,12 +134,13 @@ export function createHud({ character, gameData, onSit, onBag, onBook, onFriends
           'div',
           { class: 'hud-info' },
           h('div', { class: 'hud-row' }, name, level),
-          h('div', { class: 'hud-exp', title: 'Kinh nghiệm' }, expFill, expText),
+          exp,
           h('div', { class: 'hud-coins' }, h('span', { class: 'coin-icon', 'aria-hidden': 'true' }), coins, ' xu'),
           createVitalsHud(gameData, { onSit }),
         ),
       ),
       h('div', { class: 'hud-pills' }, envPill, miniVitals.signs, onlinePill),
+      skillPill.el,
     ),
     actions,
     emoteBar,
@@ -155,8 +170,9 @@ export function createHud({ character, gameData, onSit, onBag, onBook, onFriends
     miniLevel.textContent = c.level;
     miniCoins.textContent = fmt.format(c.coins);
     const pct = c.exp_to_next > 0 ? Math.min(100, (c.exp / c.exp_to_next) * 100) : 100;
-    expFill.style.width = `${pct}%`;
-    expText.textContent = c.exp_to_next > 0 ? `${fmt.format(c.exp)}/${fmt.format(c.exp_to_next)} EXP` : 'Cấp tối đa';
+    for (const fill of [expFill, miniExp]) Object.assign(fill.style, { width: `${pct}%`, background: c.total.color });
+    expText.textContent = `${c.total.icon} ${c.exp_to_next > 0 ? `${fmt.format(c.exp)}/${fmt.format(c.exp_to_next)} EXP` : 'Cấp tối đa'}`;
+    skillPill.update(c);
     coins.textContent = fmt.format(c.coins);
   };
   update(character);
@@ -187,5 +203,14 @@ export function createHud({ character, gameData, onSit, onBag, onBook, onFriends
     adminBtn.hidden = !isAdmin;
   };
 
-  return { el, update, showZone, setEnv, setOnline, setAdmin, toggleEmotes };
+  /** Số thông báo chưa đọc và quà chưa nhận. */
+  const setNews = (count) => {
+    for (const b of badges) {
+      b.hidden = !count;
+      b.textContent = count > 9 ? '9+' : String(count);
+    }
+    newsBtn.setAttribute('aria-label', count ? `Thông báo (N), ${count} mục mới` : 'Thông báo (N)');
+  };
+
+  return { el, update, setNews, useSkill: skillPill.use, showZone, setEnv, setOnline, setAdmin, toggleEmotes };
 }

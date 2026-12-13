@@ -1,0 +1,39 @@
+{
+  "_doc": "Xe cộ và người đi đường ở Thành phố Mây Xanh. Mọi máy tự tính từ giờ server, không gửi qua mạng và không chắn đường người chơi.",
+  "signal": {"green_h": 12, "green_v": 8, "amber": 2, "all_red": 1.5},
+  "vehicles": {"car": {"length": 60, "max_speed": 95, "cruise": 58}, "taxi": {"length": 60, "max_speed": 100, "cruise": 60}, "bus": {"length": 100, "max_speed": 80, "cruise": 40, "stop_seconds": 5}, "bike": {"length": 38, "max_speed": 58, "cruise": 38}},
+  "accel": 90,
+  "brake": 260,
+  "routes": [
+    {"id": "may_dong", "path": [[-4, 13.25], [84, 13.25]], "fleet": ["bus", "car", "bike", "taxi"], "bus_stops": [[12, 14], [57, 14]]},
+    {"id": "may_tay", "path": [[84, 11.75], [-4, 11.75]], "fleet": ["bus", "taxi", "car"], "bus_stops": [[69, 10], [29, 10]]},
+    {"id": "song_dong", "path": [[-4, 33.25], [84, 33.25]], "fleet": ["bus", "car", "bike"], "bus_stops": [[15, 34], [44, 34]]},
+    {"id": "song_tay", "path": [[84, 31.75], [-4, 31.75]], "fleet": ["bus", "car", "car"], "bus_stops": [[65, 30], [34, 30]]},
+    {"id": "den_long_dong", "path": [[-4, 47.5], [84, 47.5]], "fleet": ["bike", "car"]},
+    {"id": "den_long_tay", "path": [[84, 46.5], [-4, 46.5]], "fleet": ["taxi", "bike"]},
+    {"id": "vong_trung_tam", "loop": true, "path": [[51.5, 13.25], [72.5, 13.25], [72.5, 31.75], [51.5, 31.75]], "fleet": ["car", "taxi"]},
+    {"id": "vong_trung_tam_nguoc", "loop": true, "path": [[73.5, 11.75], [50.5, 11.75], [50.5, 33.25], [73.5, 33.25]], "fleet": ["car", "bike"]},
+    {"id": "vong_nam", "loop": true, "path": [[23.5, 33.25], [72.5, 33.25], [72.5, 46.5], [23.5, 46.5]], "fleet": ["taxi", "car", "bike"]},
+    {"id": "vong_am_thuc", "loop": true, "path": [[51.5, 31.75], [22.5, 31.75], [22.5, 47.5], [51.5, 47.5]], "fleet": ["car", "bike"]}
+  ],
+  "greet": {"reach_px": 70, "cooldown_seconds": 45, "bubble_seconds": 3, "lines": ["Chào bạn nhé!", "Hôm nay phố vui ghê!", "Bạn thử trà ở Tiệm Trà Mây chưa?", "Buổi tối phố ẩm thực đông lắm đó.", "Đi dạo bờ sông mát lắm.", "Lên Tháp Mây ngắm cảnh đi!", "Chúc bạn một ngày vui!"], "rain_lines": ["Mưa rồi, nhớ che ô nhé!", "Đường trơn, đi cẩn thận nha."], "night_lines": ["Đèn lên đẹp quá ha!", "Tối rồi, ra ăn chè không?"]},
+  "walkers": [
+    {"id": "w1", "path": [[3, 10], [5, 9.2, 5, "look"], [13, 9.2, 6, "look"], [17, 10], [10, 10]], "look": {"hair": "#5b4636", "shirt": "#ffb3c7", "gender": "female", "hairStyle": "bob", "outfit": "dress"}, "speed": 26},
+    {"id": "w2", "path": [[33, 10], [36, 9.2, 6, "look"], [44, 9.2, 5, "look"], [47, 10], [40, 10]], "look": {"hair": "#2f2a3a", "shirt": "#a0c4ff", "gender": "male", "hairStyle": "short", "outfit": "jacket"}, "speed": 31},
+    {"id": "w3", "path": [[24, 10], [24, 16], [22, 17], [22, 22, 14, "sit"], [22, 16], [25, 16], [25, 10], [29, 10]], "look": {"hair": "#f6d47a", "shirt": "#a8e6cf", "gender": "female", "hairStyle": "ponytail", "outfit": "tee"}, "speed": 36},
+    {"id": "w4", "path": [[19, 15], [30, 15], [30, 27], [28, 22, 14, "sit"], [19, 26]], "look": {"hair": "#f2f0ea", "shirt": "#cdb4db", "gender": "male", "hairStyle": "sidepart", "outfit": "tee"}, "speed": 30},
+    {"id": "w5", "path": [[33, 25], [36, 24, 15, "sit"], [46, 25], [46, 17], [46, 25]], "look": {"hair": "#8c4136", "shirt": "#ffd3a5", "gender": "female", "hairStyle": "long", "outfit": "overalls"}, "speed": 35},
+    {"id": "w6", "path": [[53, 16], [53, 27], [57, 27, 12, "sit"], [66, 27, 10, "sit"], [69, 27], [69, 22], [67, 22, 7, "look"], [69, 22], [69, 16]], "look": {"hair": "#6b3f2e", "shirt": "#fdffb6", "gender": "male", "hairStyle": "messy", "outfit": "hoodie"}, "speed": 29},
+    {"id": "w7", "path": [[54, 10], [62, 10], [62, 15], [56, 15], [62, 15], [62, 10], [71, 10]], "look": {"hair": "#b9a3ee", "shirt": "#ffffff", "gender": "female", "hairStyle": "buns", "outfit": "tee"}, "speed": 34},
+    {"id": "w8", "path": [[3, 40], [4, 39.2, 8, "look"], [6, 40], [14, 40], [16, 39.2, 8, "look"], [18, 40], [12, 41], [12, 43], [14, 43.2, 7, "look"], [9.5, 44], [7, 43.2, 7, "look"], [9.5, 43], [9.5, 40]], "look": {"hair": "#e8846a", "shirt": "#3f4f86", "gender": "male", "hairStyle": "spiky", "outfit": "tee"}, "speed": 28},
+    {"id": "w9", "path": [[1, 40], [10, 40], [10, 44], [1, 44]], "look": {"hair": "#2f2a3a", "shirt": "#8d5bbf", "gender": "female", "hairStyle": "bob", "outfit": "dress"}, "speed": 33},
+    {"id": "w10", "path": [[29, 45], [29, 41], [30, 41, 12, "sit"], [29, 44], [37, 45], [46, 45]], "look": {"hair": "#6b3f2e", "shirt": "#ff8fab", "gender": "male", "hairStyle": "short", "outfit": "jacket"}, "speed": 27},
+    {"id": "w11", "path": [[54, 45], [57, 44], [57, 41], [59, 41, 12, "sit"], [57, 44], [69, 45]], "look": {"hair": "#9fc9f5", "shirt": "#a8e6cf", "gender": "female", "hairStyle": "ponytail", "outfit": "tee"}, "speed": 32},
+    {"id": "w12", "path": [[3, 48], [6, 49, 12, "sit"], [18, 49, 10, "sit"], [35, 48]], "look": {"hair": "#5b4636", "shirt": "#34313f", "gender": "male", "hairStyle": "sidepart", "outfit": "tee"}, "speed": 26},
+    {"id": "w13", "path": [[38, 49], [38, 57], [28, 57], [28, 56, 12, "sit"], [47, 57], [47, 56, 10, "sit"], [38, 57]], "look": {"hair": "#f49ac1", "shirt": "#f57fb0", "gender": "female", "hairStyle": "long", "outfit": "overalls"}, "speed": 31},
+    {"id": "w14", "hours": [17, 23], "path": [[19, 44], [17, 43.2, 9, "look"], [12, 44], [12, 40], [19, 40]], "look": {"hair": "#2f2a3a", "shirt": "#ffd3a5", "gender": "male", "hairStyle": "messy", "outfit": "hoodie"}, "speed": 36},
+    {"id": "w15", "hours": [17, 23], "path": [[2, 40], [2, 39.2, 9, "look"], [9.5, 40], [9.5, 44], [3, 43.2, 9, "look"], [1, 44], [1, 40]], "look": {"hair": "#f6d47a", "shirt": "#a0c4ff", "gender": "female", "hairStyle": "buns", "outfit": "tee"}, "speed": 30}
+  ],
+  "windows": {"on_from": 17, "on_spread": 3, "off_from": 22, "off_spread": 3.5, "all_night": 0.12, "morning": [5, 7]},
+  "tower": {"building": "Tháp Mây", "fireworks": {"from_hour": 19, "to_hour": 23, "every_minutes": 15, "seconds": 45, "gap_seconds": 0.9}}
+}

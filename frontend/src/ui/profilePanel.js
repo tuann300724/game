@@ -5,6 +5,7 @@ import { EMOTES, drawChibiPreview, lookOf } from '../systems/chibi.js';
 import { fishIcon } from '../systems/icons.js';
 import { Pix, upscale } from '../systems/pixelKit.js';
 import { h } from './dom.js';
+import { trackRows } from './expTracks.js';
 import { openPanel } from './panel.js';
 import { toast } from './toast.js';
 
@@ -12,7 +13,7 @@ const fmt = new Intl.NumberFormat('vi-VN');
 const DAY_MS = 86400000;
 const TURN = ['down', 'right', 'up', 'left'];
 const DRAG_STEP = 28; // px kéo ngang cho mỗi lần xoay
-const SECTIONS = { stats: 'Thống kê', skills: 'Kỹ năng', achievements: 'Thành tựu' };
+const SECTIONS = { stats: 'Thống kê', skills: 'Kinh nghiệm', achievements: 'Thành tựu' };
 
 /* ---------- Nền họa tiết pixel ---------- */
 const PATTERN_ART = {
@@ -51,9 +52,6 @@ const button = (label, cls, fn, attrs = {}) => h('button', {
     fn();
   },
 }, label);
-
-const bar = (value, max) => h('div', { class: 'skill-bar' },
-  h('div', { class: 'skill-fill', style: { width: `${max ? Math.min(100, (value / max) * 100) : 100}%` } }));
 
 /** Tên người chơi bấm được để mở trang cá nhân (danh sách online, bạn bè, xếp hạng). */
 export function profileLink(id, name, onProfile, back) {
@@ -135,9 +133,7 @@ function residentCard(cfg, p) {
       h('div', { class: 'pf-name' }, h('h3', {}, c.name), h('span', { class: 'hud-level' }, `Cấp ${c.level}`)),
       h('p', { class: 'pf-meta' }, p.online ? `🟢 Đang ở ${p.zone}` : '🌙 Đang vắng mặt'),
       h('p', { class: 'pf-meta' }, `🎂 Cư dân từ ${joined.toLocaleDateString('vi-VN')} · ngày thứ ${fmt.format(days)}`),
-      status, bio,
-      p.exp ? h('div', { class: 'pf-exp' }, bar(p.exp.value, p.exp.to_next),
-        h('span', {}, p.exp.to_next ? `${fmt.format(p.exp.value)}/${fmt.format(p.exp.to_next)} EXP` : 'Cấp tối đa')) : null),
+      status, bio),
     shelf);
   const update = (v) => {
     paintTheme(el, cfg, v.theme, v.pattern);
@@ -165,13 +161,6 @@ function statsSection(s) {
     tile('📜', fmt.format(s.quests_claimed), 'nhiệm vụ đã trả'),
     tile('👥', fmt.format(s.friends), 'bạn bè'),
     s.house ? tile('🏠', fmt.format(s.house.beauty), `điểm đẹp · ${s.house.name}`) : null);
-}
-
-function skillsSection(skills) {
-  const icons = { fishing: '🎣', farming: '🌱' };
-  return h('div', { class: 'skill-list' }, Object.entries(skills).map(([id, s]) =>
-    h('div', { class: 'skill-row' }, h('span', { 'aria-hidden': 'true' }, icons[id] ?? '⭐'), h('span', {}, s.name),
-      bar(s.exp, s.exp_to_next), h('span', {}, `Cấp ${s.level}`))));
 }
 
 function achievementsSection(a) {
@@ -255,7 +244,7 @@ export function openProfilePanel(ctx, id = ctx.myId, back = null) {
     show(residentCard(cfg, p).el,
       h('div', { class: 'pf-actions' }, backButton(), ...actions(p, asGuest)),
       ...section('stats', SECTIONS.stats, statsSection),
-      ...section('skills', SECTIONS.skills, skillsSection),
+      ...section('skills', SECTIONS.skills, () => trackRows(p)),
       ...section('achievements', SECTIONS.achievements + (ach ? ` (${ach.unlocked.length}/${ach.total})` : ''), achievementsSection));
   };
 

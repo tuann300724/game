@@ -9,7 +9,7 @@ import math
 import random
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
@@ -20,6 +20,7 @@ from app.services.environment import WeatherTimeline, game_clock, season_at
 from app.services.errors import GameError
 from app.services.game_data import HOME_MAP, TOWN_MAPS, get_game_data
 from app.services.inventory_service import BagLoad, bag_load, change_coins, quantity_of, remove_item
+from app.services.progression import TOTAL, benefits, levels_of
 from app.services.rate_limit import cooldowns
 
 rng: random.Random = random.SystemRandom()
@@ -41,6 +42,7 @@ class Settled:
     effects: list[StatusEffect]
     now: datetime
     load: BagLoad
+    levels: dict[str, int]  # cấp Tổng và các kỹ năng
     faint_fee: int | None = None  # khác None nếu vừa ngất trong lần tính này
 
 
@@ -128,11 +130,11 @@ def _effects(db: Session, character_id: int, now: datetime) -> list[StatusEffect
     ))
 
 
-def _state(row: CharacterVitals, effects: list[StatusEffect], load: BagLoad) -> sim.State:
+def _state(row: CharacterVitals, effects: list[StatusEffect], load: BagLoad, levels: dict[str, int]) -> sim.State:
     data = get_game_data()
     known = {i.id for i in data.illnesses.illnesses}
     state = sim.State(row.stamina, row.health, row.body_temp, row.wetness, row.cold_minutes, row.resting, row.relaxed,
-                      heavy=load.heavy)
+                      heavy=load.heavy, walk_less=benefits(TOTAL, levels[TOTAL])["walk_stamina_less"])
     for e in effects:
         if e.category == "illness" and e.kind in known:
             state.illnesses.append(sim.Illness(e.kind, e.severity, e.progress_minutes, e.untreated_minutes))
@@ -184,10 +186,11 @@ def settle(db: Session, character: Character) -> Settled:
         row.resting = "idle"
     exposure = exposure_of(character, row, now)
     load = bag_load(db, character.id)
-    state = _state(row, effects, load)
+    levels = levels_of(db, character)
+    state = _state(row, effects, load, levels)
     sim.advance(data, state, clothing(character, effects, now), exposure, air_at, row.last_tick_at, now, rng)
     row.last_tick_at = max(now, row.last_tick_at)
-    s = Settled(row, state, exposure, air_at(now), effects, now, load)
+    s = Settled(row, state, exposure, air_at(now), effects, now, load, levels)
     if state.fainted:
         _faint(db, character, s)
     else:
@@ -279,7 +282,7 @@ def payload(s: Settled) -> dict[str, Any]:
         "emotion": _emotion(state, temp),
         "exhausted": state.stamina < data.vitals.stamina.exhausted_below,
         "speed_mult": sim.speed_mult(data, state),
-        "action_mult": sim.action_mult(data, state),
+        "work": {key: work_of(state, s.levels, key)._asdict() for key, act in data.stamina_costs.actions.items() if act.skill},
         "warnings": [{"id": k, "text": data.vitals.warnings[k]} for k, on in active.items() if on],
         "buffs": [{"id": e.kind, "ends_at": e.ends_at.isoformat() + "Z"} for e in s.effects if e.category == "buff" and e.ends_at],
         "load": {"name": s.load.name, "level": s.load.level, "weight": round(s.load.weight, 2), "max_weight": s.load.max_weight,
@@ -296,15 +299,32 @@ def snapshot(db: Session, character: Character) -> dict[str, Any]:
     now = clock.utcnow()
     if row is not None and 0 <= (now - row.last_tick_at).total_seconds() < _FRESH_SECONDS:
         effects = _effects(db, character.id, now)
-        load = bag_load(db, character.id)
-        return payload(Settled(row, _state(row, effects, load), exposure_of(character, row, now), air_at(now), effects, now, load))
+        load, levels = bag_load(db, character.id), levels_of(db, character)
+        return payload(Settled(row, _state(row, effects, load, levels), exposure_of(character, row, now), air_at(now), effects, now,
+                               load, levels))
     s = settle(db, character)
     db.commit()
     return payload(s)
 
 
 # ---------- Hành động tốn thể lực ----------
-def spend(db: Session, character: Character, action: str, cooldown: str) -> None:
+class Work(NamedTuple):
+    """Một lần làm việc lúc này: tốn bao nhiêu thể lực và bao nhiêu giây. Client hiện và chờ theo đúng hai số này."""
+
+    cost: float
+    seconds: float
+
+
+def work_of(state: sim.State, levels: dict[str, int], action: str) -> Work:
+    data = get_game_data()
+    act = data.stamina_costs.actions[action]
+    perks = benefits(act.skill, levels[act.skill]) if act.skill else {}
+    base = data.actions.cooldowns_seconds[act.cooldown] if act.cooldown else 0
+    return Work(round(act.cost * sim.stamina_mult(data, state) * (1 - perks.get("stamina_less", 0)), 4),
+                round(base * sim.action_mult(data, state) * (1 - perks.get("action_faster", 0)), 3))
+
+
+def spend(db: Session, character: Character, action: str) -> None:
     """Kiểm tra sức khỏe và trừ thể lực cho một hành động lao động. Gọi TRƯỚC khi thay đổi dữ liệu khác."""
     data = get_game_data()
     s = settle_or_faint(db, character)
@@ -316,10 +336,11 @@ def spend(db: Session, character: Character, action: str, cooldown: str) -> None
             if sim.symptomatic(data, ill) and action in data.illnesses.get(ill.kind).stage(ill.severity).blocks:
                 name = data.stamina_costs.actions[action].name.lower()
                 raise GameError("TOO_SICK", f"Bạn đang {data.illnesses.get(ill.kind).name.lower()}, chưa {name} được đâu.", 409)
-    slow = sim.action_mult(data, state)
-    if slow > 1:
-        cooldowns.extend(cooldown, character.id, slow - 1)
-    state.stamina = sim.clamp(state.stamina - data.stamina_costs.actions[action].cost * sim.stamina_mult(data, state))
+    work = work_of(state, s.levels, action)
+    cooldown = data.stamina_costs.actions[action].cooldown
+    if cooldown:
+        cooldowns.scale(cooldown, character.id, work.seconds / data.actions.cooldowns_seconds[cooldown])
+    state.stamina = sim.clamp(state.stamina - work.cost)
     state.resting = "idle"
     s.row.last_work_at = s.now
     _store(db, s)

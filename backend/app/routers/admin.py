@@ -11,14 +11,17 @@ from app.models import User
 from app.routers.deps import get_current_user
 from app.schemas.admin import (
     AdminFlagRequest,
+    AnnouncementRequest,
     BanRequest,
     CoinAdjustRequest,
     DeleteUserRequest,
     ExpAdjustRequest,
+    GiftManyRequest,
+    GiftRequest,
     PasswordResetRequest,
     SetLevelRequest,
 )
-from app.services import admin_service
+from app.services import admin_service, news_service
 from app.services.errors import GameError
 from app.services.rate_limit import rate_limiter
 
@@ -91,13 +94,48 @@ def adjust_exp(user_id: int, body: ExpAdjustRequest, admin: User = Depends(requi
                db: Session = Depends(get_db)) -> dict[str, Any]:
     if body.delta == 0:
         raise GameError("VALIDATION_ERROR", "Số kinh nghiệm thay đổi phải khác 0.", 422)
-    return {"ok": True, "user": admin_service.adjust_exp(db, admin, user_id, body.delta, body.reason)}
+    return {"ok": True, "user": admin_service.adjust_exp(db, admin, user_id, body.delta, body.reason, body.track)}
 
 
 @router.post("/users/{user_id}/level")
 def set_level(user_id: int, body: SetLevelRequest, admin: User = Depends(require_admin),
               db: Session = Depends(get_db)) -> dict[str, Any]:
-    return {"ok": True, "user": admin_service.set_level(db, admin, user_id, body.level, body.reason)}
+    return {"ok": True, "user": admin_service.set_level(db, admin, user_id, body.level, body.reason, body.track)}
+
+
+@router.post("/users/{user_id}/gift")
+def gift_user(user_id: int, body: GiftRequest, admin: User = Depends(require_admin),
+              db: Session = Depends(get_db)) -> dict[str, Any]:
+    return {"ok": True, "user": admin_service.gift_user(db, admin, user_id, body.message, body.coins,
+                                                        [i.model_dump() for i in body.items])}
+
+
+@router.post("/gifts")
+def gift_many(body: GiftManyRequest, admin: User = Depends(require_admin), db: Session = Depends(get_db)) -> dict[str, Any]:
+    return {"ok": True, "sent": admin_service.gift_many(db, admin, body.target, body.message, body.coins,
+                                                        [i.model_dump() for i in body.items])}
+
+
+@router.get("/gifts/catalog")
+def gift_catalog(_admin: User = Depends(require_admin)) -> dict[str, Any]:
+    return {"ok": True, "items": list(news_service.gift_catalog().values())}
+
+
+@router.get("/announcements")
+def announcements(_admin: User = Depends(require_admin), db: Session = Depends(get_db)) -> dict[str, Any]:
+    return {"ok": True, "announcements": news_service.active_announcements(db)}
+
+
+@router.post("/announcements")
+def announce(body: AnnouncementRequest, admin: User = Depends(require_admin), db: Session = Depends(get_db)) -> dict[str, Any]:
+    return {"ok": True, "announcement": admin_service.announce(db, admin, **body.model_dump())}
+
+
+@router.post("/announcements/{announcement_id}/delete")
+def remove_announcement(announcement_id: int, admin: User = Depends(require_admin),
+                        db: Session = Depends(get_db)) -> dict[str, Any]:
+    admin_service.remove_announcement(db, admin, announcement_id)
+    return {"ok": True}
 
 
 @router.post("/users/{user_id}/delete")

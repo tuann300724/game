@@ -269,7 +269,8 @@ def test_nothing_is_free(player: Player) -> None:
     data = get_game_data()
     assert player.gifted == {"hair_style:classic", "hair_color:chestnut", "outfit:tee", "bottom:jeans", "shoes:white"}
     sold = {e.code for s in data.shops.shops for e in s.catalog}
-    assert {c for c in data.wear if not c.endswith(":none")} <= sold
+    uniforms = {c for job in data.jobs.jobs.values() for c in job.uniforms.values()}  # tặng khi lên bậc nghề
+    assert {c for c in data.wear if not c.endswith(":none")} <= sold | uniforms
     player.go_home()
     assert player.wear("outfit:hoodie").json()["error_code"] == "NOT_OWNED"
     player.give("outfit:dress", "outfit:hoodie", "bottom:leggings")

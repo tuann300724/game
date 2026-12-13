@@ -1,5 +1,6 @@
 // Đồng hồ ngày/đêm + thời tiết phía client: lấy từ server rồi nội suy giữa các lần đồng bộ.
 import { api } from '../api/client.js';
+import { wetnessAt } from './puddles.js';
 import { setServerTime } from './serverTime.js';
 
 const SYNC_MS = 60000;
@@ -64,6 +65,12 @@ export class EnvironmentClock extends EventTarget {
     const w = this.base?.weather ?? { id: 'sunny', name: 'Nắng' };
     // Server bản cũ chưa gửi variant/icon
     return { variant: w.id === 'sunny' ? 'clear' : w.id, icon: '🌤️', ...w };
+  }
+
+  /** Mặt đất đang ướt cỡ nào 0..1 (tạnh mưa rồi vẫn còn ướt một lúc). */
+  wetness() {
+    if (!this.base) return 0;
+    return wetnessAt(this.base.rain, Date.parse(this.base.server_time) + performance.now() - this.syncedAt);
   }
 
   get raining() {

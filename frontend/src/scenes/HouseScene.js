@@ -18,6 +18,7 @@ import { MARGIN, doorPix, housePlanCanvas, lintelPix, railPix } from '../systems
 import { music } from '../systems/music.js';
 import { getSettings } from '../systems/settings.js';
 import { isTouchDevice } from '../systems/joystick.js';
+import { attachTeleport } from '../systems/teleport.js';
 import { uiIcon } from '../systems/uiIcons.js';
 import { createActionButton } from '../ui/actionButton.js';
 import { createDecorDock, createLayoutSheet, createStorageSheet, createStyleSheet, iconButton } from '../ui/decorUI.js';
@@ -72,6 +73,7 @@ export class HouseScene extends Phaser.Scene {
     this.focus = null;
     this.overview = false;
     this.changing = false;
+    this.warping = false;
     this.climbed = false;
     this.mapBtn = null;
     this.mapCell = null;
@@ -453,6 +455,17 @@ export class HouseScene extends Phaser.Scene {
       this.overview = true; // người chơi muốn nhìn cả tầng: giữ vậy tới khi ra khỏi nhà
       this.fitCamera();
     }, { cls: 'house-btn house-fit' });
+    attachTeleport(this, {
+      mount: (el) => actions.prepend(el),
+      blocked: () => (this.decorMode && 'Đang trang trí nhà, lưu hoặc hủy xong rồi đi nhé.') || ((this.changing || !this.ready) && 'Đang đi cầu thang, đợi chút nhé.'),
+      onStart: () => {
+        if (this.pose) this.standUp();
+        this.warping = true;
+      },
+      onFail: () => {
+        this.warping = false;
+      },
+    });
     this.ui.append(this.topBar, this.fitBtn);
 
     this.moveInput = new MoveInput(this, this.ui);
@@ -894,6 +907,7 @@ export class HouseScene extends Phaser.Scene {
       this.netListeners.push([type, handler]);
     };
     on('snapshot', (m) => this.remotes.onSnapshot(m));
+    on('warp', (m) => this.remotes.warpOut(m.id));
     on('gone', (m) => m.ids.forEach((id) => this.remotes.remove(id)));
     on('welcome', () => this.enterRoom());
     this.enterRoom();
@@ -906,7 +920,7 @@ export class HouseScene extends Phaser.Scene {
   }
 
   sendState() {
-    if (!this.player || this.changing) return;
+    if (!this.player || this.changing || this.warping) return;
     let anim = 'idle';
     if (this.pose) anim = this.pose;
     else if (this.player.anims.isPlaying) anim = 'walk';

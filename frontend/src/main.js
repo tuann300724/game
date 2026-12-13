@@ -6,12 +6,14 @@ import { HouseScene } from './scenes/HouseScene.js';
 import { IslandViewScene } from './scenes/IslandViewScene.js';
 import { LoginScene } from './scenes/LoginScene.js';
 import { RideScene } from './scenes/RideScene.js';
+import { TowerScene } from './scenes/TowerScene.js';
 import { ShopScene } from './scenes/ShopScene.js';
 import { WorldScene } from './scenes/WorldScene.js';
 import { audio } from './systems/audio.js';
 import { connection } from './systems/connection.js';
 import { music } from './systems/music.js';
 import { realtime } from './systems/net.js';
+import { stopScenes } from './systems/scenes.js';
 import { vitals } from './systems/vitals.js';
 
 const game = new Phaser.Game({
@@ -24,24 +26,25 @@ const game = new Phaser.Game({
     height: window.innerHeight,
   },
   render: { antialias: true },
-  scene: [BootScene, LoginScene, CreateCharacterScene, WorldScene, HouseScene, IslandViewScene, ShopScene, RideScene],
+  scene: [BootScene, LoginScene, CreateCharacterScene, WorldScene, HouseScene, IslandViewScene, ShopScene, RideScene, TowerScene],
 });
-
-/** Tắt mọi cảnh, gồm cả cảnh đang tạm dừng (Sảnh khi người chơi ở trong tiệm / ngắm đảo). */
-function stopScenes() {
-  // Dừng ngay qua SceneManager: scene.scene.stop() chỉ xếp hàng, sẽ tắt luôn cảnh vừa khởi động lại
-  for (const { scene } of game.scene.getScenes(false)) {
-    if (scene.isActive() || scene.isPaused() || scene.isSleeping()) game.scene.stop(scene.key);
-  }
-}
 
 // Nhân vật ngất: server đã chuyển chỗ, dựng lại thế giới ở nơi tỉnh dậy
 vitals.addEventListener('faint', async (e) => {
   const { character } = await api.myCharacter().catch(() => ({}));
   if (!character) return;
   game.registry.set('character', character);
-  stopScenes();
+  stopScenes(game);
   game.scene.start('World', { welcome: e.detail.message });
+});
+
+// Quản trị viên vừa chỉnh xu hoặc cấp của mình: tải lại nhân vật, đang ở cảnh nào cũng được
+realtime.addEventListener('profile', async () => {
+  const { character } = await api.myCharacter().catch(() => ({}));
+  if (!character) return;
+  const world = game.scene.getScene('World');
+  if (world.scene.isActive() || world.scene.isPaused()) world.setCharacter(character);
+  else game.registry.set('character', { held: game.registry.get('character')?.held, ...character });
 });
 
 // Hết phiên / token sai: quay về màn đăng nhập (chỉ xử lý một lần mỗi lượt)
@@ -51,7 +54,7 @@ netEvents.addEventListener('unauthorized', (e) => {
   handlingUnauthorized = true;
   realtime.disconnect();
   clearToken();
-  stopScenes();
+  stopScenes(game);
   game.scene.start('Login', { message: e.detail?.message ?? 'Phiên đăng nhập đã hết hạn.' });
   setTimeout(() => {
     handlingUnauthorized = false;

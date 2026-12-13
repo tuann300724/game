@@ -1,14 +1,18 @@
 // Gió: cây cối, bụi cỏ, hoa, cây trồng đung đưa theo từng đợt gió lướt qua bản đồ; khói bếp bay theo gió.
 // Mỗi vật được vẽ sẵn một dải khung nghiêng theo từng hàng điểm ảnh nên vẫn sắc nét pixel, lúc chạy chỉ đổi khung.
 import { Pix, hash, pixTexture, ramp } from './pixelKit.js';
+import { getSettings } from './settings.js';
 
-const MIN_LEAN = -4; // gió thổi sang trái
-const MAX_LEAN = 2;
+export const MIN_LEAN = -6; // gió thổi sang trái
+export const MAX_LEAN = 2;
 const LEANS = (MAX_LEAN - MIN_LEAN) * 2 + 1; // mỗi nấc nửa điểm ảnh
 const UPRIGHT = -MIN_LEAN * 2; // khung đứng thẳng
 const TICK_MS = 90;
 
-/** Người chơi bật "giảm chuyển động" trong máy. */
+/** Người chơi tắt "Cây cối, sinh vật chuyển động theo gió" trong Cài đặt. */
+export const natureStill = () => getSettings().nature === false;
+
+/** Máy bật "giảm chuyển động": chỉ dùng để tắt thứ chói mắt như tia chớp. */
 export const calmMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
@@ -19,7 +23,7 @@ export const calmMotion = () => window.matchMedia('(prefers-reduced-motion: redu
 export function leanAt(clock, x, y, wind) {
   const own = hash(Math.round(x), Math.round(y), 71) * 2.4; // mỗi cây lệch nhịp một chút
   const wave = 0.65 * Math.sin(clock + x * 0.014 + y * 0.006 + own * 0.5) + 0.35 * Math.sin(clock * 2.3 + own * 3);
-  return Math.max(MIN_LEAN, Math.min(MAX_LEAN, wind * (wave * 1.6 - 0.8)));
+  return Math.max(MIN_LEAN, Math.min(MAX_LEAN, wind * (wave * 2.1 - 1)));
 }
 
 /** Xô nhẹ các cụm lá bên trong tán (không đụng viền) để lá lấp lánh khi có gió. */
@@ -86,7 +90,9 @@ export class Breeze {
     this.target = 0.6;
     this.clock = 0;
     this.wait = 0;
-    this.calm = calmMotion();
+    this.gust = 0; // cơn gió giật 0..1, dâng lên rồi lắng xuống
+    this.gustTo = 0;
+    this.gustWait = 3000;
     const tick = (_time, delta) => this.update(delta);
     scene.events.on('update', tick);
     scene.events.once('shutdown', () => scene.events.off('update', tick));
@@ -94,6 +100,11 @@ export class Breeze {
 
   setWind(wind) {
     this.target = wind;
+  }
+
+  /** Sức gió lúc này, tính cả cơn giật. */
+  get force() {
+    return this.wind * (1 + this.gust * 0.75);
   }
 
   /**
@@ -116,17 +127,26 @@ export class Breeze {
 
   update(delta) {
     this.wind += (this.target - this.wind) * Math.min(1, delta / 2500);
-    this.clock += (delta / 1000) * (0.9 + this.wind * 0.9);
+    this.gustWait -= delta;
+    if (this.gustWait <= 0) {
+      const rising = this.gustTo === 0;
+      this.gustTo = rising ? 0.45 + Math.random() * 0.55 : 0;
+      this.gustWait = rising ? 1100 + Math.random() * 1700 : (2500 + Math.random() * 6000) / (0.5 + this.wind);
+    }
+    this.gust += (this.gustTo - this.gust) * Math.min(1, delta / 650);
+    const { force } = this;
+    this.clock += (delta / 1000) * (0.9 + force * 0.9);
     this.wait -= delta;
-    if (this.wait > 0 || this.calm) return;
+    if (this.wait > 0) return;
+    const still = natureStill();
     this.wait = TICK_MS;
     const v = this.scene.cameras.main.worldView;
-    const flutter = this.clock * (1 + this.wind);
+    const flutter = this.clock * (1 + force);
     for (const [img, old] of this.items) {
       if (!img.visible || img.x < v.x - 60 || img.x > v.right + 60 || img.y < v.y - 10 || img.y > v.bottom + 90) continue;
-      const lean = leanAt(this.clock, img.x, img.y, this.wind) * (img.flipX ? -1 : 1);
+      const lean = still ? 0 : leanAt(this.clock, img.x, img.y, force) * (img.flipX ? -1 : 1);
       const at = Math.round((Math.max(MIN_LEAN, Math.min(MAX_LEAN, lean)) - MIN_LEAN) * 2);
-      const rustle = Math.floor(flutter + hash(Math.round(img.x), Math.round(img.y), 73) * 2) % 2;
+      const rustle = still ? 0 : Math.floor(flutter + hash(Math.round(img.x), Math.round(img.y), 73) * 2) % 2;
       const frame = at + rustle * LEANS;
       if (frame === old) continue;
       img.setFrame(frame, false, false);
