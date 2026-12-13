@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from app.services.environment import WeatherTimeline, game_clock, hour_in_ranges
+from app.services.environment import WeatherTimeline, environment_payload, game_clock, hour_in_ranges, season_at
 from app.services.farming_service import GrowthState, settle_growth, stage_index
 from app.services.fishing_service import fish_probabilities, roll_fish
 from app.services.game_data import CropDef, FarmingRules, get_game_data
@@ -157,5 +157,18 @@ def test_clock_and_weather_are_deterministic() -> None:
     assert tl.next_change(t) == datetime(2026, 12, 2, 14, 0)
     kinds = Counter(tl.weather_at(t + timedelta(hours=h)) for h in range(2000))
     assert 0.2 < kinds["rain"] / 2000 < 0.4  # gần với chance 0.3
+
+    # Kiểu cụ thể (mưa phùn, sương mù...) luôn thuộc đúng loại gốc, đúng mùa, đúng giờ; kiểu nào cũng có lúc xuất hiện
+    seen = set()
+    for h in range(24 * 7 * 4 * 6):
+        at = t + timedelta(hours=h)
+        v = tl.variant_at(at)
+        seen.add(v.id)
+        assert v in tl.variants[tl.weather_at(at)]
+        assert not v.seasons or season_at(at, env).id in v.seasons
+        assert not v.hours or hour_in_ranges(game_clock(tl.slot_start(tl.slot_index(at)), env).hour_float, v.hours)
+    assert seen == {v.id for w in env.weather.types for v in w.variants}
+    payload = environment_payload(t, env)["weather"]
+    assert payload["id"] == tl.weather_at(t) and payload["variant"] == tl.variant_at(t).id
 
     assert hour_in_ranges(23, [(19, 5)]) and hour_in_ranges(3, [(19, 5)]) and not hour_in_ranges(12, [(19, 5)])

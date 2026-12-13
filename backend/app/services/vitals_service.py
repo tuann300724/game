@@ -47,7 +47,9 @@ class Settled:
 # ---------- Hoàn cảnh ----------
 def air_at(t: datetime) -> sim.Air:
     cfg = get_game_data().environment
-    return sim.Air(season_at(t, cfg).id, game_clock(t, cfg).hour_float, WeatherTimeline(cfg).weather_at(t))
+    timeline = WeatherTimeline(cfg)
+    kind = timeline.variant_at(t)
+    return sim.Air(season_at(t, cfg).id, game_clock(t, cfg).hour_float, timeline.weather_at(t), kind.temp, kind.wet)
 
 
 def outdoor_temperature(now: datetime, map_id: str | None = None) -> float:

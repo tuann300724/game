@@ -84,7 +84,7 @@ export function openSettings(actions) {
         updateSettings({ music: v });
       }),
       musicRow,
-      slider('Tiếng mưa', s.rainVolume, (v) => updateSettings({ rainVolume: v })),
+      slider('Tiếng mưa gió', s.rainVolume, (v) => updateSettings({ rainVolume: v })),
       muteBtn,
       h('div', { class: 'section-title' }, 'Hiển thị'),
       toggle('Hiện bong bóng chat trên đầu', s.showBubbles, (v) => updateSettings({ showBubbles: v })),

@@ -28,7 +28,7 @@ export class EnvironmentClock extends EventTarget {
 
   async sync() {
     try {
-      const prevWeather = this.base?.weather?.id;
+      const prevWeather = this.base?.weather?.variant;
       this.base = await api.environment(this.mapId);
       this.syncedAt = performance.now();
       setServerTime(this.base.server_time);
@@ -36,7 +36,7 @@ export class EnvironmentClock extends EventTarget {
       clearTimeout(this.changeTimer);
       const ms = new Date(this.base.next_weather_change_at).getTime() - new Date(this.base.server_time).getTime();
       if (ms > 0 && ms < 6 * 3600 * 1000) this.changeTimer = setTimeout(() => this.sync(), ms + 1500);
-      this.dispatchEvent(new CustomEvent('update', { detail: { weatherChanged: prevWeather !== this.base.weather.id } }));
+      this.dispatchEvent(new CustomEvent('update', { detail: { weatherChanged: prevWeather !== this.base.weather.variant } }));
     } catch {
       // Mất mạng: ConnectionMonitor đã hiện banner; tiếp tục nội suy với dữ liệu cũ
     }
@@ -59,8 +59,11 @@ export class EnvironmentClock extends EventTarget {
     return this.phases.find((p) => h >= p.start_hour && h < p.end_hour) ?? this.phases[0];
   }
 
+  /** id: loại gốc (sunny, rain, snow, cold_wind) cho luật chơi; variant: kiểu cụ thể để vẽ. */
   weather() {
-    return this.base?.weather ?? { id: 'sunny', name: 'Nắng' };
+    const w = this.base?.weather ?? { id: 'sunny', name: 'Nắng' };
+    // Server bản cũ chưa gửi variant/icon
+    return { variant: w.id === 'sunny' ? 'clear' : w.id, icon: '🌤️', ...w };
   }
 
   get raining() {
@@ -74,9 +77,8 @@ export class EnvironmentClock extends EventTarget {
     const mm = String(Math.floor((h % 1) * 60)).padStart(2, '0');
     const phaseIcon = { night: '🌙', dawn: '🌅', day: '☀️', dusk: '🌇' }[this.phase().id] ?? '🕒';
     const w = this.weather();
-    const icon = { rain: '🌧️', snow: '🌨️', cold_wind: '🌬️' }[w.id] ?? '🌤️';
     const season = this.base ? ` · ${this.base.season.name}` : '';
     const temp = this.base ? ` ${Math.round(this.base.temperature)}°C` : '';
-    return `${phaseIcon} ${hh}:${mm}${season} · ${icon} ${w.name}${temp}`;
+    return `${phaseIcon} ${hh}:${mm}${season} · ${w.icon} ${w.name}${temp}`;
   }
 }

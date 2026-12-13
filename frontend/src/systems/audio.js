@@ -7,6 +7,7 @@ class AudioFX {
   constructor() {
     this.ctx = null;
     this.master = null;
+    this._loops = {}; // tiếng nền đang chạy: mưa, gió
     this.muted = localStorage.getItem(MUTE_KEY) === '1';
   }
 
@@ -33,7 +34,7 @@ class AudioFX {
   /** Áp lại âm lượng khi người chơi kéo thanh trượt trong Cài đặt. */
   applySettings() {
     if (this.master) this.master.gain.value = this.masterLevel();
-    if (this._rain) this._rain.gain.gain.setTargetAtTime(0.1 * getSettings().rainVolume, this.ctx.currentTime, 0.2);
+    for (const { gain, level } of Object.values(this._loops)) gain.gain.setTargetAtTime(level * getSettings().rainVolume, this.ctx.currentTime, 0.2);
   }
 
   setMuted(muted) {
@@ -235,30 +236,67 @@ class AudioFX {
     [523, 659, 784, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.16, { type: 'triangle', volume: 0.3, delay: i * 0.09 }));
   }
 
-  /** Bật/tắt tiếng mưa nền (tiếng ồn lọc thấp, lặp vô hạn). */
-  rain(on) {
-    if (!on) {
-      if (this._rain) {
-        const { src, gain } = this._rain;
-        gain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.4);
-        src.stop(this.ctx.currentTime + 1.5);
-        this._rain = null;
-      }
+  /** Tiếng nền lặp vô hạn từ tiếng ồn qua bộ lọc; level 0 = tắt dần. */
+  ambience(name, level, { type, freq, q = 1, sway = 0 }) {
+    const old = this._loops[name];
+    if (!level) {
+      if (!old) return;
+      const t = this.ctx.currentTime;
+      old.gain.gain.setTargetAtTime(0.0001, t, 0.4);
+      for (const n of old.nodes) n.stop(t + 2);
+      delete this._loops[name];
       return;
     }
-    if (this._rain || !this.ensure()) return;
+    if (!this.ensure()) return;
+    const now = this.ctx.currentTime;
+    const volume = level * getSettings().rainVolume;
+    if (old) {
+      old.level = level;
+      old.gain.gain.setTargetAtTime(volume, now, 0.8);
+      return;
+    }
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer();
     src.loop = true;
     const filter = this.ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 1400;
+    filter.type = type;
+    filter.frequency.value = freq;
+    filter.Q.value = q;
     const gain = this.ctx.createGain();
     gain.gain.value = 0.0001;
-    gain.gain.setTargetAtTime(0.1 * getSettings().rainVolume, this.ctx.currentTime, 0.8);
+    gain.gain.setTargetAtTime(volume, now, 0.8);
     src.connect(filter).connect(gain).connect(this.master);
-    src.start();
-    this._rain = { src, gain };
+    const nodes = [src];
+    if (sway) {
+      // Cao độ lên xuống chậm: nghe như từng đợt gió rít
+      const lfo = this.ctx.createOscillator();
+      const depth = this.ctx.createGain();
+      lfo.frequency.value = 0.17;
+      depth.gain.value = sway;
+      lfo.connect(depth).connect(filter.frequency);
+      nodes.push(lfo);
+    }
+    for (const n of nodes) n.start();
+    this._loops[name] = { nodes, gain, level };
+  }
+
+  /** Tiếng mưa nền; 0 = tắt, 1 = mưa thường, lớn hơn = mưa to. */
+  rain(level) {
+    this.ambience('rain', level * 0.1, { type: 'lowpass', freq: 1400 });
+  }
+
+  /** Tiếng gió rít; 0 = tắt. */
+  wind(level) {
+    this.ambience('wind', level * 0.09, { type: 'bandpass', freq: 420, q: 2.2, sway: 190 });
+  }
+
+  /** Sấm ì ầm từ xa. */
+  thunder() {
+    const v = getSettings().rainVolume;
+    if (!v) return;
+    this.noise(0.5, { freq: 420, q: 0.6, volume: 0.5 * v, type: 'lowpass', sweepTo: 120 });
+    this.noise(1.9, { freq: 190, q: 0.8, volume: 0.8 * v, type: 'lowpass', sweepTo: 55, delay: 0.12 });
+    this.noise(1.4, { freq: 130, q: 0.8, volume: 0.45 * v, type: 'lowpass', sweepTo: 50, delay: 0.9 });
   }
 }
 

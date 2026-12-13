@@ -235,7 +235,7 @@ export function shopTexture(scene, b, tile) {
     const kind = hash(b.x, b.y, 8) > 0.5 ? 'logs' : 'plaster';
     drawWall(p, 5, H - wallH, W - 10, wallH, b.wall, kind);
     drawFoundation(p, 5, H - 7, W - 10);
-    drawChimney(p, hash(b.x, b.y, 9) > 0.5 ? W - 30 : 18, 0, 20);
+    drawChimney(p, shopChimneyX(b, W) - 6, 0, 20);
     drawRoof(p, 0, 6, W, roofH, 14, b.roof);
     for (const x of [13, W - 29]) drawWindow(p, x, H - wallH + 24, 16, 16, b.roof, true);
     drawDoor(p, W / 2, H - 1);
@@ -250,6 +250,9 @@ export function shopTexture(scene, b, tile) {
     return p;
   });
 }
+
+/** Tâm ống khói cửa hàng (px từ mép trái tranh rộng W). */
+export const shopChimneyX = (b, W) => (hash(b.x, b.y, 9) > 0.5 ? W - 24 : 24);
 
 /** Quầng sáng vàng ở các cửa sổ (đặt chồng lên nhà với blend ADD vào ban đêm). */
 export function drawHouseGlow(ctx, style, lotW, tile = 32) {

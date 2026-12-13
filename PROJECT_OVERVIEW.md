@@ -262,7 +262,11 @@ Nhà chính, Vườn rau (39 ô ruộng), Ao cá, Bến thuyền. Người mới
 
 - Giờ trong game bằng **giờ Việt Nam thực** (UTC+7). Có đêm, bình minh 5–7h, ngày, hoàng hôn 17–19h.
 - 4 mùa, mỗi mùa 7 ngày. Nhiệt độ nền: xuân 23 °C, hạ 30, thu 21, đông 8.
-- Thời tiết đổi theo khung 60 phút: nắng, mưa; mùa đông có thêm tuyết và gió lạnh.
+- Thời tiết đổi theo khung 60 phút, gồm 4 loại gốc dùng cho luật chơi (nắng, mưa, tuyết, gió lạnh) và 16 kiểu cụ thể:
+  - Nắng: nắng đẹp, trời sao, nhiều mây, gió mát, sương mù, nắng gắt (hạ), mưa hoa (xuân), lá vàng bay (thu), sao băng (đêm).
+  - Mưa: mưa, mưa phùn, giông bão, mưa cầu vồng. Tuyết: tuyết, bão tuyết. Gió lạnh.
+- Kiểu cụ thể chỉ đổi hình ảnh, âm thanh, nhiệt độ và tốc độ bị ướt; ruộng và cá vẫn tính theo loại gốc. Thêm kiểu mới: `data/environment.json` + bảng `KINDS` trong `weatherFx.js`.
+- Cây, cỏ, hoa, cây trồng đung đưa theo sức gió của thời tiết (`breeze.js`); có bướm, chim, đom đóm, lá rơi (`wildlife.js`). Máy bật "giảm chuyển động" thì các phần này tắt.
 - Tất cả tính từ thời gian và seed nên mọi người thấy giống nhau, không cần lưu database.
 
 ---

@@ -1,6 +1,7 @@
 // Dựng bản đồ lên scene: mặt đất (terrain.js) + vật thể có chiều sâu (pixelProps.js, houseArt.js).
+import { Breeze, growMeadow } from './breeze.js';
 import { cityShopTexture, towerTexture } from './cityArt.js';
-import { SIGNS, SIGN_COLORS, shopTexture } from './houseArt.js';
+import { SIGNS, SIGN_COLORS, shopChimneyX, shopTexture } from './houseArt.js';
 import { hash } from './pixelKit.js';
 import { HILL_RISE, TREES, boatTexture, fenceTexture, fountainTexture, hillTexture, peakTexture, propTexture, rockTexture, treeTextures, waveAnim } from './pixelProps.js';
 import { addShoreWaves } from './shoreWaves.js';
@@ -18,6 +19,9 @@ function groundTextures(scene, world, key) {
   }
   return webgl;
 }
+
+// Màu lá rơi theo loại cây (thông, dừa không rụng lá)
+const LEAF_TINT = { tree_oak: 0x8fd58f, tree_lime: 0xb9e58c, tree_apple: 0x8ad0a0, tree_sakura: 0xffc2d6 };
 
 /** Gom các ô đồi 'n' thành từng khối chữ nhật (trả về danh sách {x, y, w, h} theo ô). */
 function hillBlocks(rows) {
@@ -96,6 +100,12 @@ export function buildWorld(scene, world, groundKey = `ground_${world.map_id}`) {
 
   // 4) Vật thể có chiều sâu (sắp theo y để nhân vật đi trước/sau)
   treeTextures(scene);
+  const breeze = new Breeze(scene);
+  growMeadow(scene, world, breeze);
+  const tree = (img, key, root = 18) => {
+    if (LEAF_TINT[key]) breeze.trees.push({ x: img.x, y: img.y, tint: LEAF_TINT[key] });
+    return breeze.sway(img, key, { root });
+  };
   const stand = (x, bottom, key, depth = bottom) => scene.add.image(Math.round(x), bottom, key).setOrigin(0.5, 1).setDepth(depth);
   const at = (ch, x, y) => (rows[y]?.[x] === ch ? 1 : 0);
   for (let ty = 0; ty < world.height; ty++) {
@@ -108,9 +118,9 @@ export function buildWorld(scene, world, groundKey = `ground_${world.map_id}`) {
         // Cây cùng loại mọc thành cụm
         const grove = hash(tx >> 2, ty >> 2, 98);
         const kind = r > 0.72 ? Math.floor(hash(tx, ty, 97) * TREES.length) : Math.floor(grove * TREES.length);
-        stand(cx + (r - 0.5) * 6, bottom + 3, TREES[kind], bottom);
+        tree(stand(cx + (r - 0.5) * 6, bottom + 3, TREES[kind], bottom), TREES[kind]);
       } else if (ch === 'P') {
-        stand(cx, bottom + 2, 'tree_palm', bottom).setFlipX(r > 0.5);
+        tree(stand(cx, bottom + 2, 'tree_palm', bottom).setFlipX(r > 0.5), 'tree_palm', 8);
       } else if (ch === 'R') {
         stand(cx, bottom + 1, rockTexture(scene, r > 0.5 ? 1 : 0), bottom);
       } else if (ch === '^') {
@@ -128,7 +138,8 @@ export function buildWorld(scene, world, groundKey = `ground_${world.map_id}`) {
     const bottom = (b.y + b.h) * s;
     const cx = (b.x + b.w / 2) * s;
     stand(cx, bottom + 3, hillTexture(scene, b.w * s, b.h * s), bottom);
-    stand(cx + (hash(b.x, b.y, 96) > 0.5 ? 1 : -1) * b.w * 7, bottom - HILL_RISE - 16, TREES[hash(b.x, b.y, 95) > 0.5 ? 4 : 1], bottom + 1);
+    const kind = TREES[hash(b.x, b.y, 95) > 0.5 ? 4 : 1];
+    tree(stand(cx + (hash(b.x, b.y, 96) > 0.5 ? 1 : -1) * b.w * 7, bottom - HILL_RISE - 16, kind, bottom + 1), kind);
   }
 
   // 5) Nhà trong làng, cửa hàng ở phố + biển tên
@@ -139,6 +150,7 @@ export function buildWorld(scene, world, groundKey = `ground_${world.map_id}`) {
   for (const b of world.buildings ?? []) {
     const bottom = (b.y + b.h) * s;
     const img = scene.add.image(b.x * s - 4, bottom, b.style === 'city' ? cityShopTexture(scene, b, s, SIGNS[b.name], SIGN_COLORS) : shopTexture(scene, b, s)).setOrigin(0, 1).setDepth(bottom);
+    if (b.style !== 'city') breeze.smoke(img.x + shopChimneyX(b, img.width), bottom - img.height + 2, bottom + 0.5);
     scene.add
       .text(b.x * s + (b.w * s) / 2, bottom - img.height - 2, b.name, {
         fontFamily: 'Quicksand, "Segoe UI", sans-serif',
@@ -154,7 +166,7 @@ export function buildWorld(scene, world, groundKey = `ground_${world.map_id}`) {
   }
 
   // 5b) Đồ trang trí phố: đèn đường, ghế, bồn hoa, biển chỉ đường
-  const glows = drawProps(scene, world);
+  const glows = drawProps(scene, world, breeze);
 
   // 6) Bến thuyền: con thuyền nhỏ bập bềnh + biển chỉ đường
   for (const d of world.docks ?? []) drawDock(scene, world, d);
@@ -165,7 +177,7 @@ export function buildWorld(scene, world, groundKey = `ground_${world.map_id}`) {
   // 8) Gợn sóng trên mặt nước
   addWaves(scene, world);
 
-  return { width: W, height: H, glows };
+  return { width: W, height: H, glows, breeze };
 }
 
 /** Quầng sáng đèn đường (bật về chiều tối/ban đêm). */
@@ -187,7 +199,7 @@ function lampGlowTexture(scene) {
  * Vẽ đồ trang trí trong world.props (không chắn đường). Trả về danh sách quầng sáng đèn để cảnh bật/tắt theo giờ.
  * @returns {Phaser.GameObjects.Image[]}
  */
-function drawProps(scene, world) {
+function drawProps(scene, world, breeze) {
   const s = world.tile_size;
   const glows = [];
   for (const p of world.props ?? []) {
@@ -195,7 +207,8 @@ function drawProps(scene, world) {
     if (!key) continue;
     const cx = p.x * s + s / 2;
     const bottom = p.y * s + s - 2;
-    scene.add.image(cx, bottom + 2, key).setOrigin(0.5, 1).setDepth(bottom);
+    const img = scene.add.image(cx, bottom + 2, key).setOrigin(0.5, 1).setDepth(bottom);
+    if (p.type === 'planter') breeze.sway(img, key, { root: 16 });
     if (p.type === 'lamp') {
       glows.push(scene.add.image(cx, bottom - 46, lampGlowTexture(scene)).setDepth(9.6e5).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0));
     }

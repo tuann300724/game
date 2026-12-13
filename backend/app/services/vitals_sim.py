@@ -31,6 +31,8 @@ class Air:
     season: str
     hour: float
     weather: str
+    temp: float = 0  # chênh lệch nhiệt độ của kiểu thời tiết (nắng gắt, bão tuyết...)
+    wet: float = 1  # hệ số bị ướt (mưa phùn ướt chậm, giông bão ướt nhanh)
 
 
 @dataclass(frozen=True)
@@ -78,7 +80,7 @@ def ambient_temp(cfg: ClimateConfig, air: Air, exp: Exposure) -> float:
     pts = cfg.hour_offsets
     (h0, v0), (h1, v1) = next((a, b) for a, b in zip(pts, pts[1:]) if a[0] <= air.hour <= b[0])
     hour = v0 + (v1 - v0) * (air.hour - h0) / (h1 - h0)
-    return cfg.season_temp[air.season] + hour + cfg.weather_offset[air.weather] + cfg.zone_offset.get(exp.zone or "", 0)
+    return cfg.season_temp[air.season] + hour + cfg.weather_offset[air.weather] + air.temp + cfg.zone_offset.get(exp.zone or "", 0)
 
 
 def target_body_temp(cfg: ClimateConfig, ambient: float, gear: Gear, exp: Exposure, wetness: float) -> float:
@@ -207,7 +209,7 @@ def _step(data: GameData, s: State, gear: Gear, exp: Exposure, air: Air, now: da
     # Độ ướt: mưa/tuyết làm ướt, còn lại thì khô dần
     gain = wet.gain_per_minute.get(air.weather, 0) if exp.place == "outdoor" else 0
     if gain:
-        change = gain * (1 - gear.waterproof / 100)
+        change = gain * air.wet * (1 - gear.waterproof / 100)
     else:
         change = -getattr(wet.dry_per_minute, "sunny" if exp.place == "outdoor" and air.weather == "sunny" else exp.place)
     s.wetness = clamp(s.wetness + change * dt)

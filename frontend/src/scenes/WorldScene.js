@@ -129,14 +129,14 @@ export class WorldScene extends Phaser.Scene {
     this.scale.on('resize', this.applyZoom, this);
 
     // Ruộng, môi trường, câu cá
-    this.farm = new FarmView(this, gameData, this.world, { auto: this.isHome });
+    this.farm = new FarmView(this, gameData, this.world, { auto: this.isHome, breeze: size.breeze });
     if (this.isHome) this.farm.refresh();
     this.finder = new InteractionFinder(gameData, this.farm, this.world);
     this.env = new EnvironmentClock(gameData.environment, character.map_id);
     this.env.addEventListener('update', (e) => this.onEnvironment(e.detail));
     this.env.start();
     this.dayNight = new DayNight(this, size, this.env);
-    this.houses = new HousesView(this, gameData, this.grid, this.env, this.world);
+    this.houses = new HousesView(this, gameData, this.grid, this.env, this.world, { breeze: size.breeze });
     this.houses.refresh();
     this.finder.setHouses(this.houses);
     this.fishing = new FishingController(this, {
@@ -798,10 +798,26 @@ export class WorldScene extends Phaser.Scene {
 
   onEnvironment({ weatherChanged }) {
     if (!weatherChanged || !this.env.ready) return;
-    const note = { snow: 'Tuyết rơi rồi! Mặc áo ấm vào nhé.', cold_wind: 'Gió lạnh đang thổi, nhớ giữ ấm nhé.' }[this.env.weather().id];
-    if (note) toast(note, 'info', 3000);
-    else if (this.env.raining) toast(!this.isHome ? 'Trời đổ mưa rồi — ruộng ở đảo nhà được tưới tự nhiên!' : 'Trời đổ mưa rồi — ruộng được tưới tự nhiên!', 'info', 3000);
-    else toast('Trời tạnh, nắng lên rồi!', 'info', 2500);
+    const { icon, variant } = this.env.weather();
+    const farm = this.isHome ? 'ruộng' : 'ruộng ở đảo nhà';
+    const note = {
+      stars: 'Trời quang, đầy sao!',
+      cloudy: 'Mây kéo về che bớt nắng.',
+      breezy: 'Gió mát thổi về, cây cối rì rào.',
+      fog: 'Sương mù giăng khắp đảo.',
+      heat: 'Nắng gắt quá! Mặc đồ thoáng mát nhé.',
+      petals: 'Mưa hoa rơi khắp đảo, đẹp quá!',
+      leaves: 'Lá vàng bay theo gió thu.',
+      starfall: 'Sao băng kìa, ước một điều đi!',
+      rain: `Trời đổ mưa rồi — ${farm} được tưới tự nhiên!`,
+      drizzle: `Mưa phùn lất phất — ${farm} được tưới tự nhiên!`,
+      storm: `Giông bão tới, dễ ướt lắm — ${farm} được tưới tự nhiên!`,
+      sunshower: `Vừa mưa vừa nắng, có cầu vồng kìa — ${farm} được tưới tự nhiên!`,
+      snow: 'Tuyết rơi rồi! Mặc áo ấm vào nhé.',
+      blizzard: 'Bão tuyết tới rồi, vào nhà hoặc mặc thật ấm nhé!',
+      cold_wind: 'Gió lạnh đang thổi, nhớ giữ ấm nhé.',
+    }[variant] ?? 'Trời nắng đẹp rồi!';
+    toast(`${icon} ${note}`, 'info', 3000);
     if (this.isHome) this.farm.refresh();
   }
 

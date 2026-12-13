@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from app.services.game_data import EnvironmentConfig, PhaseDef, SeasonDef
+from app.services.game_data import EnvironmentConfig, PhaseDef, SeasonDef, WeatherVariant
 
 
 @dataclass(frozen=True)
@@ -60,6 +60,7 @@ class WeatherTimeline:
         self.epoch = cfg.clock.epoch
         self.slot = timedelta(minutes=cfg.weather.slot_minutes)
         self.seed = cfg.weather.seed
+        self.variants = {t.id: t.variants for t in cfg.weather.types}
 
     def slot_index(self, t: datetime) -> int:
         return math.floor((t - self.epoch) / self.slot)
@@ -81,6 +82,25 @@ class WeatherTimeline:
     def weather_at(self, t: datetime) -> str:
         return self.weather_for_slot(self.slot_index(t))
 
+    def variant_for_slot(self, index: int, weather: str) -> WeatherVariant:
+        """Kiểu cụ thể trong slot. Dùng phần hash khác nên thêm/bớt kiểu không làm đổi loại thời tiết của slot."""
+        start = self.slot_start(index)
+        season, hour = season_at(start, self.cfg).id, game_clock(start, self.cfg).hour_float
+        options = [
+            v for v in self.variants[weather]
+            if (not v.seasons or season in v.seasons) and (not v.hours or hour_in_ranges(hour, v.hours))
+        ]
+        digest = hashlib.sha256(f"{self.seed}:variant:{index}".encode()).digest()
+        left = int.from_bytes(digest[:8], "big") / 2**64 * sum(v.weight for v in options)
+        for v in options:
+            left -= v.weight
+            if left < 0:
+                return v
+        return options[-1]
+
+    def variant_at(self, t: datetime) -> WeatherVariant:
+        return self.variant_for_slot(self.slot_index(t), self.weather_at(t))
+
     def next_change(self, t: datetime) -> datetime:
         """Thời điểm bắt đầu slot kế tiếp (ranh giới có thể đổi thời tiết)."""
         return self.slot_start(self.slot_index(t) + 1)
@@ -91,20 +111,22 @@ def environment_payload(now: datetime, cfg: EnvironmentConfig) -> dict[str, Any]
     clock = game_clock(now, cfg)
     timeline = WeatherTimeline(cfg)
     season = season_at(now, cfg)
-    names = {t.id: t.name for t in cfg.weather.types}
     index = timeline.slot_index(now)
-    current = timeline.weather_for_slot(index)
+    current = timeline.weather_at(now)
+    variant = timeline.variant_at(now)
     forecast = []
     for i in range(1, cfg.weather.forecast_slots + 1):
         w = timeline.weather_for_slot(index + i)
-        forecast.append({"from": timeline.slot_start(index + i).isoformat() + "Z", "weather": w, "name": names[w]})
+        forecast.append({"from": timeline.slot_start(index + i).isoformat() + "Z", "weather": w,
+                         "name": timeline.variant_for_slot(index + i, w).name})
     return {
         "server_time": now.isoformat() + "Z",
         "day_length_minutes": cfg.clock.day_length_minutes,
         "clock": {"day": clock.day, "hour": clock.hour, "minute": clock.minute, "hour_float": round(clock.hour_float, 4)},
         "phase": {"id": clock.phase.id, "name": clock.phase.name, "tint": clock.phase.tint, "alpha": clock.phase.alpha},
         "season": {"id": season.id, "name": season.name},
-        "weather": {"id": current, "name": names[current]},
+        # id: loại gốc dùng cho luật chơi; variant: kiểu cụ thể để hiển thị
+        "weather": {"id": current, "variant": variant.id, "name": variant.name, "icon": variant.icon},
         "next_weather_change_at": timeline.next_change(now).isoformat() + "Z",
         "forecast": forecast,
     }

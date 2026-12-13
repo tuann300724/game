@@ -16,10 +16,30 @@
     "seed": 20261202,
     "forecast_slots": 4,
     "types": [
-      {"id": "sunny", "name": "Nắng", "chance": 0.7},
-      {"id": "rain", "name": "Mưa", "chance": 0.3},
-      {"id": "snow", "name": "Tuyết", "chance": 0},
-      {"id": "cold_wind", "name": "Gió lạnh", "chance": 0}
+      {"id": "sunny", "name": "Nắng", "chance": 0.7, "variants": [
+        {"id": "clear",     "name": "Nắng đẹp",   "icon": "🌤️", "weight": 3, "hours": [[5, 18]]},
+        {"id": "stars",     "name": "Trời sao",   "icon": "✨", "weight": 3, "hours": [[18, 5]]},
+        {"id": "cloudy",    "name": "Nhiều mây",  "icon": "☁️", "weight": 2, "temp": -1},
+        {"id": "breezy",    "name": "Gió mát",    "icon": "🍃", "weight": 2, "temp": -1},
+        {"id": "fog",       "name": "Sương mù",   "icon": "🌫️", "weight": 3, "temp": -1, "hours": [[4, 9], [21, 24]]},
+        {"id": "heat",      "name": "Nắng gắt",   "icon": "🥵", "weight": 3, "temp": 2, "seasons": ["summer"], "hours": [[10, 16]]},
+        {"id": "petals",    "name": "Mưa hoa",    "icon": "🌸", "weight": 3, "seasons": ["spring"]},
+        {"id": "leaves",    "name": "Lá vàng bay", "icon": "🍂", "weight": 3, "seasons": ["autumn"]},
+        {"id": "starfall",  "name": "Sao băng",   "icon": "🌠", "weight": 1, "hours": [[19, 5]]}
+      ]},
+      {"id": "rain", "name": "Mưa", "chance": 0.3, "variants": [
+        {"id": "rain",      "name": "Mưa",        "icon": "🌧️", "weight": 3},
+        {"id": "drizzle",   "name": "Mưa phùn",   "icon": "🌦️", "weight": 2, "temp": 1, "wet": 0.4},
+        {"id": "storm",     "name": "Giông bão",  "icon": "⛈️", "weight": 2, "temp": -1, "wet": 1.4},
+        {"id": "sunshower", "name": "Mưa cầu vồng", "icon": "🌈", "weight": 2, "temp": 2, "wet": 0.6, "hours": [[7, 17]]}
+      ]},
+      {"id": "snow", "name": "Tuyết", "chance": 0, "variants": [
+        {"id": "snow",      "name": "Tuyết",      "icon": "🌨️", "weight": 3},
+        {"id": "blizzard",  "name": "Bão tuyết",  "icon": "❄️", "weight": 2, "temp": -2, "wet": 1.5}
+      ]},
+      {"id": "cold_wind", "name": "Gió lạnh", "chance": 0, "variants": [
+        {"id": "cold_wind", "name": "Gió lạnh",   "icon": "🌬️", "weight": 1}
+      ]}
     ]
   },
   "seasons": {

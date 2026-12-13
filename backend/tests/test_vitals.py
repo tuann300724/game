@@ -57,6 +57,8 @@ def test_ambient_temperature() -> None:
     assert sim.ambient_temp(cfg, sim.Air("summer", 12, "sunny"), sim.Exposure()) > noon
     assert sim.ambient_temp(cfg, WINTER, sim.Exposure(zone="mountain")) < noon
     assert sim.ambient_temp(cfg, SNOW, sim.Exposure("indoor")) == cfg.indoor_temp
+    # Kiểu thời tiết (nắng gắt...) cộng thêm chênh lệch riêng
+    assert sim.ambient_temp(cfg, sim.Air("winter", 12, "sunny", temp=2), sim.Exposure()) == pytest.approx(noon + 2)
 
 
 def test_body_temperature_depends_on_clothes() -> None:

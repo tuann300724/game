@@ -9,11 +9,12 @@ export class FarmView {
    * @param {Phaser.Scene} scene
    * @param {object} gameData
    * @param {object} world bản đồ đang hiển thị (ruộng chỉ có trên đảo riêng)
-   * @param {{auto?: boolean}} [opts] auto=false: không tự tải ruộng của mình (Sảnh / xem đảo người khác)
+   * @param {{auto?: boolean, breeze?: import('./breeze.js').Breeze}} [opts] auto=false: không tự tải ruộng của mình (Sảnh / xem đảo người khác)
    */
   constructor(scene, gameData, world, opts = {}) {
     this.scene = scene;
     this.world = world;
+    this.breeze = opts.breeze;
     this.crops = Object.fromEntries(gameData.crops.crops.map((c) => [c.id, c]));
     this.tileSize = this.world.tile_size;
     this.plots = new Map();
@@ -97,9 +98,13 @@ export class FarmView {
     spr.soil.setTexture(view.wet ? 'soil_wet' : 'soil_tilled').setVisible(true);
 
     if (view.state === 'withered') {
+      this.breeze?.still(spr.crop);
       spr.crop.setTexture('crop_withered').setVisible(true);
     } else if (view.state === 'planted' && this.crops[view.crop_id]) {
-      spr.crop.setTexture(cropTexture(this.scene, this.crops[view.crop_id], view.stage)).setVisible(true);
+      const tex = cropTexture(this.scene, this.crops[view.crop_id], view.stage);
+      if (this.breeze) this.breeze.sway(spr.crop, tex, { root: 12, unit: 2 });
+      else spr.crop.setTexture(tex);
+      spr.crop.setVisible(true);
       // Lớn thêm một giai đoạn: nảy nhẹ cho vui mắt
       if (prev && prev.stage !== view.stage) {
         this.scene.tweens.add({ targets: spr.crop, scaleY: { from: 0.3, to: 0.5 }, duration: 350, ease: 'Back.easeOut' });

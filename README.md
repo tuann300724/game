@@ -240,7 +240,7 @@ Chống gian lận và tối ưu:
 ## Giai đoạn 6A: sức khỏe, thời tiết và nhà thuốc
 
 - **Server giữ mọi chỉ số** (bảng `character_vitals`, `status_effects`, migration 0013): thể lực, sức khỏe, thân nhiệt (35–39°C), độ ướt. Client không gửi chỉ số nào. Server tính tiếp từ lần cập nhật trước mỗi khi có yêu cầu và đẩy gói `vitals` qua WebSocket khoảng 10 giây một lần.
-- **Thời tiết:** 4 mùa (mỗi mùa 7 ngày trong game), có tuyết và gió lạnh. Mưa, tuyết làm ướt; đứng dưới hiên hoặc vào nhà thì khô. Trang phục có độ giữ ấm, chống nước, thoáng.
+- **Thời tiết:** 4 mùa (mỗi mùa 7 ngày trong game), 16 kiểu thời tiết (sương mù, giông bão, cầu vồng, mưa hoa, bão tuyết...). Mưa, tuyết làm ướt; đứng dưới hiên hoặc vào nhà thì khô. Trang phục có độ giữ ấm, chống nước, thoáng.
 - **Bệnh:** cảm lạnh → sốt → viêm phổi nếu để lâu. Bệnh ủ vài phút trước khi phát, nghỉ ấm kịp thì không ốm.
 - **Chữa:** Dược Sĩ An ở Nhà Thuốc khám và gợi ý thuốc. Sai bệnh, uống quá sớm hoặc quá liều thì server từ chối và không trừ thuốc. Nằm giường, đồ ăn ấm, tắm nóng cũng giúp đỡ bệnh.
 - **Không phạt nặng:** offline chỉ tính bệnh tối đa 30 phút và sức khỏe không xuống dưới 20. Ngất thì được đưa về chỗ an toàn, phí tối đa 30 xu. Chế độ thư giãn (Cài đặt): ít ốm, không ngất, không bị chậm.

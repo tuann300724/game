@@ -2,11 +2,12 @@
 // Đảo của mình: tải từ /houses/me. Xem đảo người khác: dùng ảnh chụp có sẵn (opts.staticHouse).
 import { api } from '../api/client.js';
 import { FURN_SCALE, furnitureTexture } from './furnitureArt.js';
-import { HOUSE_SCALE, houseGlowTexture, houseTexture, saleSignTexture } from './houseArt.js';
+import { HOUSE_SCALE, houseArtSize, houseGlowTexture, houseTexture, saleSignTexture } from './houseArt.js';
 import { mailboxPix, pathPix, yardFencePix } from './yardArt.js';
 import { pixTexture } from './pixelKit.js';
 
 const REFRESH_MS = 30000;
+const GARDEN_PLANTS = new Set(['vuon_cay_nho', 'vuon_luong_hoa']); // đồ sân vườn đung đưa theo gió
 const GLOW_DEPTH = 9.6e5; // trên lớp phủ ngày/đêm
 
 /** Vị trí (px, tính từ mép trái lô) của các ô vườn, chừa lối đi giữa cho cửa. */
@@ -39,7 +40,7 @@ export function exteriorFromHouseView(h) {
 export class HousesView {
   /**
    * @param {object} world bản đồ đang hiển thị; chỉ đảo riêng mới có home_lot
-   * @param {{staticHouse?: object}} [opts] staticHouse: ngoại thất có sẵn (chế độ chỉ xem, không gọi API)
+   * @param {{staticHouse?: object, breeze?: import('./breeze.js').Breeze}} [opts] staticHouse: ngoại thất có sẵn (chế độ chỉ xem, không gọi API)
    */
   constructor(scene, gameData, grid, env, world, opts = {}) {
     this.scene = scene;
@@ -48,6 +49,7 @@ export class HousesView {
     this.env = env;
     this.world = world;
     this.staticHouse = opts.staticHouse ?? null;
+    this.breeze = opts.breeze;
     this.s = world.tile_size;
     this.templates = Object.fromEntries(gameData.housing.templates.map((t) => [t.id, t]));
     this.catalog = Object.fromEntries(gameData.furniture.items.map((f) => [f.id, f]));
@@ -144,6 +146,10 @@ export class HousesView {
       .setAlpha(0);
     glow.setData('lights_on', house.lights_on);
     objs.push(glow);
+    if (this.breeze) {
+      const art = houseArtSize(tpl.style, lot.w);
+      objs.push(this.breeze.smoke(r.x - 4 + art.w - 40, bodyBottom - art.h + 3, bodyBottom + 2)); // miệng ống khói
+    }
 
     // Biển tên trên cửa
     if (house.sign_text) {
@@ -182,9 +188,10 @@ export class HousesView {
     for (const g of house.garden ?? []) {
       const def = this.catalog[g.furniture_id];
       if (!def || g.slot >= slots) continue;
-      objs.push(
-        scene.add.image(r.x + offs[g.slot], gardenBottom, furnitureTexture(scene, def)).setOrigin(0.5, 1).setScale(FURN_SCALE).setDepth(gardenBottom),
-      );
+      const key = furnitureTexture(scene, def);
+      const img = scene.add.image(r.x + offs[g.slot], gardenBottom, key).setOrigin(0.5, 1).setScale(FURN_SCALE).setDepth(gardenBottom);
+      if (GARDEN_PLANTS.has(def.id)) this.breeze?.sway(img, key, { root: 8 });
+      objs.push(img);
     }
   }
 

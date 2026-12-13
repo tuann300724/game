@@ -282,11 +282,25 @@ class PhaseDef(BaseModel):
     alpha: float = Field(ge=0, le=1)
 
 
+class WeatherVariant(BaseModel):
+    """Kiểu cụ thể của một loại thời tiết (mưa phùn, giông bão...). Luật chơi vẫn tính theo loại gốc."""
+
+    id: str = Field(max_length=32)
+    name: str
+    icon: str
+    weight: float = Field(gt=0)
+    temp: float = 0  # cộng thêm vào nhiệt độ ngoài trời
+    wet: float = Field(default=1, ge=0)  # nhân với tốc độ bị ướt
+    seasons: list[Season] = Field(default_factory=list)  # rỗng = mọi mùa
+    hours: list[tuple[float, float]] = Field(default_factory=list)  # rỗng = cả ngày; (18, 5) là qua nửa đêm
+
+
 class WeatherType(BaseModel):
     id: Weather
     name: str
     # Xác suất trung bình để tham khảo; xác suất thật theo từng mùa nằm ở seasons
     chance: float = Field(ge=0, le=1)
+    variants: list[WeatherVariant] = Field(min_length=1)
 
 
 class WeatherConfig(BaseModel):
@@ -300,6 +314,10 @@ class WeatherConfig(BaseModel):
         total = sum(t.chance for t in self.types)
         if abs(total - 1) > 1e-6:
             raise ValueError(f"Tổng xác suất thời tiết phải bằng 1 (đang là {total})")
+        for t in self.types:
+            # Luôn phải có kiểu hợp lệ cho mọi giờ, mọi mùa: cần ít nhất một kiểu không giới hạn
+            if all(v.seasons or v.hours for v in t.variants):
+                raise ValueError(f"Thời tiết {t.id}: cần ít nhất một kiểu không giới hạn mùa và giờ")
         return self
 
 
