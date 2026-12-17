@@ -20,7 +20,7 @@ class House(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("characters.id", ondelete="CASCADE"), nullable=False, index=True)
     template_id: Mapped[str] = mapped_column(String(32), nullable=False)
     # Thời còn lô đất chung ở Sảnh; nay nhà nằm trên đảo riêng nên luôn NULL (giữ cột cho dữ liệu cũ)
-    lot_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    lot_index: Mapped[int | None] = mapped_column(Integer, unique=True, nullable=True)
     # Ngoại thất
     wall_color: Mapped[str] = mapped_column(String(7), nullable=False)
     roof_color: Mapped[str] = mapped_column(String(7), nullable=False)
