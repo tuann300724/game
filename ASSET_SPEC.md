@@ -59,3 +59,32 @@ Không có file PNG: mọi món vẽ bằng code, ô lưới 32×32px. Đồ đ�
 | Đồ phòng tắm | tủ gương, giá khăn, bồn tắm vịt |
 | Ban công | ghế xếp, bàn xếp, chậu hoa |
 | Kiến trúc | cửa phòng đóng/mở, khung trên cửa, lan can, tường gạch men, sàn gạch bếp, sàn gạch phòng tắm, sàn ban công |
+
+# Hình của Đầm Sương Lam, Cảng Hải Đăng và biển (Giai đoạn 8A)
+
+Đã vẽ đủ bằng code, **không cần tự tạo ảnh nào**. Ô lưới 32×32px, 1 điểm ảnh = 1 đơn vị bản đồ, lọc nearest, viền tối 1px, sáng từ trên trái, neo giữa cạnh đáy. Code ở `frontend/src/systems/zoneArt.js`; mặt nước và cầu gỗ ở `terrain.js`; cá ở `itemArt.js`.
+
+Muốn thay bằng ảnh PNG sau này thì vẽ đúng tên và kích thước dưới đây, nền trong suốt. Game **chưa** tự nạp các file này, cần thêm bước nạp.
+
+| Tên | Kích thước (px) | Ô trên bản đồ | Dùng cho |
+|---|---|---|---|
+| `bamboo_0`, `bamboo_1` | 44×84 | `b` 1×1 | Bụi tre |
+| `reed_0`, `reed_1` | 36×46 | `e` 1×1 | Lau sậy |
+| `lotus_0` … `lotus_4` | 34×30 | `l` 1×1 | Lá sen, hoa sen |
+| `moss_rock_0`, `moss_rock_1` | 38×30 | `y` 1×1 | Đá rêu |
+| `pavilion` | 120×116 | 3×2 | Đình Vọng Sương |
+| `stilt_<tên>` | 140×114 | 4×2 | Nhà sàn, Bến Đò, Chợ Nổi |
+| `prop_lantern` | 26×62 | 1×1 | Đèn lồng |
+| `prop_sampan` | 78×34 | 2×1 | Xuồng mui lá |
+| `lighthouse` | 116×214 | 3×3 | Hải đăng (chùm sáng quay vẽ riêng) |
+| `prop_sea_board` | 60×62 | 1×1 | Bảng dự báo biển |
+| `prop_ice_crate` | 36×32 | 1×1 | Thùng đá |
+| `prop_barrel` | 28×36 | 1×1 | Thùng gỗ |
+| `boat_rowboat` | 58×44 | – | Thuyền thúng (mọi hướng) |
+| `boat_motorboat_side` · `_up` · `_down` | 82×48 · 40×70 · 40×70 | – | Thuyền máy (trái = lật ngang) |
+| `boat_trawler_side` · `_up` · `_down` | 112×84 · 58×100 · 58×100 | – | Tàu lớn |
+| `reef_0`, `reef_1` | 36×30 | `x` 1×1 | Đá ngầm |
+| `sea_buoy` | 22×40 | – | Phao báo đàn cá |
+| `fish_<id>` (18 loài mới) | 24×24 | – | Biểu tượng cá |
+
+Ô nền vẽ liền mạch, không có file tileset: `=` cầu gỗ, `d` nước đục, `s` nước nông, `l` ao sen, `q` bến thuyền, `~` biển nông/sâu tự chuyển màu theo khoảng cách tới bờ, sóng vỗ bằng shader. NPC (Lão Ngư Sương, chủ tiệm mới) ghép từ bộ phận nhân vật 48×56 có sẵn.

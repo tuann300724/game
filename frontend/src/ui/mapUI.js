@@ -10,6 +10,8 @@ export function collectLocations(world) {
   const s = world.tile_size;
   const list = [];
 
+  for (const p of world.spots ?? []) list.push({ id: `spot_${p.id}`, kind: 'zone', icon: '🎣', name: p.name, desc: 'Điểm câu có đàn cá', color: '#5fa8d8', x: (p.x + 0.5) * s, y: (p.y + 0.5) * s });
+
   if (world.home_lot) {
     const hl = world.home_lot;
     list.push({
@@ -38,7 +40,7 @@ export function collectLocations(world) {
       kind: 'building',
       icon,
       name: b.name,
-      desc: world.map_id === 'city' ? 'Cửa hàng trong thành phố' : 'Công trình trong làng',
+      desc: { city: 'Cửa hàng trong thành phố', marsh: 'Nhà trên đầm', harbor: 'Cửa tiệm ở cảng' }[world.map_id] ?? 'Công trình trong làng',
       x: (b.x + b.w / 2) * s,
       y: (b.y + b.h + 0.6) * s,
     });
@@ -81,7 +83,7 @@ export function collectLocations(world) {
       kind: 'zone',
       icon,
       name: z.name,
-      desc: world.map_id === 'city' ? 'Khu phố' : 'Khu vực trên đảo',
+      desc: { city: 'Khu phố', marsh: 'Khu vực trong đầm', harbor: 'Khu vực ở cảng' }[world.map_id] ?? (world.map_id.startsWith('sea_') ? 'Vùng biển' : 'Khu vực trên đảo'),
       color: z.color,
       x: (z.x + z.w / 2) * s,
       y: (z.y + z.h / 2) * s,
@@ -352,7 +354,7 @@ export function createMinimap({ world, onOpenFull, onCancelNav }) {
     h('span', { class: 'leg-item' }, h('i', { class: 'leg-dot leg-water' }), 'Nước'),
   );
 
-  const shortTitle = { hub: 'Sảnh Chính', city: 'Mây Xanh' }[world.map_id] ?? 'Đảo Nhà';
+  const shortTitle = { hub: 'Sảnh Chính', city: 'Mây Xanh', home: 'Đảo Nhà' }[world.map_id] ?? world.name;
   const el = h(
     'div',
     { class: 'minimap-box' },

@@ -15,7 +15,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.models import CollectionEntry, FishingSession, User
-from app.services import character_service, clock, gear_service
+from app.services import character_service, clock, gear_service, sea_service, zone_service
 from app.services.environment import WeatherTimeline, game_clock, hour_in_ranges
 from app.services.fishing_sim import TICK_HZ, MinigameParams, simulate
 from app.services.errors import GameError
@@ -47,8 +47,11 @@ def rarity_bonus(cfg: FishConfig, rod_level: int, bait: BaitDef | None = None, p
 
 
 def fish_weights(cfg: FishConfig, location: str, hour: float, weather: str, rod_level: int,
-                 bait: BaitDef | None = None, power: float = 0) -> dict[str, float]:
-    """Trọng số từng loài: trọng số độ hiếm × thưởng của cần, mồi, quăng xa × thưởng thời tiết ưa thích."""
+                 bait: BaitDef | None = None, power: float = 0, spot_mult: float = 1) -> dict[str, float]:
+    """Trọng số từng loài: trọng số độ hiếm × thưởng của cần, mồi, quăng xa × thưởng thời tiết ưa thích.
+
+    spot_mult: câu đúng điểm có đàn cá thì cá hiếm và huyền thoại dễ gặp hơn.
+    """
     bonus = rarity_bonus(cfg, rod_level, bait, power)
     weights: dict[str, float] = {}
     for f in cfg.fish:
@@ -57,13 +60,15 @@ def fish_weights(cfg: FishConfig, location: str, hour: float, weather: str, rod_
         w = cfg.rarities[f.rarity].weight * bonus.get(f.rarity, 1.0)
         if f.weather and weather in f.weather:
             w *= cfg.config.weather_bonus
+        if f.rarity != "common":
+            w *= spot_mult
         weights[f.id] = w
     return weights
 
 
 def fish_probabilities(cfg: FishConfig, location: str, hour: float, weather: str, rod_level: int,
-                       bait: BaitDef | None = None, power: float = 0) -> dict[str, float]:
-    weights = fish_weights(cfg, location, hour, weather, rod_level, bait, power)
+                       bait: BaitDef | None = None, power: float = 0, spot_mult: float = 1) -> dict[str, float]:
+    weights = fish_weights(cfg, location, hour, weather, rod_level, bait, power, spot_mult)
     total = sum(weights.values())
     return {k: v / total for k, v in weights.items()} if total > 0 else {}
 
@@ -93,9 +98,8 @@ def find_fishing_location(world: WorldConfig, cfg: FishConfig, x: float, y: floa
             ch = world.tile_char(tx, ty)
             if ch is None or distance_to_rect(x, y, tx * s, ty * s, s, s) > reach:
                 continue
-            for loc_id, loc in cfg.locations.items():
-                if ch in loc.tiles:
-                    found.add(loc_id)
+            if here := get_game_data().fishing_location(world, ch):
+                found.add(here)
     for loc_id in cfg.locations:
         if loc_id in found:
             return loc_id
@@ -115,8 +119,7 @@ def landing_spot(world: WorldConfig, x: float, y: float, facing: str, power: flo
 
 def location_at(world: WorldConfig, cfg: FishConfig, x: float, y: float) -> str | None:
     """Địa điểm câu của đúng ô chứa điểm (x, y), hoặc None nếu là đất."""
-    ch = world.tile_char(int(x // world.tile_size), int(y // world.tile_size))
-    return next((loc_id for loc_id, loc in cfg.locations.items() if ch in loc.tiles), None)
+    return get_game_data().fishing_location(world, world.tile_char(int(x // world.tile_size), int(y // world.tile_size)))
 
 
 def bite_delay(cfg: FishConfig, base: float, bait: BaitDef, power: float, level: int) -> float:
@@ -157,7 +160,9 @@ def cast(db: Session, user: User, x: float, y: float, facing: str, power: float,
         return {"landed": False, "message": "Hụt rồi! Phao rơi trên đất mất."}
     if location == "lake" and character.map_id == HOME_MAP:
         raise GameError("HOME_POND", "Ao nhà chỉ để nuôi cá thôi, muốn câu thì ra hồ ở Sảnh hoặc bờ biển nhé.", 409)
-    if not any(bag_room(db, character.id, f"fish_{f.id}") for f in cfg.fish if location in f.locations):
+    trip = sea_service.require_fishing(db, character, ctx.now) if data.zones.is_sea(character.map_id) else None
+    if not any(bag_room(db, character.id, code) or (trip and sea_service.hold_room(trip, code))
+               for code in (f"fish_{f.id}" for f in cfg.fish if location in f.locations)):
         raise GameError("BAG_FULL", "Túi đầy rồi, không chứa thêm được con cá nào. Bán bớt hoặc cất vào kho nhé.", 409)
     spend(db, character, "fish")
 
@@ -173,6 +178,16 @@ def cast(db: Session, user: User, x: float, y: float, facing: str, power: float,
         .values(status="cancelled", resolved_at=ctx.now)
     )
     delay = bite_delay(cfg, rng.uniform(*rod.bite_seconds), bait, power, levels_of(db, character)["fishing"])
+    # Phao rơi đúng chỗ có đàn cá (chưa bị vơi) thì cắn nhanh hơn; loài cá tính lúc kéo
+    school = zone_service.spot_at(world, *spot)
+    if school and zone_service.spot_stock(db, character.id, school, ctx.now) > 0:
+        delay = max(cfg.casting.min_bite_seconds, delay * (1 - school.bite_faster))
+    else:
+        school = None
+    # Sương mù khó thấy phao, sóng lớn khó giữ cần: vùng xanh nhỏ lại một chút
+    zone_mult = data.zones.fog_zone_mult if zone_service.fog_at(character.map_id, ctx.now) else 1.0
+    if trip:
+        zone_mult *= sea_service.state_at(ctx.now).zone_mult
     session = FishingSession(
         id=str(uuid.uuid4()),
         request_id=request_id,
@@ -184,6 +199,8 @@ def cast(db: Session, user: User, x: float, y: float, facing: str, power: float,
         power=power,
         spot_x=spot[0],
         spot_y=spot[1],
+        fishing_spot=school.id if school else None,
+        zone_mult=round(zone_mult, 4),
         cast_at=ctx.now,
         bite_at=ctx.now + timedelta(seconds=delay),
         status="active",
@@ -201,12 +218,14 @@ def cast(db: Session, user: User, x: float, y: float, facing: str, power: float,
 
 def _cast_payload(session: FishingSession) -> dict[str, Any]:
     cfg = get_game_data().fish
-    params = minigame_params(session.location, session.rod_level)
+    params = minigame_params(session.location, session.rod_level, session.zone_mult)
+    school = next((s for s in get_game_data().zones.fishing_spots if s.id == session.fishing_spot), None)
     return {
         "landed": True,
         "session_id": session.id,
         "location": session.location,
-        "location_name": cfg.locations[session.location].name,
+        "location_name": school.name if school else cfg.locations[session.location].name,
+        "school": school.id if school else None,
         "spot": {"x": session.spot_x, "y": session.spot_y},
         "rod_level": session.rod_level,
         "bait": session.bait_id,
@@ -218,7 +237,7 @@ def _cast_payload(session: FishingSession) -> dict[str, Any]:
     }
 
 
-def minigame_params(location: str, rod_level: int) -> MinigameParams:
+def minigame_params(location: str, rod_level: int, zone_mult: float = 1) -> MinigameParams:
     """Thông số minigame từ data/fish.json — giống hệt nhau lúc quăng cần và lúc server chạy lại ván chơi."""
     data = get_game_data()
     loc = data.fish.locations[location]
@@ -226,7 +245,7 @@ def minigame_params(location: str, rod_level: int) -> MinigameParams:
     # Chừa 2 giây cuối để gói kết quả kịp tới server trước hạn max_reel_seconds
     limit_ticks = int(max(5.0, data.fish.config.max_reel_seconds - 2) * TICK_HZ)
     return MinigameParams(
-        zone_size=data.fish.rod(rod_level).zone_size,
+        zone_size=round(data.fish.rod(rod_level).zone_size * zone_mult, 4),
         fish_speed=loc.minigame.fish_speed,
         progress_gain=loc.minigame.progress_gain,
         progress_loss=loc.minigame.progress_loss,
@@ -275,7 +294,7 @@ def reel(db: Session, user: User, session_id: str, toggles: list[int]) -> dict[s
         return finish("expired", "Cá đã ăn mồi rồi bơi mất…")
     if session.seed is None:
         return finish("escaped", "Lượt câu không hợp lệ.")
-    params = minigame_params(session.location, session.rod_level)
+    params = minigame_params(session.location, session.rod_level, session.zone_mult)
     if len(toggles) > MAX_TOGGLES or any(b <= a for a, b in zip(toggles, toggles[1:])) \
             or any(t < 0 or t >= params.limit_ticks for t in toggles):
         return finish("escaped", "Dữ liệu ván câu không hợp lệ.")
@@ -290,8 +309,9 @@ def reel(db: Session, user: User, session_id: str, toggles: list[int]) -> dict[s
     env = data.environment
     hour = game_clock(session.bite_at, env).hour_float
     weather = WeatherTimeline(env).weather_at(session.bite_at)
+    school = next((s for s in data.zones.fishing_spots if s.id == session.fishing_spot), None)
     probs = fish_probabilities(cfg, session.location, hour, weather, session.rod_level,
-                               cfg.baits_by_id().get(session.bait_id), session.power or 0)
+                               cfg.baits_by_id().get(session.bait_id), session.power or 0, school.rare_mult if school else 1)
     fish_id = roll_fish(rng, probs)
     if fish_id is None:
         return finish("escaped", "Lúc này chẳng có con cá nào quanh đây…")
@@ -304,8 +324,14 @@ def reel(db: Session, user: User, session_id: str, toggles: list[int]) -> dict[s
 
     # Túi không chứa nổi con này: thả về nước, vẫn tính sổ sưu tầm và kinh nghiệm
     lock_character(db, character.id)
-    kept = bag_room(db, character.id, f"fish_{fish_id}") > 0
-    inventory = [{"item_code": f"fish_{fish_id}", "quantity": add_item(db, character.id, f"fish_{fish_id}", 1)}] if kept else []
+    code = f"fish_{fish_id}"
+    # Trên thuyền có thùng đá thì cá vào thùng trước, hết chỗ mới vào túi
+    trip = sea_service.active_trip(db, character.id)
+    hold = sea_service.stow(trip, code) if trip and sea_service.hold_room(trip, code) else None
+    kept = hold is not None or bag_room(db, character.id, code) > 0
+    inventory = [{"item_code": code, "quantity": add_item(db, character.id, code, 1)}] if kept and hold is None else []
+    if school:
+        zone_service.take_from_spot(db, character.id, school, now)
     entry = db.get(CollectionEntry, (character.id, fish_id))
     first_time = entry is None
     if entry is None:
@@ -331,7 +357,9 @@ def reel(db: Session, user: User, session_id: str, toggles: list[int]) -> dict[s
     return {
         "caught": True,
         "message": f"Bạn câu được {fish.name} dài {size:g} cm!"
-                   + ("" if kept else " Túi không đủ chỗ nên bạn thả nó về nước."),
+                   + (" Đã cho vào thùng đá." if hold else "" if kept else " Túi không đủ chỗ nên bạn thả nó về nước."),
+        "hold": hold,
+        "school": school.id if school else None,
         "released": not kept,
         "fish": {
             "id": fish.id,

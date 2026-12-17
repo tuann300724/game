@@ -234,7 +234,7 @@ def test_realtime(client: TestClient, clock: FakeClock) -> None:
                 assert _recv_until(ws, "welcome")["warp"] == 0
             asyncio.run(hub.tick())
             assert a.id in hub.peers[b.id].visible
-            assert {p["to"]: p["online"] for p in a.places()["places"]} == {"home": None, "hub": 2, "city": 1}
+            assert {p["to"]: p["online"] for p in a.places()["places"]} == {"home": None, "hub": 2, "city": 1, "harbor": 0, "marsh": 0}
 
             res = a.go("city").json()["character"]
             # Điểm trung tâm đã có người đứng nên phải lệch ra

@@ -18,7 +18,7 @@ from app.models import Character, CharacterVitals, House, PlacedFurniture, Statu
 from app.services import clock, vitals_sim as sim
 from app.services.environment import WeatherTimeline, game_clock, season_at
 from app.services.errors import GameError
-from app.services.game_data import HOME_MAP, TOWN_MAPS, get_game_data
+from app.services.game_data import HOME_MAP, HUB_MAP, TOWN_MAPS, get_game_data
 from app.services.inventory_service import BagLoad, bag_load, change_coins, quantity_of, remove_item
 from app.services.progression import TOTAL, benefits, levels_of
 from app.services.rate_limit import cooldowns
@@ -55,9 +55,10 @@ def air_at(t: datetime) -> sim.Air:
 
 
 def outdoor_temperature(now: datetime, map_id: str | None = None) -> float:
-    """Nhiệt độ ngoài trời; ở thành phố cộng thêm chênh lệch của khu trước ga (climate.json → zone_offset)."""
+    """Nhiệt độ ngoài trời; ở thành phố và các khu mới cộng thêm chênh lệch của khu trước ga (climate.json → zone_offset)."""
     data = get_game_data()
-    zone = data.city.zone_at(data.city.arrival.x, data.city.arrival.y) if map_id == data.city.map_id else None
+    world = data.map(map_id) if map_id not in (None, HUB_MAP, HOME_MAP) else None
+    zone = world.zone_at(world.arrival.x, world.arrival.y) if world else None
     return round(sim.ambient_temp(data.climate, air_at(now), sim.Exposure(zone=zone["id"] if zone else None)), 1)
 
 
@@ -94,6 +95,15 @@ def exposure_of(character: Character, row: CharacterVitals, now: datetime) -> si
         return sim.Exposure("indoor", None, moving, working)
     map_id, x, y = (peer.map_id, peer.x, peer.y) if peer else (character.map_id, character.pos_x, character.pos_y)
     world = data.map(map_id) or data.home
+    zone = world.zone_at(x, y)
+    zone_id = zone["id"] if zone else None
+    if data.zones.is_sea(map_id):
+        from app.services.sea_service import exposure_at_sea
+
+        soak, sway = exposure_at_sea(character, now)
+        return sim.Exposure("outdoor", zone_id, moving, working, soak, sway)
+    tile = world.tile_at(x, y)
+    soak = world.tiles[tile].soak if tile else 0
     if map_id in TOWN_MAPS:
         doors = [world.building_door(b["name"]) for b in world.buildings]
     else:
@@ -101,8 +111,7 @@ def exposure_of(character: Character, row: CharacterVitals, now: datetime) -> si
 
         doors = [door_point()]
     near = any(d and math.hypot(x - d[0], y - d[1]) <= data.vitals.shelter_reach_px for d in doors)
-    zone = world.zone_at(x, y)
-    return sim.Exposure("shelter" if near else "outdoor", zone["id"] if zone else None, moving, working)
+    return sim.Exposure("shelter" if near and not soak else "outdoor", zone_id, moving, working, soak)
 
 
 # ---------- Tính chỉ số ----------
@@ -134,7 +143,7 @@ def _state(row: CharacterVitals, effects: list[StatusEffect], load: BagLoad, lev
     data = get_game_data()
     known = {i.id for i in data.illnesses.illnesses}
     state = sim.State(row.stamina, row.health, row.body_temp, row.wetness, row.cold_minutes, row.resting, row.relaxed,
-                      heavy=load.heavy, walk_less=benefits(TOTAL, levels[TOTAL])["walk_stamina_less"])
+                      heavy=load.heavy, walk_less=benefits(TOTAL, levels[TOTAL])["walk_stamina_less"], seasick=row.seasick)
     for e in effects:
         if e.category == "illness" and e.kind in known:
             state.illnesses.append(sim.Illness(e.kind, e.severity, e.progress_minutes, e.untreated_minutes))
@@ -144,6 +153,7 @@ def _state(row: CharacterVitals, effects: list[StatusEffect], load: BagLoad, lev
             med = data.medicines.get(e.kind)
             if med and med.buff:
                 state.illness_chance_mult *= med.buff.illness_chance_mult
+                state.seasick_mult *= med.buff.seasick_mult
     return state
 
 
@@ -152,6 +162,7 @@ def _store(db: Session, s: Settled) -> None:
     row, state, now = s.row, s.state, s.now
     row.stamina, row.health, row.wetness = (sim.clamp(v) for v in (state.stamina, state.health, state.wetness))
     row.body_temp, row.cold_minutes, row.resting = state.body_temp, state.cold_minutes, state.resting
+    row.seasick = sim.clamp(state.seasick)
     rows = {e.kind: e for e in s.effects if e.category == "illness"}
     current = {i.kind: i for i in state.illnesses}
     for kind, e in rows.items():
@@ -205,7 +216,7 @@ def _faint(db: Session, character: Character, s: Settled) -> None:
     data = get_game_data()
     rules, state = data.vitals.faint, s.state
     state.health, state.stamina = rules.health, max(state.stamina, rules.stamina)
-    state.body_temp, state.wetness, state.cold_minutes = data.climate.body.normal, 0, 0
+    state.body_temp, state.wetness, state.cold_minutes, state.seasick = data.climate.body.normal, 0, 0, 0
     state.resting, state.fainted = "idle", False
     for ill in state.illnesses:
         ill.severity, ill.untreated = min(ill.severity, rules.max_illness_severity), 0
@@ -213,10 +224,15 @@ def _faint(db: Session, character: Character, s: Settled) -> None:
     s.faint_fee = min(character.coins, data.vitals.relaxed.faint_fee if state.relaxed else rules.fee)
     if s.faint_fee:
         change_coins(db, character, -s.faint_fee, "faint_fee")
+    if data.zones.is_sea(character.map_id):
+        from app.services.sea_service import close_trip
+
+        close_trip(db, character, s.now, "fainted")  # đội cứu hộ kéo thuyền về cảng, cá trong thùng đá còn nguyên
     door = None
     if character.map_id in TOWN_MAPS:
-        shop = next(p for p in data.shops.shops if p.sells_medicine and data.shop_map(p) == character.map_id)
-        door = data.maps[character.map_id].building_door(shop.building)
+        shop = next((p for p in data.shops.shops if p.sells_medicine and data.shop_map(p) == character.map_id), None)
+        here = data.maps[character.map_id]
+        door = here.building_door(shop.building) if shop else (here.arrival.x, here.arrival.y)
     if door:
         character.pos_x, character.pos_y = door
     else:
@@ -262,6 +278,7 @@ def payload(s: Settled) -> dict[str, Any]:
         "hot": state.body_temp > body.hot_above,
         "wet": state.wetness >= data.climate.wetness.warn_above,
         "tired": state.stamina < data.vitals.stamina.low_below,
+        "seasick": state.seasick >= data.sea.seasick.sick_above,
     }
     illnesses = []
     for i in sick:
@@ -274,6 +291,8 @@ def payload(s: Settled) -> dict[str, Any]:
         "body_temp": round(temp, 1),
         "temp_zone": "cold" if temp < body.cold_below else "hot" if temp > body.hot_above else "ok",
         "wetness": round(state.wetness),
+        "seasick": round(state.seasick),
+        "seasick_now": active["seasick"],
         "ambient": round(sim.ambient_temp(data.climate, s.air, s.exposure), 1),
         "place": s.exposure.place,
         "resting": state.resting,
@@ -322,6 +341,16 @@ def work_of(state: sim.State, levels: dict[str, int], action: str) -> Work:
     base = data.actions.cooldowns_seconds[act.cooldown] if act.cooldown else 0
     return Work(round(act.cost * sim.stamina_mult(data, state) * (1 - perks.get("stamina_less", 0)), 4),
                 round(base * sim.action_mult(data, state) * (1 - perks.get("action_faster", 0)), 3))
+
+
+def spend_flat(db: Session, character: Character, amount: float, keep: float, message: str) -> None:
+    """Trừ một lượng thể lực cố định (nhổ neo ra khơi). Sau khi trừ mà còn dưới keep thì từ chối."""
+    s = settle_or_faint(db, character)
+    if s.state.stamina - amount < keep:
+        raise GameError("TOO_TIRED", message, 409, details={"need": amount + keep, "have": round(s.state.stamina, 1)})
+    s.state.stamina -= amount
+    s.state.resting = "idle"
+    _store(db, s)
 
 
 def spend(db: Session, character: Character, action: str) -> None:
@@ -467,7 +496,7 @@ def use_medicine(db: Session, user: User, item_code: str) -> dict[str, Any]:
 
     matched = [i for i in state.illnesses if i.kind in med.treats]
     sick = any(sim.symptomatic(data, i) for i in state.illnesses)
-    other_use = med.always_usable or med.buff is not None
+    other_use = med.always_usable or med.buff is not None or med.settles_seasick > 0
     if not matched and not sick and not other_use:
         raise GameError("NOT_SICK", f"Bạn đang khỏe, chưa cần {med.name} đâu.", 409)
 
@@ -476,6 +505,7 @@ def use_medicine(db: Session, user: User, item_code: str) -> dict[str, Any]:
              if sim.relieve(data, state, i, med.treats[i.kind], now)]
     state.stamina = sim.clamp(state.stamina + med.stamina)
     _warm(state, med.warmth)
+    state.seasick = sim.clamp(state.seasick - med.settles_seasick)
     if med.buff:
         buff = next((e for e in s.effects if e.category == "buff" and e.kind == med.id), None)
         if buff is None:

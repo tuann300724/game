@@ -187,6 +187,17 @@ export const api = {
   buyTicket: (pos, line) => request('POST', '/transport/tickets', { ...pos, line }),
   ride: (pos, ticketId) => request('POST', '/transport/ride', { ...pos, ticket_id: ticketId }),
 
+  // Giai đoạn 8A — khu câu cá mới và ra khơi. Thời tiết, giá, vùng đã mở, thể lực, khối lượng do server kiểm tra
+  zones: () => request('GET', '/zones'),
+  seaBoard: () => request('GET', '/sea'),
+  unlockSea: (pos, zone) => request('POST', `/sea/zones/${zone}/unlock`, pos),
+  buyBoat: (pos, boat) => request('POST', `/sea/boats/${boat}/buy`, pos),
+  startTrip: (pos, zone, boat, iceBox) => request('POST', '/sea/trips', { ...pos, zone, boat, ice_box: iceBox }),
+  trip: () => request('GET', '/sea/trip', undefined, { background: true }),
+  anchor: (pos, down) => request('POST', '/sea/trip/anchor', { ...pos, down }),
+  endTrip: () => request('POST', '/sea/trip/return'),
+  claimHold: (pos, how) => request('POST', '/sea/hold/claim', { ...pos, how }),
+
   // Giai đoạn 6C — balo và kho đồ ở nhà. Khối lượng, số ô, quyền mở kho do server kiểm tra
   upgradeBag: (pos) => request('POST', '/inventory/bag/upgrade', pos),
   storage: () => request('GET', '/storage'),

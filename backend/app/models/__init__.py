@@ -19,6 +19,7 @@ from app.models.news import Announcement, Gift
 from app.models.pond import PondFish
 from app.models.profile import CharacterProfile
 from app.models.progress import Achievement, Quest, QuestProgress
+from app.models.sea import Boat, BoatTrip, SpotStock, ZoneUnlock
 from app.models.shopping import OutfitPreset, ShoppingBasket, ShopStock, WardrobeItem
 from app.models.skill import CharacterSkill
 from app.models.storage import StorageContainer, StorageItem
@@ -63,4 +64,8 @@ __all__ = [
     "StorageContainer",
     "StorageItem",
     "TravelTicket",
+    "Boat",
+    "BoatTrip",
+    "SpotStock",
+    "ZoneUnlock",
 ]

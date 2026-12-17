@@ -17,6 +17,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, PrivateAttr, ValidationError, field_validator, model_validator
 
 from app.config import get_settings
+from app.services.sea_config import SeaConfig, ZonesConfig
 from app.services.vitals_config import (
     ClimateConfig,
     IllnessConfig,
@@ -201,9 +202,9 @@ class RateLimitRule(BaseModel):
 _REQUIRED_RATE_LIMITS = (
     "api_global", "auth", "character_create", "position_save", "fishing", "farm_action", "shop",
     "housing", "guestbook", "social", "admin", "travel", "teleport", "island_view", "medicine", "vitals", "basket", "wardrobe",
-    "pond", "jobs",
+    "pond", "jobs", "sea",
 )
-_REQUIRED_COOLDOWNS = ("position_save", "fishing_cast", "farm_action", "shop", "housing", "guestbook", "travel", "building_free", "medicine", "pond", "job")
+_REQUIRED_COOLDOWNS = ("position_save", "fishing_cast", "farm_action", "shop", "housing", "guestbook", "travel", "building_free", "medicine", "pond", "job", "sea")
 
 
 class LoginProtection(BaseModel):
@@ -442,7 +443,7 @@ class MinigamePhysics(BaseModel):
 
 class FishingLocation(BaseModel):
     name: str
-    tiles: list[str] = Field(min_length=1)
+    tiles: list[str] = Field(default_factory=list)  # trống: bản đồ tự khai báo ô nào là địa điểm này (fish_locations)
     minigame: MinigameParams
 
 
@@ -762,6 +763,13 @@ class TravelLine(BaseModel):
     icon: str = ""
     price: int = Field(ge=1)
     ride_seconds: float = Field(ge=0, le=20)
+    between: tuple[str, str] = ("hub", "city")  # hai đầu tuyến (id bản đồ)
+
+    def other_end(self, map_id: str) -> str | None:
+        """Bản đồ ở đầu kia, None nếu tuyến không ghé bản đồ này."""
+        if map_id not in self.between:
+            return None
+        return self.between[1] if self.between[0] == map_id else self.between[0]
 
 
 class TeleportConfig(BaseModel):
@@ -780,19 +788,19 @@ class TeleportConfig(BaseModel):
 
 
 class TravelConfig(BaseModel):
-    """Xe buýt và tàu chạy giữa hai trạm, nút dịch chuyển đi mọi nơi."""
+    """Xe buýt, tàu, đò chạy giữa các trạm; nút dịch chuyển đi mọi nơi."""
 
     station_reach_px: float = Field(gt=0)
     ticket_minutes: float = Field(gt=0)
-    stations: list[Station] = Field(min_length=2, max_length=2)
+    stations: list[Station] = Field(min_length=2)
     lines: list[TravelLine] = Field(min_length=1)
     teleport: TeleportConfig
 
     def station(self, map_id: str) -> Station | None:
         return next((s for s in self.stations if s.map == map_id), None)
 
-    def other(self, map_id: str) -> Station:
-        return next(s for s in self.stations if s.map != map_id)
+    def lines_from(self, map_id: str) -> list[TravelLine]:
+        return [i for i in self.lines if map_id in i.between]
 
     def line(self, line_id: str) -> TravelLine | None:
         return next((i for i in self.lines if i.id == line_id), None)
@@ -1252,6 +1260,8 @@ class NpcDef(BaseModel):
     id: str = Field(pattern=r"^[a-z0-9_]+$")
     name: str
     title: str
+    map: str = "hub"
+    tips: list[str] = Field(default_factory=list)  # mẹo nói thêm khi trò chuyện
     hair: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
     shirt: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
     speed_px_per_sec: float = Field(gt=0)
@@ -1327,7 +1337,9 @@ class AchievementsConfig(BaseModel):
 HUB_MAP = "hub"
 HOME_MAP = "home"
 CITY_MAP = "city"
-TOWN_MAPS = (HUB_MAP, CITY_MAP)  # nơi công cộng: gặp người khác, chat, có cửa tiệm
+MARSH_MAP = "marsh"
+HARBOR_MAP = "harbor"
+TOWN_MAPS = (HUB_MAP, CITY_MAP, MARSH_MAP, HARBOR_MAP)  # nơi công cộng: gặp người khác, chat, có cửa tiệm
 
 
 class IslandsConfig(BaseModel):
@@ -1339,6 +1351,8 @@ class TileDef(BaseModel):
     name: str
     walkable: bool
     color: str
+    speed: float = Field(default=1, gt=0, le=1)  # lội nước thì đi chậm
+    soak: float = Field(default=0, ge=0)  # độ ướt tăng mỗi phút khi đứng ở đây
 
 
 class Point(BaseModel):
@@ -1384,6 +1398,8 @@ class WorldConfig(BaseModel):
     # Lô nhà riêng (chỉ có trên đảo nhà): 2 hàng trên là thân nhà, phần còn lại là vườn
     home_lot: LotDef | None = None
     docks: list[DockDef] = Field(default_factory=list)
+    # Ô nước nào là địa điểm câu nào; trống thì theo tiles trong fish.json
+    fish_locations: dict[str, str] = Field(default_factory=dict)
     rows: list[str]
 
     @model_validator(mode="after")
@@ -1680,7 +1696,7 @@ _FILES = (
     "character", "actions", "leveling", "world", "home_island", "environment", "skills", "fish", "crops", "shops",
     "furniture", "housing", "house_templates", "realtime", "npcs", "quests", "achievements",
     "stamina_costs", "vitals", "climate", "illnesses", "medicines", "items",
-    "city", "city_life", "clothing", "travel", "pond", "jobs", "profile",
+    "city", "city_life", "clothing", "travel", "pond", "jobs", "profile", "zone_maps", "zones", "sea",
 )
 
 
@@ -1711,6 +1727,9 @@ class GameData:
             self.world = WorldConfig.model_validate(raw["world"])
             self.home = WorldConfig.model_validate(raw["home_island"])
             self.city = WorldConfig.model_validate(raw["city"])
+            self.zone_maps = [WorldConfig.model_validate(m) for m in raw["zone_maps"]["maps"]]
+            self.zones = ZonesConfig.model_validate(raw["zones"])
+            self.sea = SeaConfig.model_validate(raw["sea"])
             self.travel = TravelConfig.model_validate(raw["travel"])
             self.islands = IslandsConfig.model_validate(raw["home_island"].get("rules", {}))
             self.environment = EnvironmentConfig.model_validate(raw["environment"])
@@ -1755,7 +1774,7 @@ class GameData:
         self.wear: dict[str, ChoiceOption] = {
             f"{slot}:{o.id}": o for slot in WEAR_SLOTS for o in self.character.wear_options(slot)
         } | {f"{DYE_PREFIX}{d.id}": ChoiceOption(id=d.id, name=f"Nhuộm màu {d.name[0].lower()}{d.name[1:]}", icon="🎨") for d in self.character.all_dyes}
-        self.maps: dict[str, WorldConfig] = {m.map_id: m for m in (self.world, self.home, self.city)}
+        self.maps: dict[str, WorldConfig] = {m.map_id: m for m in (self.world, self.home, self.city, *self.zone_maps)}
         self._cross_check()
         self.raw = raw
         self.version = hasher.hexdigest()[:12]
@@ -1796,15 +1815,18 @@ class GameData:
         for st in self.travel.stations:
             if st.map not in TOWN_MAPS or self.maps[st.map].building_door(st.building) is None:
                 raise GameDataError(f"travel.json: không có trạm '{st.building}' trên bản đồ '{st.map}'")
-        if len({st.map for st in self.travel.stations}) != 2:
-            raise GameDataError("travel.json: hai trạm phải ở hai bản đồ khác nhau")
-        if set(self.travel.teleport.prices) != set(self.maps) or self.travel.teleport.prices[HOME_MAP]:
+        stops = {st.map for st in self.travel.stations}
+        if len(stops) != len(self.travel.stations) or any(len(set(i.between)) != 2 or set(i.between) - stops for i in self.travel.lines):
+            raise GameDataError("travel.json: mỗi bản đồ một trạm, tuyến nào cũng phải nối hai trạm khác nhau")
+        if any(m != HUB_MAP and not any(HUB_MAP in i.between for i in self.travel.lines_from(m)) for m in stops):
+            raise GameDataError("travel.json: trạm nào cũng cần một tuyến về Sảnh chính để không ai bị kẹt")
+        if set(self.travel.teleport.prices) != {m for m in self.maps if not self.zones.is_sea(m)} or self.travel.teleport.prices[HOME_MAP]:
             raise GameDataError("travel.json: teleport.prices cần đủ các bản đồ, về nhà phải miễn phí")
         for m in self.maps.values():
             for label, p in (("spawn", m.spawn), ("arrival", m.arrival), ("center", m.center)):
                 if not m.is_walkable(p.x, p.y):
                     raise GameDataError(f"{m.map_id}: điểm {label} nằm trên ô không đi được")
-            if not m.docks and m is not self.city:
+            if not m.docks and m in (self.world, self.home):
                 raise GameDataError(f"{m.map_id}: cần ít nhất một bến thuyền (docks)")
             for d in m.docks:
                 if d.to not in self.maps or d.to == m.map_id:
@@ -1841,7 +1863,8 @@ class GameData:
                     raise GameDataError(f"Cửa hàng {shop.id}: không có món '{e.code}'")
                 if e.price is None and (item is None or item.buy_price is None):
                     raise GameDataError(f"Cửa hàng {shop.id}: món '{e.code}' thiếu giá")
-        for town in TOWN_MAPS:
+        self._check_zones()
+        for town in (HUB_MAP, CITY_MAP, HARBOR_MAP):
             if not any(s.sells_medicine and self.shop_map(s) == town for s in self.shops.shops):
                 raise GameDataError(f"shops.json: bản đồ '{town}' cần một tiệm bán thuốc (sells_medicine)")
         illness_ids = {i.id for i in self.illnesses.illnesses}
@@ -1857,13 +1880,16 @@ class GameData:
         # NPC chỉ đi trên ô đi được (lấy mẫu dọc từng đoạn đường)
         s = self.world.tile_size
         for npc in self.npcs.npcs:
+            ground = self.maps.get(npc.map)
+            if ground is None:
+                raise GameDataError(f"NPC {npc.id}: không có bản đồ '{npc.map}'")
             pts = [*npc.path, npc.path[0]]
             for (ax, ay), (bx, by) in zip(pts, pts[1:]):
                 steps = max(abs(bx - ax), abs(by - ay)) * 4 or 1
                 for i in range(steps + 1):
                     x = (ax + (bx - ax) * i / steps) * s + s / 2
                     y = (ay + (by - ay) * i / steps) * s + s / 2
-                    if not self.world.is_walkable(x, y):
+                    if not ground.is_walkable(x, y):
                         raise GameDataError(f"NPC {npc.id}: đường đi đi qua ô không đi được gần ({x:.0f}, {y:.0f})")
         if self.city.building_door(self.city_life.tower.building) is None:
             raise GameDataError(f"city_life.json: không có tòa tháp '{self.city_life.tower.building}'")
@@ -1878,6 +1904,33 @@ class GameData:
             for code in q.reward.items:
                 if code not in self.items:
                     raise GameDataError(f"Nhiệm vụ {q.id}: phần thưởng có vật phẩm không tồn tại {code}")
+
+    def _check_zones(self) -> None:
+        """Khu câu cá mới: mỗi khu có bản đồ, điểm câu nằm dưới nước, bến ra khơi và cửa thuê thuyền có thật."""
+        maps = {m.map_id: m for m in self.zone_maps}
+        if set(maps) != {z.id for z in self.zones.zones}:
+            raise GameDataError("zones.json và zone_maps.json phải khai báo cùng các khu")
+        for m in maps.values():
+            if bad := set(m.fish_locations.values()) - set(self.fish.locations):
+                raise GameDataError(f"{m.map_id}: địa điểm câu chưa có trong fish.json: {sorted(bad)}")
+        for spot in self.zones.fishing_spots:
+            m = maps[spot.map]
+            if self.fishing_location(m, m.tile_char(int(spot.x), int(spot.y))) is None:
+                raise GameDataError(f"zones.json: điểm câu {spot.id} không nằm trên mặt nước")
+        harbor, back = maps.get(self.sea.harbor_map), self.sea.return_point
+        if harbor is None or harbor.building_door(self.sea.boat_house) is None or not harbor.is_walkable(back.x, back.y):
+            raise GameDataError("sea.json: bến thuê thuyền hoặc điểm về bến không có trên bản đồ cảng")
+        if missing := {v.id for t in self.environment.weather.types for v in t.variants} - set(self.sea.weather.variants):
+            raise GameDataError(f"sea.json: weather.variants thiếu {sorted(missing)}")
+        for z in self.zones.zones:
+            if z.min_rod_level > len(self.fish.rods) or z.min_boat_tier > max(b.tier for b in self.sea.boats):
+                raise GameDataError(f"zones.json: {z.id} đòi cần câu hoặc thuyền không tồn tại")
+
+    def fishing_location(self, world: WorldConfig, tile: str | None) -> str | None:
+        """Địa điểm câu của một ô nước trên bản đồ này."""
+        if world.fish_locations:
+            return world.fish_locations.get(tile or "")
+        return next((loc_id for loc_id, loc in self.fish.locations.items() if tile in loc.tiles), None)
 
     def public_payload(self) -> dict[str, Any]:
         """Số liệu client cần để hiển thị (không chứa tham số kiểm tra gian lận của server)."""
@@ -1896,6 +1949,10 @@ class GameData:
             "home": self.raw["home_island"],
             "city": self.raw["city"],
             "travel": self.raw["travel"],
+            # Giai đoạn 8A: đầm, cảng, các vùng biển
+            "maps": {m["map_id"]: m for m in self.raw["zone_maps"]["maps"]},
+            "zones": self.raw["zones"],
+            "sea": self.raw["sea"],
             "environment": {"phases": self.raw["environment"]["phases"],
                             "seasons": [{"id": s.id, "name": s.name} for s in self.environment.seasons.order]},
             "fish": {

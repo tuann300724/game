@@ -14,6 +14,7 @@ import { connection } from './systems/connection.js';
 import { music } from './systems/music.js';
 import { realtime } from './systems/net.js';
 import { stopScenes } from './systems/scenes.js';
+import { comeAshore } from './systems/seaTrip.js';
 import { vitals } from './systems/vitals.js';
 
 const game = new Phaser.Game({
@@ -37,6 +38,9 @@ vitals.addEventListener('faint', async (e) => {
   stopScenes(game);
   game.scene.start('World', { welcome: e.detail.message });
 });
+
+// Chuyến ra khơi bị khép lại (hết giờ, bão): server đã đưa về cảng
+realtime.addEventListener('trip_ended', (e) => comeAshore(game, e.detail.message));
 
 // Quản trị viên vừa chỉnh xu hoặc cấp của mình: tải lại nhân vật, đang ở cảnh nào cũng được
 realtime.addEventListener('profile', async () => {

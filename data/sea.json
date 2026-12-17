@@ -1,0 +1,35 @@
+{
+  "harbor_map": "harbor",
+  "boat_house": "Bến Thuê Thuyền",
+  "boarding_reach_px": 90,
+  "return_point": {"x": 912, "y": 1008},
+  "min_stamina_left": 15,
+  "boats": [
+    {"id": "rowboat", "tier": 1, "name": "Thuyền Thúng Mây", "desc": "Chèo tay, chậm mà rẻ. Không chịu được sóng lớn.", "rent": 50, "price": 1200, "fuel": 0, "fishing_level": 1, "speed_mult": 0.6, "sway_mult": 1.4, "spray_mult": 1.2, "max_wave": 1, "cargo_kg": 30},
+    {"id": "motorboat", "tier": 2, "name": "Thuyền Máy Sóng Xanh", "desc": "Chạy nhanh, đi được biển xa và sóng lớn.", "rent": 160, "price": 8000, "fuel": 30, "fishing_level": 3, "speed_mult": 1.0, "sway_mult": 1.0, "spray_mult": 0.8, "max_wave": 2, "cargo_kg": 60},
+    {"id": "trawler", "tier": 3, "name": "Tàu Ánh Trăng", "desc": "Đời mới, êm và khô ráo, chở được nhiều.", "rent": 420, "price": 38000, "fuel": 80, "fishing_level": 8, "speed_mult": 0.85, "sway_mult": 0.55, "spray_mult": 0.4, "max_wave": 2, "cargo_kg": 150}
+  ],
+  "ice_boxes": [
+    {"id": "none", "name": "Không mang", "price": 0, "hold_kg": 0, "weight_kg": 0},
+    {"id": "small", "name": "Thùng đá nhỏ", "price": 20, "hold_kg": 15, "weight_kg": 4},
+    {"id": "large", "name": "Thùng đá lớn", "price": 45, "hold_kg": 45, "weight_kg": 9}
+  ],
+  "weather": {
+    "storm_grace_seconds": 90,
+    "block_before_minutes": 3,
+    "warn_before_minutes": 10,
+    "states": [
+      {"id": "calm", "name": "Biển lặng", "icon": "🌊", "wave": 0, "can_sail": true, "sway": 1, "spray": 4, "zone_mult": 1},
+      {"id": "choppy", "name": "Sóng nhẹ", "icon": "〰️", "wave": 1, "can_sail": true, "sway": 2, "spray": 10, "zone_mult": 0.97},
+      {"id": "rough", "name": "Sóng lớn", "icon": "🌀", "wave": 2, "can_sail": true, "sway": 4, "spray": 22, "zone_mult": 0.9},
+      {"id": "storm", "name": "Bão", "icon": "⛈️", "wave": 3, "can_sail": false, "sway": 6, "spray": 40, "zone_mult": 0.85}
+    ],
+    "variants": {
+      "clear": "calm", "stars": "calm", "cloudy": "calm", "heat": "calm", "petals": "calm", "starfall": "calm", "fog": "calm",
+      "breezy": "choppy", "leaves": "choppy", "drizzle": "choppy", "sunshower": "choppy",
+      "rain": "rough", "snow": "rough", "cold_wind": "rough",
+      "storm": "storm", "blizzard": "storm"
+    }
+  },
+  "seasick": {"sick_above": 60, "recover_per_minute": 20, "stamina_per_minute": 5}
+}

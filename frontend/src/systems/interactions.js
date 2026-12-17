@@ -16,7 +16,8 @@ export class InteractionFinder {
     this.world = world;
     this.farm = farmView;
     this.s = this.world.tile_size;
-    this.waterTiles = new Set(Object.values(gameData.fish.locations).flatMap((l) => l.tiles));
+    // Khu mới tự khai báo ô nào câu được; các bản đồ cũ dùng chung tiles trong fish.json
+    this.waterTiles = new Set(world.fish_locations ? Object.keys(world.fish_locations) : Object.values(gameData.fish.locations).flatMap((l) => l.tiles));
     // Tiệm chỉ có ở Sảnh chính và thành phố (đảo riêng không có tòa nhà nào)
     this.stations = new Set(gameData.travel.stations.map((s) => s.building));
     const shops = new Map(gameData.shops.shops.map((s) => [s.building, s]));
@@ -34,6 +35,15 @@ export class InteractionFinder {
   get board() {
     const p = (this.world.props ?? []).find((b) => b.type === 'notice_board');
     return p ? { x: (p.x + 0.5) * this.s, y: (p.y + 1) * this.s } : null;
+  }
+
+  /** Cảng: bảng dự báo thời tiết biển, hoặc đầu cầu tàu chỗ thuyền cập bến. */
+  seaTarget(pos) {
+    if (this.world.map_id !== this.data.sea.harbor_map) return null;
+    const board = (this.world.props ?? []).find((p) => p.type === 'sea_board');
+    if (board && Math.hypot(pos.x - (board.x + 0.5) * this.s, pos.y - (board.y + 1) * this.s) <= 46) return { kind: 'sea_board', icon: '🌦️', label: 'Xem dự báo biển' };
+    const pier = this.data.sea.return_point;
+    return Math.hypot(pos.x - pier.x, pos.y - pier.y) <= 56 ? { kind: 'sea_office', icon: '⛵', label: 'Ra khơi' } : null;
   }
 
   boardTarget(pos, reach = 52) {
@@ -119,6 +129,7 @@ export class InteractionFinder {
       if (d <= reach && (!best || d < best.d)) best = { ...t, d };
     }
     if (best && this.stations.has(best.building.name)) return { kind: 'station', icon: '🚏', label: `Mua vé ở ${best.building.name}`, building: best.building };
+    if (best && best.building.name === this.data.sea.boat_house) return { kind: 'sea_office', icon: '⛵', label: 'Ra khơi', building: best.building };
     if (best && best.building === this.tower) return { kind: 'tower', icon: '🗼', label: `Lên sân thượng ${best.building.name}`, building: best.building };
     return best && { kind: 'enter_shop', icon: '🚪', label: `Vào ${best.building.name}`, building: best.building, shop: best.shop };
   }
@@ -166,6 +177,8 @@ export class InteractionFinder {
       const mins = Math.ceil(plot.minutes_left ?? 0);
       return { kind: 'water', icon: '💧', label: `${plot.crop_name}: còn ~${mins} phút`, tile };
     }
+    const sea = this.seaTarget(pos);
+    if (sea) return sea;
     const house = this.houseTarget(pos);
     if (house) return house;
     const door = this.doorTarget(pos);

@@ -3,6 +3,7 @@
 import { audio } from './audio.js';
 import { calmMotion, natureStill } from './breeze.js';
 import { Pix, bayer, pixTexture } from './pixelKit.js';
+import { isWater } from './terrain.js';
 
 export const OVERLAY_DEPTH = 9.5e5;
 
@@ -178,6 +179,7 @@ export class WeatherFx {
     this.rainbow = pinned('wx_rainbow').setOrigin(0.5, 1);
     this.flash = scene.add.rectangle(0, 0, size.width, size.height, 0xf2f0ff).setOrigin(0, 0).setDepth(OVERLAY_DEPTH + 4).setAlpha(0).setVisible(false);
     this.nextEvent = 0;
+    this.zoneFog = 0; // sương riêng của khu (đầm lúc sáng sớm và đêm), cộng với sương của thời tiết
     scene.events.once('shutdown', () => {
       audio.rain(0);
       audio.wind(0);
@@ -197,7 +199,7 @@ export class WeatherFx {
       for (let i = 0; i < 8; i++) {
         this.ground.getRandomPoint(point);
         const ch = world?.rows[Math.floor(point.y / world.tile_size)]?.[Math.floor(point.x / world.tile_size)];
-        if (point.y >= floor && (ch === '~' || ch === 'w') === wantWater) return point;
+        if (point.y >= floor && isWater(ch) === wantWater) return point;
       }
       return point.setTo(-999, -999); // quanh đây không có chỗ phù hợp
     };
@@ -222,7 +224,8 @@ export class WeatherFx {
 
   update(delta, day) {
     const view = this.scene.cameras.main.worldView;
-    const { emit = {}, cloud = 0, fog = 0, rays = 0, rainbow, lightning, meteors } = this.kind;
+    const { emit = {}, cloud = 0, rays = 0, rainbow, lightning, meteors } = this.kind;
+    const fog = Math.max(this.kind.fog ?? 0, this.zoneFog);
     // Mưa rơi nhanh nên phát từ phía trên; hạt bay chậm hoặc bay ngang thì phát khắp màn hình
     this.sky.setTo(view.x - 40, view.y - 80, view.width * 1.35 + 80, view.height * (this.kind.rain ? 0.7 : 1));
     this.ground.setTo(view.x, view.y, view.width, view.height);

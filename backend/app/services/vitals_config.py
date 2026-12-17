@@ -78,7 +78,7 @@ class RelaxedRules(BaseModel):
     faint_fee: int = Field(ge=0)
 
 
-WarningId = Literal["cold", "hot", "wet", "incubating", "sick", "tired"]
+WarningId = Literal["cold", "hot", "wet", "incubating", "sick", "tired", "seasick"]
 
 
 class FoodRules(BaseModel):
@@ -260,6 +260,7 @@ class MedicineBuff(BaseModel):
     minutes: float = Field(gt=0)
     illness_chance_mult: float = Field(default=1, ge=0, le=1)
     insulation: float = 0
+    seasick_mult: float = Field(default=1, ge=0, le=1)
 
 
 class MedicineDef(BaseModel):
@@ -274,6 +275,7 @@ class MedicineDef(BaseModel):
     stamina: float = Field(default=0, ge=0)
     warmth: float = Field(default=0, ge=0)
     buff: MedicineBuff | None = None
+    settles_seasick: float = Field(default=0, ge=0, le=100)  # bớt ngay bấy nhiêu điểm say sóng
     interval_minutes: float = Field(ge=0)
     max_per_day: int = Field(ge=1)
 

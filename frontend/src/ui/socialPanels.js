@@ -29,6 +29,10 @@ const QUEST_HINTS = {
   kiem_300_xu: 'Bán cá tại Tiệm Cá hoặc bán nông sản tại Tạp Hóa Làng để kiếm xu.',
   mua_noi_that: 'Ghé Xưởng Mộc ở Làng Bông Gòn để mua 1 món nội thất cho nhà.',
   tham_nha: 'Mở danh sách bạn bè rồi bấm "Thăm nhà", hoặc đứng gần cư dân khác ở Sảnh Chính và bấm "Ngắm đảo".',
+  dam_3_ca: 'Câu ở ao sen, bờ lau, giữa đầm hay bến đò đều tính. Đi đò từ Trạm Xe Làng.',
+  dam_ao_sen: 'Ao sen ở phía tây nam đầm. Ra cầu gỗ giữa ao hoặc lội xuống chỗ nước nông rồi quăng cần.',
+  dam_hiem: 'Tìm chỗ có đàn cá (vòng sóng trên mặt nước), câu buổi tối hoặc lúc có sương.',
+  dam_ra_khoi: 'Tới Cảng Hải Đăng, vào Bến Thuê Thuyền, chọn vùng biển rồi nhổ neo. Về bến là xong.',
   tro_chuyen: 'Mở khung chat góc dưới trái và gửi 3 lời chào tới mọi người trong khu.',
 };
 
@@ -60,6 +64,22 @@ function resolveQuestTarget(q, ctx) {
     return { x: (z.x + z.w / 2) * s, y: (z.y + z.h / 2) * s, name: z.name };
   };
 
+  // Ngoài khơi thì về bến đã
+  if (world.map_id.startsWith('sea_')) return null;
+  const station = () => ({ ...findBuilding({ hub: 'Trạm Xe', city: 'Ga', marsh: 'Bến Đò', harbor: 'Trạm Cảng' }[world.map_id] ?? '') });
+  // NPC và việc ở đầm, cảng: chỉ đường trong khu, chưa tới khu đó thì dẫn ra trạm xe
+  const npcMap = q.npc_map ?? 'hub';
+  const place = q.status === 'accepted' && q.quest_id === 'dam_ra_khoi' ? 'harbor' : npcMap;
+  if (place !== 'hub' && q.status !== 'claimed') {
+    if (world.map_id !== place) return isHub || world.map_id === 'city' ? { ...station(), label: place === 'harbor' ? 'Ra trạm đi Cảng Hải Đăng' : 'Ra trạm đi Đầm Sương Lam' } : null;
+    if (place === 'harbor') return { ...findBuilding('Thuê Thuyền'), label: 'Tới Bến Thuê Thuyền' };
+    if (q.status !== 'accepted') {
+      const at = ctx.getNpcPos?.(q.npc_id);
+      return at ? { ...at, name: q.npc_name, label: `Chỉ đường tới ${q.npc_name}` } : null;
+    }
+    return q.quest_id === 'dam_ao_sen' ? { x: 15 * s + 16, y: 30 * s + 16, name: 'Ao sen', label: 'Chỉ đường tới ao sen' } : { x: 20 * s + 16, y: 23 * s + 16, name: 'Sàn câu giữa đầm', label: 'Chỉ đường tới sàn câu' };
+  }
+  if (world.map_id === 'marsh' || world.map_id === 'harbor') return q.status === 'claimed' ? null : { ...station(), label: 'Ra trạm về làng' };
   // Đang ở thành phố: nhiệm vụ nào cũng phải bắt xe về làng trước
   if (world.map_id === 'city') return q.status === 'claimed' ? null : { ...findBuilding('Ga'), label: 'Ra ga bắt xe về làng' };
 
@@ -127,7 +147,7 @@ function questRow(q, actions, ctx) {
   const pct = Math.min(100, (q.progress / q.target) * 100);
   const hint =
     q.status === 'offered'
-      ? `Gặp ${q.npc_name} ở Làng Bông Gòn (Sảnh Chính) để nhận nhiệm vụ này.`
+      ? `Gặp ${q.npc_name} ở ${q.npc_map === 'marsh' ? 'Đầm Sương Lam' : 'Làng Bông Gòn (Sảnh Chính)'} để nhận nhiệm vụ này.`
       : q.status === 'completed'
         ? `Hoàn thành rồi! Hãy quay lại gặp ${q.npc_name} để nhận thưởng.`
         : q.status === 'claimed'
@@ -302,6 +322,7 @@ export function openLeaderboard(gameData, onProfile, kind = 'coins') {
  */
 export async function openNpcDialog(npc, actions, ctx = null) {
   const greeting = npc.greetings[Math.floor(Math.random() * npc.greetings.length)];
+  const tip = npc.tips?.[Math.floor(Math.random() * npc.tips.length)];
   const panel = openPanel({ title: `💬 ${npc.name}`, content: h('p', { class: 'empty' }, '…') });
   const render = async () => {
     let quests = [];
@@ -328,6 +349,7 @@ export async function openNpcDialog(npc, actions, ctx = null) {
     bye.addEventListener('click', closePanel);
     panel.setContent(h('div', { class: 'npc-dialog' },
       h('div', { class: 'npc-speech' }, h('span', { class: 'shop-desc' }, npc.title), h('p', {}, `“${greeting}”`)),
+      tip ? h('p', { class: 'npc-tip' }, `🎣 Mẹo câu: ${tip}`) : null,
       h('div', { class: 'section-title' }, 'Việc hôm nay'),
       ...(rows.length ? rows : [h('p', { class: 'empty' }, 'Hôm nay ta chưa có việc gì nhờ cháu.')]),
       bye));

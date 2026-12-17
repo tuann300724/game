@@ -19,7 +19,8 @@
     "building_free": 60.0,
     "medicine": 1.0,
     "pond": 0.4,
-    "job": 0.4
+    "job": 0.4,
+    "sea": 0.5
   },
   "rate_limits": {
     "api_global": {
@@ -125,6 +126,10 @@
     "jobs": {
       "capacity": 12,
       "refill_per_second": 1.0
+    },
+    "sea": {
+      "capacity": 20,
+      "refill_per_second": 2.0
     }
   },
   "login_protection": {

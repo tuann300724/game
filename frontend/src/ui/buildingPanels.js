@@ -32,6 +32,13 @@ export const BUILDING_ICONS = {
   'Bưu Cục Mây': '📦',
   'Tiệm Trà Mây': '🥤',
   'Tháp Mây': '🗼',
+  'Bến Đò Sương Lam': '🛶',
+  'Chợ Nổi Sen Hồng': '🪷',
+  'Trạm Cảng Hải Đăng': '🚏',
+  'Tiệm Cần Câu Hải Đăng': '🎣',
+  'Bến Thuê Thuyền': '⛵',
+  'Quán Gió Biển': '🍲',
+  'Nhà Thuốc Cảng': '💊',
 };
 
 const SERVICE_MENUS = {
@@ -69,6 +76,13 @@ const SERVICE_MENUS = {
     items: [
       { id: 'grilled_fish', icon: '🐟', name: 'Cá Nướng Bơ Tỏi', desc: 'Hồi +95⚡ · +8 EXP', cost: 90 },
       { id: 'seafood_feast', icon: '🦞', name: 'Đại Tiệc Hải Sản', desc: 'Hồi đầy 100%⚡ · +12 EXP', cost: 140 },
+    ],
+  },
+  'Quán Gió Biển': {
+    subtitle: 'Món nóng cho người vừa đi biển về.',
+    items: [
+      { id: 'fish_soup', icon: '🍲', name: 'Súp Cá Nóng', desc: 'Ấm người, bớt ướt · +50⚡ · +4 EXP', cost: 45 },
+      { id: 'sea_coffee', icon: '☕', name: 'Cà Phê Muối', desc: 'Hồi +22⚡ · +2 EXP', cost: 20 },
     ],
   },
   'Khách Sạn Mây': {

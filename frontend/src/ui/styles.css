@@ -4494,3 +4494,117 @@ body.has-joystick.chat-open .chat-wrap {
 .news-update {
   border-color: #bfe3b6;
 }
+
+/* =================== Giai đoạn 8A: ra khơi =================== */
+.npc-tip { margin: 0 0 6px; padding: 8px 12px; border-radius: 12px; background: #e6f6ee; font-size: 13px; font-weight: 700; }
+
+.sea-panel { display: grid; gap: 10px; }
+.sea-panel .section-title { margin: 4px 0 0; }
+.sea-panel p { margin: 0; }
+.sea-title { margin: 0; font-size: 16px; }
+.sea-forecast { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.sea-slot { display: grid; justify-items: center; align-content: start; gap: 2px; padding: 6px 2px; border-radius: 12px; background: #e3f5fb; text-align: center; }
+.sea-slot small { font-size: 11px; font-weight: 700; color: var(--ink-soft); }
+.sea-slot span { font-size: 20px; line-height: 1.2; }
+.sea-slot b { font-size: 12px; }
+.sea-slot.wave-1 { background: #d8ecf8; }
+.sea-slot.wave-2 { background: #ffeccb; }
+.sea-slot.wave-3 { background: #ffd9d6; }
+
+.sea-chart {
+  position: relative;
+  height: clamp(230px, 38vh, 300px);
+  border: 3px solid #fff;
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  background:
+    radial-gradient(circle at 8% 104%, #f8e2ad 0 14%, #cdeadb 14.5% 17%, transparent 17.5%),
+    radial-gradient(ellipse at 30% 20%, rgba(232, 238, 248, 0.75) 0 18%, transparent 34%),
+    linear-gradient(200deg, #6fa3d8, #9fd6ea 60%, #bfeaf0);
+  overflow: hidden;
+}
+.sea-home { position: absolute; left: 10px; bottom: 6px; font-size: 26px; }
+.sea-zone {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  width: 118px;
+  min-height: 56px;
+  padding: 6px;
+  border: 3px solid #fff;
+  border-radius: 16px;
+  background: rgba(255, 250, 242, 0.92);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: var(--cursor-pointer);
+}
+.sea-zone span { font-size: 18px; }
+.sea-zone.on { border-color: var(--pink-deep); background: #fff; box-shadow: 0 0 0 4px rgba(240, 130, 165, 0.3); }
+.sea-zone.locked { background: rgba(226, 226, 238, 0.92); color: #6b6480; }
+.sea-card { display: grid; gap: 8px; padding: 10px 12px; border-radius: 14px; background: #f1f9fc; font-size: 14px; }
+.sea-facts { display: flex; flex-wrap: wrap; gap: 6px; }
+.sea-facts span { padding: 3px 9px; border-radius: 999px; background: #fff; font-size: 12px; font-weight: 700; }
+
+.boat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-items: start; }
+.boat-card { display: grid; gap: 6px; }
+.boat-pick, .ice-pick { display: grid; justify-items: center; gap: 3px; min-height: 56px; padding: 8px 6px; border: 2px solid #f4d3e0; border-radius: 14px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; text-align: center; cursor: var(--cursor-pointer); }
+.boat-pick.on, .ice-pick.on { border-color: var(--pink-deep); background: #fff5f9; }
+.boat-img { width: 84px; height: 60px; object-fit: contain; image-rendering: pixelated; }
+.boat-buy { min-height: 44px; }
+.ice-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sea-hold { display: grid; gap: 8px; padding: 10px 12px; border-radius: 14px; background: #e3f5fb; }
+.sea-hold-items { display: flex; flex-wrap: wrap; gap: 8px; font-weight: 800; font-size: 13px; }
+.sea-hold-items span { display: inline-flex; align-items: center; gap: 3px; }
+.sea-hold-items img { width: 32px; height: 32px; image-rendering: pixelated; }
+.sea-hold-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.sea-hold-buttons .btn { flex: 1 1 130px; min-height: 44px; }
+.sea-go { position: sticky; bottom: -2px; display: grid; gap: 6px; padding: 10px 0 2px; background: var(--cream); }
+.sea-start { min-height: 48px; }
+.sea-caution { font-size: 13px; font-weight: 700; color: #94671a; }
+.sea-zone:focus-visible, .boat-pick:focus-visible, .ice-pick:focus-visible { outline: 3px solid var(--pink-deep); outline-offset: 2px; }
+
+@media (max-width: 560px) {
+  .boat-grid { grid-template-columns: 1fr; }
+  .boat-pick { grid-template-columns: 72px 1fr; justify-items: start; text-align: left; align-items: center; }
+  .boat-pick .boat-img { grid-row: span 2; width: 68px; height: 48px; }
+  .sea-slot b { font-size: 11px; }
+  .sea-zone { width: 104px; }
+}
+
+/* Thanh chuyến đi trên biển: giữa cạnh trên, dưới hàng nút HUD */
+.trip-bar {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: min(440px, calc(100vw - 24px));
+  pointer-events: none;
+}
+.trip-info { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
+.trip-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 2px solid #fff; border-radius: 999px; background: rgba(255, 250, 242, 0.95); box-shadow: var(--shadow); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Trên biển đã có thanh chuyến đi: tên khu hiện ở bản đồ nhỏ và khung chat, khỏi che nút */
+.world-ui:has(.trip-bar) .zone-pill { display: none; }
+.trip-chip.hurry { background: #ffd9d6; }
+.trip-alert { padding: 8px 14px; border: 2px solid #fff; border-radius: 14px; background: #ffeccb; box-shadow: var(--shadow); font-size: 13px; font-weight: 800; text-align: center; }
+.trip-alert.danger { background: #f25c6e; color: #fff; }
+.trip-buttons { display: flex; gap: 8px; }
+#ui-root .trip-btn { min-height: 44px; padding: 8px 14px; pointer-events: auto; font-size: 14px; }
+
+/* Điện thoại: HUD trên trái, bản đồ nhỏ trên phải; thanh chuyến đi nằm dưới cả hai */
+@media (max-width: 700px) {
+  .trip-bar { top: calc(max(8px, env(safe-area-inset-top)) + 128px); }
+  body:has(.trip-bar) #toasts { top: calc(max(8px, env(safe-area-inset-top)) + 222px); }
+}
+@media (max-height: 500px) {
+  .trip-bar { top: max(6px, env(safe-area-inset-top)); }
+  body:has(.trip-bar) #toasts { top: calc(max(6px, env(safe-area-inset-top)) + 96px); }
+}

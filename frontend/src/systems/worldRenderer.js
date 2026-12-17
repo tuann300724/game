@@ -7,6 +7,7 @@ import { hash } from './pixelKit.js';
 import { HILL_RISE, TREES, boatTexture, fenceTexture, fountainTexture, hillTexture, peakTexture, propTexture, rockTexture, treeTextures, waveAnim } from './pixelProps.js';
 import { addShoreWaves } from './shoreWaves.js';
 import { isWater, paintGround } from './terrain.js';
+import { drawScenery, placeZoneTile, stiltTexture, zonePropTexture } from './zoneArt.js';
 
 // Mặt đất không đổi trong phiên chơi nên chỉ vẽ một lần cho mỗi bản đồ
 const groundCache = new Map();
@@ -115,6 +116,7 @@ export function buildWorld(scene, world, groundKey = `ground_${world.map_id}`) {
       const cx = tx * s + s / 2;
       const bottom = ty * s + s;
       const r = hash(tx, ty, 99);
+      if (placeZoneTile(scene, ch, tx, ty, s, breeze)) continue;
       if (ch === 'T') {
         // Cây cùng loại mọc thành cụm
         const grove = hash(tx >> 2, ty >> 2, 98);
@@ -172,14 +174,15 @@ export function buildWorld(scene, world, groundKey = `ground_${world.map_id}`) {
   }
   for (const b of world.buildings ?? []) {
     const bottom = (b.y + b.h) * s;
-    const img = scene.add.image(b.x * s - 4, bottom, b.style === 'city' ? cityShopTexture(scene, b, s, SIGNS[b.name], SIGN_COLORS) : shopTexture(scene, b, s)).setOrigin(0, 1).setDepth(bottom);
-    if (b.style !== 'city') breeze.smoke(img.x + shopChimneyX(b, img.width), bottom - img.height + 2, bottom + 0.5);
+    const img = scene.add.image(b.x * s - 4, bottom, b.style === 'city' ? cityShopTexture(scene, b, s, SIGNS[b.name], SIGN_COLORS) : b.style === 'stilt' ? stiltTexture(scene, b, s, SIGNS[b.name], SIGN_COLORS) : shopTexture(scene, b, s)).setOrigin(0, 1).setDepth(bottom);
+    if (!b.style) breeze.smoke(img.x + shopChimneyX(b, img.width), bottom - img.height + 2, bottom + 0.5);
     const tag = nameTag(b.name, b.x * s + (b.w * s) / 2, bottom - img.height - 2, bottom + 1);
     if (b.style === 'city') facades.push({ def: b, img, tag });
   }
 
   // 5b) Đồ trang trí phố: đèn đường, ghế, bồn hoa, biển chỉ đường
   const glows = drawProps(scene, world, breeze);
+  drawScenery(scene, world, glows, lampGlowTexture(scene));
 
   // 6) Bến thuyền: con thuyền nhỏ bập bềnh + biển chỉ đường
   for (const d of world.docks ?? []) drawDock(scene, world, d);
@@ -218,13 +221,13 @@ function drawProps(scene, world, breeze) {
   const s = world.tile_size;
   const glows = [];
   for (const p of world.props ?? []) {
-    const key = propTexture(scene, p.type);
+    const key = propTexture(scene, p.type) ?? zonePropTexture(scene, p.type);
     if (!key) continue;
     const cx = p.x * s + s / 2;
     const bottom = p.y * s + s - 2;
     const img = scene.add.image(cx, bottom + 2, key).setOrigin(0.5, 1).setDepth(bottom);
     if (p.type === 'planter') breeze.sway(img, key, { root: 16 });
-    if (p.type === 'lamp') {
+    if (p.type === 'lamp' || p.type === 'lantern') {
       glows.push(scene.add.image(cx, bottom - 46, lampGlowTexture(scene)).setDepth(9.6e5).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0));
     }
   }
@@ -286,7 +289,7 @@ function addWaves(scene, world) {
   for (let i = 0; i < 4000 && count < 90; i++) {
     const tx = Math.floor(hash(i, 7, 3) * world.width);
     const ty = Math.floor(hash(i, 11, 5) * world.height);
-    if (![-1, 0, 1].every((d) => isWater(world.rows[ty]?.[tx + d] ?? '~')) || !isWater(world.rows[ty + 1]?.[tx] ?? '~')) continue;
+    if (world.palette === 'marsh' || ![-1, 0, 1].every((d) => isWater(world.rows[ty]?.[tx + d] ?? '~')) || !isWater(world.rows[ty + 1]?.[tx] ?? '~')) continue;
     count++;
     scene.add.sprite(tx * s + 16, ty * s + 16, key, 3).setAlpha(0.75).setDepth(-90).play({ key, delay: hash(i, 2) * 2400 });
   }

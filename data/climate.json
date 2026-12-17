@@ -2,7 +2,7 @@
   "season_temp": {"spring": 23, "summer": 30, "autumn": 21, "winter": 8},
   "hour_offsets": [[0, -4], [5, -5], [9, 0], [13, 3], [17, 0], [21, -3], [24, -4]],
   "weather_offset": {"sunny": 1, "rain": -4, "snow": -5, "cold_wind": -6},
-  "zone_offset": {"mountain": -6, "cave": -8, "forest": -1, "lake": -1, "city_station": 2, "city_plaza": 2, "city_mall": 2, "city_west": 2, "city_park": 1},
+  "zone_offset": {"mountain": -6, "cave": -8, "forest": -1, "lake": -1, "city_station": 2, "city_plaza": 2, "city_mall": 2, "city_west": 2, "city_park": 1, "marsh_bank": -1, "marsh_heart": -2, "marsh_lotus": -1, "marsh_pier": -1, "harbor_quay": -2, "harbor_light": -3, "sea_shore": -4, "sea_bay": -4, "sea_mist": -7, "sea_deep": -6},
   "indoor_temp": 24,
   "body": {
     "normal": 37.0,

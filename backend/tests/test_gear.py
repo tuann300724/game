@@ -221,7 +221,7 @@ def test_session_keeps_gear_used_at_cast(angler: Angler, monkeypatch: pytest.Mon
     assert angler.post("/fishing/equip", {"rod_level": 1, "bait": "worm"}).status_code == 200
     seen = {}
 
-    def spy(cfg, location, hour, weather, rod_level, bait=None, power=0):
+    def spy(cfg, location, hour, weather, rod_level, bait=None, power=0, spot_mult=1):
         seen.update(rod=rod_level, bait=bait.id, power=power)
         return {"ro_phi_hong": 1.0}
 

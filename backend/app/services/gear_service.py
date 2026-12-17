@@ -101,11 +101,14 @@ def settle_bait(db: Session, character: Character) -> BaitDef | None:
 
 # ---------- Thao tác ----------
 def _at_shop(db: Session, user: User, x: float, y: float) -> tuple[Character, datetime]:
-    """Khóa nhân vật và kiểm tra đang đứng trước Tiệm Cá."""
+    """Khóa nhân vật và kiểm tra đang đứng trước tiệm bán cần câu (Tiệm Cá ở Sảnh, Tiệm Cần Câu ở cảng)."""
+    from app.services.character_service import get_character
     from app.services.interaction import begin_action
     from app.services.shop_service import require_shop_nearby
 
-    ctx = begin_action(db, user, x, y, cooldown="shop", map_id=HUB_MAP)
+    data, here = get_game_data(), get_character(db, user).map_id
+    sold_at = {data.shop_map(s) for s in data.shops.shops if s.sells_rods}
+    ctx = begin_action(db, user, x, y, cooldown="shop", map_id=here if here in sold_at else HUB_MAP)
     require_shop_nearby(ctx.character, lambda s: s.sells_rods)
     _lock(db, ctx.character)
     return ctx.character, ctx.now

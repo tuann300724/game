@@ -73,6 +73,11 @@ export class EnvironmentClock extends EventTarget {
     return wetnessAt(this.base.rain, Date.parse(this.base.server_time) + performance.now() - this.syncedAt);
   }
 
+  /** Sương mù riêng của khu đang đứng, 0..1 (data/zones.json). */
+  get fog() {
+    return this.base?.fog ?? 0;
+  }
+
   get raining() {
     return this.weather().id === 'rain';
   }

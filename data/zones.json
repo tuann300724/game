@@ -1,0 +1,29 @@
+{
+  "fog_zone_mult": 0.86,
+  "zones": [
+    {"id": "marsh", "kind": "land", "name": "Đầm Sương Lam", "desc": "Đầm lầy yên tĩnh, có ao sen, rừng tre và chợ nổi.", "fog_hours": [[4, 8.5], [19, 24], [0, 1.5]], "fog_level": 0.6, "ambience": ["frogs", "insects"]},
+    {"id": "harbor", "kind": "land", "name": "Cảng Hải Đăng", "desc": "Bến tàu nhộn nhịp, nơi thuê thuyền ra khơi.", "ambience": ["gulls"]},
+    {"id": "sea_shore", "kind": "sea", "name": "Ven Bờ Hải Đăng", "desc": "Gần bến, hợp cho chuyến đầu tiên.", "fishing_level": 1, "min_rod_level": 1, "min_boat_tier": 1, "unlock_price": 0, "minutes": 10, "stamina": 8, "chart": [24, 70], "ambience": ["gulls"]},
+    {"id": "sea_bay", "kind": "sea", "name": "Vịnh Ánh Trăng", "desc": "Nước êm, nhiều san hô, đẹp nhất về đêm.", "fishing_level": 3, "min_rod_level": 1, "min_boat_tier": 1, "unlock_price": 300, "minutes": 12, "stamina": 12, "chart": [62, 62], "ambience": ["gulls"]},
+    {"id": "sea_mist", "kind": "sea", "name": "Quần Đảo Sương Đá", "desc": "Đá ngầm và sương dày, phao khó thấy nhưng cá lạ.", "fishing_level": 8, "min_rod_level": 2, "min_boat_tier": 2, "unlock_price": 1200, "minutes": 14, "stamina": 16, "chart": [26, 24], "fog_hours": [[0, 24]], "fog_level": 0.7},
+    {"id": "sea_deep", "kind": "sea", "name": "Biển Xa", "desc": "Nước thẳm, cá lớn. Cần tay nghề và cần câu tốt.", "fishing_level": 6, "min_rod_level": 3, "min_boat_tier": 2, "unlock_price": 1500, "minutes": 15, "stamina": 18, "chart": [72, 22], "sway": 1.3}
+  ],
+  "fishing_spots": [
+    {"id": "lotus_shade", "map": "marsh", "name": "Bóng lá sen", "x": 13, "y": 31, "radius": 3, "stock": 6, "regen_minutes": 4, "bite_faster": 0.2, "rare_mult": 1.1},
+    {"id": "reed_edge", "map": "marsh", "name": "Mép lau sậy", "x": 37, "y": 30, "radius": 3, "stock": 6, "regen_minutes": 4, "bite_faster": 0.1, "rare_mult": 1.25},
+    {"id": "marsh_hole", "map": "marsh", "name": "Hố sâu giữa đầm", "x": 24, "y": 18, "radius": 3, "stock": 5, "regen_minutes": 5, "bite_faster": 0, "rare_mult": 1.5},
+    {"id": "old_pier", "map": "marsh", "name": "Chân bến đò cũ", "x": 7, "y": 15, "radius": 2.5, "stock": 6, "regen_minutes": 4, "bite_faster": 0.15, "rare_mult": 1.15},
+    {"id": "shore_1", "map": "sea_shore", "name": "Luồng cá nục", "x": 15, "y": 33, "radius": 3, "stock": 5, "regen_minutes": 3, "bite_faster": 0.25, "rare_mult": 1.1},
+    {"id": "shore_2", "map": "sea_shore", "name": "Phao Đỏ", "x": 30, "y": 24, "radius": 3, "stock": 5, "regen_minutes": 3, "bite_faster": 0.2, "rare_mult": 1.2},
+    {"id": "shore_3", "map": "sea_shore", "name": "Rạn cạnh cồn", "x": 43, "y": 17, "radius": 3, "stock": 5, "regen_minutes": 3, "bite_faster": 0.15, "rare_mult": 1.35},
+    {"id": "bay_1", "map": "sea_bay", "name": "Vườn san hô", "x": 18, "y": 30, "radius": 3, "stock": 5, "regen_minutes": 3, "bite_faster": 0.2, "rare_mult": 1.2},
+    {"id": "bay_2", "map": "sea_bay", "name": "Vũng trăng", "x": 32, "y": 14, "radius": 3, "stock": 4, "regen_minutes": 4, "bite_faster": 0.15, "rare_mult": 1.45},
+    {"id": "bay_3", "map": "sea_bay", "name": "Cửa vịnh", "x": 46, "y": 28, "radius": 3, "stock": 5, "regen_minutes": 3, "bite_faster": 0.2, "rare_mult": 1.3},
+    {"id": "deep_1", "map": "sea_deep", "name": "Rãnh xanh", "x": 20, "y": 24, "radius": 3, "stock": 4, "regen_minutes": 4, "bite_faster": 0.15, "rare_mult": 1.3},
+    {"id": "deep_2", "map": "sea_deep", "name": "Đàn cá ngừ", "x": 37, "y": 12, "radius": 3, "stock": 4, "regen_minutes": 4, "bite_faster": 0.2, "rare_mult": 1.5},
+    {"id": "deep_3", "map": "sea_deep", "name": "Vực Hải Long", "x": 48, "y": 30, "radius": 3, "stock": 3, "regen_minutes": 5, "bite_faster": 0.05, "rare_mult": 1.8},
+    {"id": "mist_1", "map": "sea_mist", "name": "Hẻm đá", "x": 18, "y": 27, "radius": 3, "stock": 4, "regen_minutes": 4, "bite_faster": 0.15, "rare_mult": 1.3},
+    {"id": "mist_2", "map": "sea_mist", "name": "Vòng đá ngầm", "x": 33, "y": 18, "radius": 3, "stock": 4, "regen_minutes": 4, "bite_faster": 0.1, "rare_mult": 1.5},
+    {"id": "mist_3", "map": "sea_mist", "name": "Lòng chảo sương", "x": 46, "y": 10, "radius": 3, "stock": 4, "regen_minutes": 4, "bite_faster": 0.1, "rare_mult": 1.65}
+  ]
+}

@@ -21,7 +21,7 @@ from app.schemas.actions import (
     ShopOrder,
     TileAction,
 )
-from app.services import character_service, clock, farming_service, fishing_service, gear_service, shop_service, vitals_service
+from app.services import character_service, clock, farming_service, fishing_service, gear_service, shop_service, vitals_service, zone_service
 from app.services.environment import environment_payload
 from app.services.game_data import get_game_data
 from app.services.inventory_service import list_items
@@ -41,7 +41,7 @@ def environment(map: str | None = None) -> dict[str, Any]:
     """Giờ trong game, ngày/đêm, thời tiết hiện tại và dự báo — giống nhau cho mọi người chơi. map: lấy nhiệt độ ở đó."""
     now = clock.utcnow()
     return {"ok": True, **environment_payload(now, get_game_data().environment),
-            "temperature": vitals_service.outdoor_temperature(now, map)}
+            "temperature": vitals_service.outdoor_temperature(now, map), "fog": zone_service.fog_at(map, now)}
 
 
 # ---------- Túi đồ ----------

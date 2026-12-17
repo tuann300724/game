@@ -7,7 +7,7 @@ import { mapThumb } from './mapUI.js';
 import { closePanel, confirmPanel, openPanel } from './panel.js';
 import { toast } from './toast.js';
 
-const MAP_KEY = { home: 'home', hub: 'world', city: 'city' };
+const worldOf = (data, id) => ({ home: data.home, hub: data.world, city: data.city })[id] ?? data.maps[id];
 const fmt = new Intl.NumberFormat('vi-VN');
 
 /**
@@ -70,7 +70,7 @@ export function openTeleportPanel(ctx) {
       const short = p.price - ctx.character().coins;
       const cost = p.here ? 'Về giữa khu, miễn phí' : short > 0 ? `Còn thiếu ${fmt.format(short)} xu` : p.price ? `${fmt.format(p.price)} xu` : 'Miễn phí';
       return button(`warp-card${p.here ? ' here' : ''}${short > 0 ? ' short' : ''}`, p,
-        mapThumb(ctx.gameData[MAP_KEY[p.to]], 240, 132),
+        mapThumb(worldOf(ctx.gameData, p.to), 240, 132),
         p.here && h('span', { class: 'warp-here' }, 'Bạn đang ở đây'),
         h('strong', {}, p.name),
         h('span', { class: 'warp-info' }, `${p.weather.icon} ${p.weather.name}, ${Math.round(p.weather.temperature)}°`),

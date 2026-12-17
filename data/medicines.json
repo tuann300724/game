@@ -7,6 +7,7 @@
     {"id": "vitamin", "name": "Vitamin C", "price": 20, "color": "#ffb15e", "shape": "bottle", "desc": "Giảm một nửa khả năng mắc bệnh trong 60 phút, thêm 10 thể lực.", "treats": {}, "stamina": 10, "buff": {"minutes": 60, "illness_chance_mult": 0.5}, "interval_minutes": 60, "max_per_day": 3},
     {"id": "face_mask", "name": "Khẩu trang", "price": 10, "color": "#8fd3e6", "shape": "mask", "desc": "Giữ ấm mũi họng, giảm khả năng mắc bệnh trong 30 phút.", "treats": {}, "buff": {"minutes": 30, "illness_chance_mult": 0.6, "insulation": 1}, "interval_minutes": 30, "max_per_day": 20},
     {"id": "heat_patch", "name": "Miếng dán giữ nhiệt", "price": 15, "color": "#f2d8a8", "shape": "patch", "desc": "Ấm thêm 8 độ trong 20 phút.", "treats": {}, "buff": {"minutes": 20, "insulation": 8}, "interval_minutes": 20, "max_per_day": 20},
-    {"id": "ginger_tea", "name": "Trà gừng", "price": 15, "color": "#e0a064", "shape": "cup", "desc": "Làm ấm người, đỡ cảm lạnh một chút, thêm 8 thể lực.", "treats": {"cold": 10}, "always_usable": true, "stamina": 8, "warmth": 0.8, "interval_minutes": 5, "max_per_day": 12}
+    {"id": "ginger_tea", "name": "Trà gừng", "price": 15, "color": "#e0a064", "shape": "cup", "desc": "Làm ấm người, đỡ cảm lạnh một chút, thêm 8 thể lực.", "treats": {"cold": 10}, "always_usable": true, "stamina": 8, "warmth": 0.8, "interval_minutes": 5, "max_per_day": 12},
+    {"id": "seasick_pill", "name": "Viên chống say sóng", "price": 18, "color": "#9fd8c0", "shape": "pills", "desc": "Hết say sóng ngay và không bị say trong 25 phút.", "treats": {}, "buff": {"minutes": 25, "seasick_mult": 0}, "settles_seasick": 100, "interval_minutes": 5, "max_per_day": 12}
   ]
 }

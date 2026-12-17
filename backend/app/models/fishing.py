@@ -34,6 +34,9 @@ class FishingSession(Base):
     power: Mapped[float | None] = mapped_column(Float, nullable=True)
     spot_x: Mapped[float | None] = mapped_column(Float, nullable=True)
     spot_y: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Giai đoạn 8A: điểm câu có đàn cá lúc quăng, và hệ số thu nhỏ vùng xanh do sương mù / sóng
+    fishing_spot: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    zone_mult: Mapped[float] = mapped_column(Float, nullable=False, default=1, server_default="1")
 
 
 class CharacterRod(Base):

@@ -18,7 +18,7 @@
 - Backend Python/FastAPI. Frontend Phaser 3 và JavaScript thuần, không có bước build.
 - Server quyết định mọi kết quả, client chỉ gửi ý định. Số liệu cân bằng nằm trong `data/*.json`.
 - Trạng thái realtime nằm trong RAM nên **chỉ được chạy 1 process**.
-- 186 test backend đều đạt khi chạy ngày 13/12/2026. Test giao diện (e2e) chưa chạy lại.
+- 288 test backend đạt khi chạy ngày 17/12/2026. Test giao diện có 85 ca, ca nào cũng đã đạt ở lần chạy gần nhất của nó.
 
 ## Mục lục
 
@@ -54,7 +54,7 @@
 **Mục tiêu.** Game mở, không có điểm thắng hay kết thúc. Người chơi tự theo đuổi:
 
 - kiếm xu, lên cấp nhân vật và kỹ năng;
-- sưu tầm đủ 27 loài cá;
+- sưu tầm đủ 45 loài cá;
 - nâng cấp nhà, tăng điểm độ đẹp;
 - mở 10 thành tựu và lên bảng xếp hạng.
 
@@ -217,13 +217,16 @@ Sinh bằng code lúc chạy trong `pixelChibi.js` và `chibi.js`, khung 48×56 
 
 ## 4. Thế giới game
 
-Có đúng **3 bản đồ ngoài trời**, dạng lưới ký tự trong JSON:
+Có **9 bản đồ ngoài trời**, dạng lưới ký tự trong JSON:
 
 | Mã | Tên | File | Kích thước (ô) | Kiểu |
 |---|---|---|---|---|
 | `home` | Đảo nhà | `home_island.json` | 44×32 | Riêng từng người |
 | `hub` | Sảnh Chính Đảo Kẹo Bông | `world.json` | 64×48 | Chung |
 | `city` | Thành phố Mây Xanh | `city.json` | 80×60 | Chung |
+| `marsh` | Đầm Sương Lam | `zone_maps.json` | 56×42 | Chung |
+| `harbor` | Cảng Hải Đăng | `zone_maps.json` | 56×40 | Chung |
+| `sea_shore`, `sea_bay`, `sea_mist`, `sea_deep` | Ven Bờ, Vịnh Ánh Trăng, Quần Đảo Sương Đá, Biển Xa | `zone_maps.json` | 56×42 | Chung, chỉ thấy thuyền của nhau |
 
 ### 4.1 Đảo nhà
 
@@ -240,16 +243,25 @@ Nhà chính, Vườn rau (39 ô ruộng), Ao cá, Bến thuyền. Người mới
 - **Khu vực:** Ga Mây Xanh, Quảng Trường Mây, Công Viên Lá Xanh, Ngõ Kéo Vàng, Phố Mua Sắm, Trung Tâm Mây, Phố Ẩm Thực, Khu Dân Cư, Bờ Sông.
 - **Tòa nhà:** Ga Mây Xanh, Lumi Basic, Nova Street, Hana Mode, Atlas Outdoor, Kéo Vàng Salon, Nhà Thuốc Mây Xanh, Bưu Cục Mây (giao hàng), Tiệm Trà Mây (pha trà sữa), Tháp Mây (lên sân thượng ngắm cảnh), cùng 14 nhà cao tầng.
 
+### 4.3b Đầm Sương Lam và biển (Giai đoạn 8A)
+
+- **Đầm:** ao sen, bờ lau, hố sâu giữa đầm, bến đò; chợ nổi, đình, nhà sàn. Lão Ngư Sương giao nhiệm vụ và chỉ mẹo câu. Sương sáng sớm và đêm làm minigame khó hơn một chút. Nước nông lội được nhưng chậm và ướt.
+- **Cảng:** Bến Thuê Thuyền, Tiệm Cần Câu, Nhà Thuốc, Quán Gió Biển, bảng dự báo, hải đăng.
+- **Biển:** thuê hoặc mua thuyền, chọn vùng, lái tới điểm có phao, thả neo rồi câu. Chi tiết và API: mục "Giai đoạn 8A" trong README.
+
 ### 4.4 Cách đi lại
 
 ```text
 Đảo nhà ◄── thuyền, miễn phí ──► Sảnh Chính ◄── xe buýt 15 xu / tàu 35 xu ──► Thành phố
+                                   │  └── đò 25 xu ──► Đầm Sương Lam           │
+                                   └── xe ven biển 20 xu ──► Cảng Hải Đăng ◄── tàu 30 xu ──┘
+                                                                └── thuyền ──► bốn vùng biển
 ```
 
 - Không đi thẳng từ đảo nhà tới thành phố.
 - Vé hạn 10 phút. Cảnh đi xe buýt 6 giây, tàu 3 giây, bấm để bỏ qua.
-- Hết tiền ở thành phố thì xe buýt về miễn phí.
-- **Dịch chuyển nhanh** (nút cổng xoáy, phím T): ở đâu cũng bấm được, tới giữa đảo nhà, Sảnh (miễn phí) hoặc thành phố (40 xu), hồi 20 giây.
+- Hết tiền ở nơi nào thì chuyến rẻ nhất về làng cũng miễn phí.
+- **Dịch chuyển nhanh** (nút cổng xoáy, phím T): ở đâu cũng bấm được, tới giữa đảo nhà, Sảnh (miễn phí) thành phố (40 xu), cảng (45 xu) hoặc đầm (50 xu), hồi 20 giây. Đang ở ngoài khơi thì không dùng được.
 
 ### 4.5 Không gian trong nhà
 
@@ -294,7 +306,7 @@ Mọi mục dưới đây là ✅ trừ khi ghi khác.
 
 ### 5.3 Câu cá
 
-- 27 loài: 12 thường, 9 hiếm, 6 huyền thoại. Lọc theo hồ/biển, giờ, thời tiết và cấp cần.
+- 45 loài: 19 thường, 17 hiếm, 9 huyền thoại. Lọc theo địa điểm, giờ, thời tiết và cấp cần.
 - Minigame tất định 60 Hz: client gửi nhịp bấm, **server chạy lại cả ván** để biết thắng thua.
 - Túi đầy thì cá được thả.
 
@@ -519,7 +531,7 @@ gamesimulator online/
 ### 9.1 ✅ Hoàn thành
 
 - Tài khoản, nhân vật, ngoại hình, cấp độ và kỹ năng
-- 3 bản đồ, đi lại, ngày/đêm, mùa, thời tiết
+- 9 bản đồ, đi lại, đầm lầy và chuyến ra khơi, ngày/đêm, mùa, thời tiết
 - Câu cá, làm nông, túi đồ, kho, mua bán
 - Nhà nhiều phòng, nội thất, trang trí
 - Thể lực, thân nhiệt, bệnh, thuốc

@@ -5,7 +5,7 @@ Thiết kế:
   Sai thì gửi "correct" kéo client về vị trí hợp lệ; vi phạm dồn dập thì ngắt kết nối.
 - Không phát từng gói: vòng tick (tick_hz) gom thay đổi và chỉ gửi người chơi trong bán kính quan tâm
   (interest_radius_px) và cùng cảnh (ngoài đảo hoặc cùng một căn nhà).
-- Sảnh và thành phố: mọi người thấy nhau. Đảo riêng: mỗi người một "không gian" riêng, không ai khác thấy.
+- Sảnh, thành phố, đầm, cảng và từng vùng biển: mọi người cùng khu thấy nhau (trên biển chỉ thấy thuyền). Đảo riêng: mỗi người một "không gian" riêng, không ai khác thấy.
   Trong nhà: chủ và khách cùng tầng thấy nhau, cả nhà chung một phòng chat (không lưu lịch sử).
   Chat ở Sảnh chia theo khu vực (village, lake...). Có lọc từ cấm + token bucket.
 - Vị trí được ghi xuống DB định kỳ (db_flush_seconds) và khi ngắt kết nối.
@@ -33,7 +33,7 @@ from app.database import SessionLocal
 from app.models import Character
 from app.services import clock
 from app.services.chat_filter import clean_text, filter_text
-from app.services.game_data import CITY_MAP, HUB_MAP, TOWN_MAPS, get_game_data
+from app.services.game_data import CITY_MAP, HOME_MAP, HUB_MAP, TOWN_MAPS, get_game_data
 from app.services.house_rules import room_at
 from app.services.movement import check_step
 
@@ -105,6 +105,7 @@ class Peer:
     frozen: bool = False  # đang dịch chuyển dở: chưa nhận gói vị trí
     warping: bool = False  # vừa dịch chuyển xong, tick kế tiếp báo cho người đang nhìn thấy
     warped_at: float = -1e9
+    boat: str | None = None  # đang lái thuyền nào (chỉ ở vùng biển): người khác thấy thuyền thay vì nhân vật
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def public(self) -> dict[str, Any]:
@@ -112,7 +113,7 @@ class Peer:
                 "gender": self.gender, "body_type": self.body_type, "hair_style": self.hair_style, "outfit": self.outfit,
                 "look": self.look,
                 "x": round(self.x, 1), "y": round(self.y, 1), "f": self.facing, "a": self.anim, "m": self.mood, "h": self.held,
-                "w": self.heavy, "n": time.monotonic() - self.warped_at < WARP_SHOW_SECONDS}
+                "w": self.heavy, "b": self.boat, "n": time.monotonic() - self.warped_at < WARP_SHOW_SECONDS}
 
     @property
     def indoors(self) -> bool:
@@ -132,8 +133,8 @@ class Peer:
 
     @property
     def in_town(self) -> bool:
-        """Ngoài trời ở nơi công cộng (Sảnh hoặc thành phố): chat và vào tiệm được."""
-        return self.map_id in TOWN_MAPS and self.scene == "island"
+        """Ngoài trời ở nơi công cộng (Sảnh, thành phố, đầm, cảng, trên biển): chat được."""
+        return (self.map_id in TOWN_MAPS or get_game_data().zones.is_sea(self.map_id)) and self.scene == "island"
 
     @property
     def space(self) -> str:
@@ -142,7 +143,7 @@ class Peer:
             return f"{self.scene}:{self.house_floor}"
         if self.map_id == CITY_MAP:
             return CITY_ROOM
-        return HUB_MAP if self.map_id == HUB_MAP else f"home:{self.character_id}"
+        return f"home:{self.character_id}" if self.map_id == HOME_MAP else self.map_id
 
     @property
     def chat_room(self) -> str:
@@ -154,10 +155,10 @@ class Peer:
     def room_name(self) -> str:
         if self.scene != "island":
             return "Trong nhà"
-        if self.map_id == CITY_MAP:
-            return get_game_data().city.name
-        if self.map_id != HUB_MAP:
+        if self.map_id == HOME_MAP:
             return "Đảo nhà"
+        if self.map_id != HUB_MAP:
+            return get_game_data().maps[self.map_id].name
         return zone_name(self.zone)
 
 
@@ -294,7 +295,8 @@ class Hub:
         if peer is not None:
             peer.frozen = frozen
 
-    def teleport(self, character_id: int, map_id: str, x: float, y: float, at: datetime, show: bool = False) -> None:
+    def teleport(self, character_id: int, map_id: str, x: float, y: float, at: datetime, show: bool = False,
+                 boat: str | None = None) -> None:
         """Đổi bản đồ cho người chơi đang online (gọi từ thread REST sau khi đi thuyền đã ghi DB).
 
         Gán trực tiếp (các thao tác đơn giản, an toàn với GIL) để vòng ghi DB không đè vị trí cũ lên vị trí mới;
@@ -305,6 +307,7 @@ class Hub:
             return
         peer.warp += 1
         peer.map_id = map_id
+        peer.boat = boat
         peer.scene = "island"
         self._leave_shop(peer)
         peer.island_pos = None
@@ -468,6 +471,8 @@ class Hub:
         if peer.scene == "island":
             world = data.map(peer.map_id) or data.home
             speed = peer.speed_mult if now >= peer.slow_from else 1.0
+            if boat := data.sea.boat(peer.boat or ""):
+                speed *= boat.speed_mult
             reason = check_step((peer.x, peer.y), (x, y), now - peer.last_move, data.actions.movement, world, speed)
             if reason is not None:
                 await self.violation(peer, reason)
@@ -520,6 +525,8 @@ class Hub:
         if scene == peer.scene:
             return
         if scene.startswith("house:"):
+            if peer.boat:
+                return  # đang giữa biển thì không sang nhà ai được
             try:
                 house_id = int(scene.split(":", 1)[1])
             except ValueError:
@@ -674,11 +681,15 @@ class Hub:
                 await self.send(p, {"type": "vitals", "vitals": vitals})
 
     def _settle_vitals(self, character_id: int) -> dict[str, Any] | None:
+        from app.services.character_service import settle_place
         from app.services.vitals_service import snapshot
 
         with self.session_factory() as db:
             character = db.get(Character, character_id)
-            return snapshot(db, character) if character else None
+            if character is None:
+                return None
+            settle_place(db, character)  # hết giờ ra khơi hoặc bão lâu quá thì đưa về cảng, dù người chơi không bấm gì
+            return snapshot(db, character)
 
     async def flush_positions(self, force: bool = False) -> None:
         interval = get_game_data().realtime.websocket.db_flush_seconds
@@ -726,17 +737,15 @@ def load_peer_state(db: Session, user_id: int, token_version: int = 0) -> dict[s
     c = db.scalar(select(Character).where(Character.user_id == user_id))
     if c is None:
         return None
-    age = max(0.0, (clock.utcnow() - c.pos_updated_at).total_seconds())
-    data = get_game_data()
-    world = data.map(c.map_id)
-    if world is None or not world.is_walkable(c.pos_x, c.pos_y):
-        # Vị trí hỏng (bản đồ vừa đổi): về trước cửa nhà trên đảo riêng, giống character_service.get_character
-        c.map_id, c.pos_x, c.pos_y, c.pos_updated_at = "home", data.home.spawn.x, data.home.spawn.y, clock.utcnow()
-        db.commit()
     from app.services.basket_service import held_state
+    from app.services.character_service import settle_place
+    from app.services.sea_service import active_trip
 
+    settle_place(db, c)  # vị trí hỏng hoặc chuyến ra khơi đã hết thì về chỗ an toàn, giống lúc gọi REST
+    age = max(0.0, (clock.utcnow() - c.pos_updated_at).total_seconds())
+    trip = active_trip(db, c.id) if get_game_data().zones.is_sea(c.map_id) else None
     held, held_until = held_state(db, c.id)
     return {"character_id": c.id, "held": held, "held_until": held_until, "name": c.name, "hair": c.hair_color, "shirt": c.shirt_color,
             "gender": c.gender, "body_type": c.body_type, "hair_style": c.hair_style, "outfit": c.outfit,
-            "look": c.look or {}, "level": c.level,
+            "look": c.look or {}, "level": c.level, "boat": trip.boat_id if trip else None,
             "map_id": c.map_id, "x": c.pos_x, "y": c.pos_y, "age": age, "last_move_wall": c.pos_updated_at or clock.utcnow() - timedelta(seconds=age)}

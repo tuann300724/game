@@ -82,7 +82,7 @@ export function attachTeleport(scene, opts) {
     kb.resetKeys();
     kb.enabled = false;
     scene.moveInput?.setEnabled(false);
-    const world = { home: gameData.home, hub: gameData.world, city: gameData.city }[to];
+    const world = { home: gameData.home, hub: gameData.world, city: gameData.city }[to] ?? gameData.maps[to];
     veil = createVeil(world.name);
     try {
       const gone = scene.player ? vanish(scene, scene.player, scene.nameTag) : null;

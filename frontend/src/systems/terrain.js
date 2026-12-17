@@ -8,7 +8,9 @@ const LAKE = 1;
 const SAND = 2;
 const ROCK = 3;
 const GRASS = 4;
-const UNDER = { '~': SEA, w: LAKE, ',': SAND, P: SAND, m: ROCK, R: ROCK, '^': ROCK };
+// d, s, l, e, q: nước sâu, nước nông, ao sen, lau sậy, bến thuyền của đầm; x: đá ngầm ngoài khơi
+const UNDER = { '~': SEA, x: SEA, w: LAKE, d: LAKE, s: LAKE, l: LAKE, e: LAKE, q: LAKE, ',': SAND, P: SAND, m: ROCK, R: ROCK, '^': ROCK };
+const SHALLOW = { s: 0.75, l: 1, e: 1.5 }; // ô lội được thì thấy đáy: độ sâu tối đa để tô màu
 const COBBLE = 1;
 const DIRT = 2;
 const PLAZA = 3;
@@ -16,7 +18,7 @@ const SOIL = 4;
 const ASPHALT = 5;
 const OVER = { r: COBBLE, ':': DIRT, p: PLAZA, o: PLAZA, k: PLAZA, F: SOIL, a: ASPHALT, z: ASPHALT, Z: ASPHALT };
 
-export const isWater = (ch) => ch === '~' || ch === 'w';
+export const isWater = (ch) => UNDER[ch] === SEA || UNDER[ch] === LAKE;
 
 const c = (hex) => pack(hex);
 const GRASS_C = { h: c('#c6ec9c'), l: c('#b3e28d'), b: c('#a2d882'), d: c('#8cc977'), x: c('#6cae6c') };
@@ -26,6 +28,7 @@ const CLIFF = [c('#e8e0ea'), c('#9e8fb0'), c('#9283a6'), c('#8a7a9f'), c('#7c6c9
 const BANK = [c('#b98a62'), c('#a1734f'), c('#80583f')];
 const SEA_C = ['#a5ece2', '#7bd8e2', '#58bfdd', '#46a5d3', '#3c8fc6'].map(c);
 const LAKE_C = ['#b0eee8', '#86dbe8', '#66c4e2', '#54afd8', '#54afd8'].map(c);
+const MARSH_C = ['#cfe6c4', '#abd3b8', '#86bfae', '#6ba9a2', '#5a9699'].map(c); // nước đầm: xanh ngả rêu
 const FOAM = c('#ffffff');
 const FOAM2 = c('#d8f8f4');
 const DIRT_C = { l: c('#ecca98'), b: c('#e5c08c'), d: c('#dab17c'), x: c('#b28458') };
@@ -136,6 +139,10 @@ export function paintGround(world) {
   const { width: W, height: H, tile_size: s, rows } = world;
   const { under, over } = classify(world);
   const depth = waterDepth(under, W, H);
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (SHALLOW[ch]) depth[y * W + x] = Math.min(depth[y * W + x], SHALLOW[ch]);
+  }));
+  const lakeColors = world.palette === 'marsh' ? MARSH_C : LAKE_C;
   const pix = new Pix(W * s, H * s);
   const foam = new Pix(W * s, H * s);
   const PWID = pix.w;
@@ -211,7 +218,7 @@ export function paintGround(world) {
           const wet = f[SEA] + f[LAKE] + (plainU ? 0 : wob);
           if (wet > 0.5) {
             kind[p] = lake ? LAKE : SEA;
-            const C = lake ? LAKE_C : SEA_C;
+            const C = lake ? lakeColors : SEA_C;
             const d = ds[0] * w[0] + ds[1] * w[1] + ds[2] * w[2] + ds[3] * w[3] + (noise(x, y, 38, 10) - 0.5) * 1.5;
             const band = d < 0.5 ? 0 : d < 1.1 ? (d - 0.5) / 0.6 : d < 2.6 ? 1 + (d - 1.1) / 1.5 : d < 5 ? 2 + (d - 2.6) / 2.4 : 3 + (d - 5) / 3;
             out[p] = C[Math.max(0, Math.min(4, Math.round(band + (bayer(x, y) - 0.5) * 0.5)))];
@@ -271,8 +278,14 @@ export function paintGround(world) {
 
   laneMarks(pix, world);
   decorate(pix, kind, world);
+  // Nhà dựng trên sàn gỗ (chợ nổi): dưới nhà cũng là ván
+  const onDeck = (tx, ty) => {
+    let l = tx;
+    while (rows[ty][l] === 'B') l--;
+    return l !== tx && rows[ty][l] === '=';
+  };
   for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
-    if (rows[ty][tx] !== '=') continue;
+    if (rows[ty][tx] !== '=' && !onDeck(tx, ty)) continue;
     bridgeTile(pix, rows, tx, ty, s);
     // Sóng không vẽ đè lên mặt cầu và chân cọc
     const feet = rows[ty + 1]?.[tx] === '=' ? 0 : 7;
@@ -335,7 +348,7 @@ function decorate(pix, kind, world) {
         for (let i = 0; i < 2; i++) if (r(i) > 0.5) put(...at(i), PEBBLE, { l: '#ece5ee', b: '#b3a5c1', d: '#8c7ca1' }, ROCK);
         if (r(4) > 0.7) put(...at(4), ['d....', '.dd..', '...dd'], { d: '#a293b3' }, ROCK);
       } else if (k === SEA || k === LAKE) {
-        if (r(1) > 0.72) put(...at(1), ['.www..', 'w...ww'], { w: k === LAKE ? '#b9eef3' : '#8fdcea' }, k);
+        if (r(1) > 0.72) put(...at(1), ['.www..', 'w...ww'], { w: k !== LAKE ? '#8fdcea' : world.palette === 'marsh' ? '#cdeadb' : '#b9eef3' }, k);
       } else if (k === 10 + DIRT && r(1) > 0.6) put(...at(1), PEBBLE, { l: '#f9e6c4', b: '#cfae86', d: '#b08a62' }, k);
     }
   }

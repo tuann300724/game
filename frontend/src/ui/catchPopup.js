@@ -12,8 +12,8 @@ export function showCatchPopup(result, onPond) {
     el.classList.add('modal-out');
     setTimeout(() => el.remove(), 200);
   };
-  const keep = Boolean(onPond) && !result.released;
-  const ok = h('button', { type: 'button', class: 'btn btn-primary' }, keep ? '🎒 Cất vào túi' : 'Tuyệt vời!');
+  const keep = Boolean(onPond) && !result.released && !result.hold;
+  const ok = h('button', { type: 'button', class: 'btn btn-primary' }, keep ? '🎒 Cất vào túi' : result.hold ? '🧊 Cho vào thùng đá' : 'Tuyệt vời!');
   ok.addEventListener('click', close);
   const pond = keep && h('button', { type: 'button', class: 'btn' }, '🐟 Thả vào ao');
   if (pond) {

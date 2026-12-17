@@ -239,6 +239,86 @@ const FISH = {
     fish(p, '#ff8fc4', { fin: '#b79cf2', cx: 13, cy: 13, ry: 5, tail: 'veil', ts: 1, belly: '#ffe6f4', dorsal: null, anal: [[9, 16], [6, 22], [13, 18]], pat: (x, y, t, v) => (t < 0.35 && Math.abs(v) < 0.65 && (x + (y % 4 < 2 ? 0 : 2)) % 4 === 0 && y % 2 === 0 ? '#8fe0dc' : null) });
     return twinkle(p, 20, 5);
   },
+  // Giai đoạn 8A: cá đầm và cá khơi
+  ro_dam: (p, c) => fish(p, c, { fin: '#8f8a4a', ry: 6, tail: 'round', ts: 0.9, dorsal: [[6, 8], [7, 4], [9, 6], [11, 3], [13, 5], [16, 4], [17, 8]], pat: (x, y, t, v) => (v < 0.4 && t < 0.4 && x % 5 < 2 ? '#a39c58' : null) }),
+  la_sen: (p, c) => fish(p, c, { fin: '#7fc08c', cx: 13, rx: 7, ry: 6.6, tail: 'veil', ts: 0.8, belly: '#fff0f5', dorsal: [[8, 7], [5, 2], [14, 3], [16, 8]], anal: [[8, 16], [5, 22], [14, 19]], pat: (x, y, t, v) => (Math.abs(v) < 0.5 && (x + y * 2) % 7 === 0 ? '#fff0f5' : null) }),
+  chach_bun: (p, c) => {
+    const r = ramp(c);
+    tube(p, (t) => [3 + t * 16, 13 + Math.sin(t * 5.6) * 4 * (1 - t * 0.4), 1.5 + t * 1.5], (x, y, t, v) => (v > 0.35 ? '#f0dcc0' : (x * 3 + y) % 7 === 0 ? '#8a6a48' : v < -0.4 ? r.d : r.b));
+    return barbels(eye(p, 19, 10, null), 21, 14, '#8a6a48');
+  },
+  loc_reu: (p, c) => fish(p, c, { fin: '#5f7f52', cx: 13, rx: 10, ry: 4.2, tail: 'round', ts: 0.8, dorsal: [[5, 10], [6, 5], [17, 6], [18, 10]], anal: [[6, 14], [7, 18], [15, 17]], eyeAt: [19, 9], pat: (x, y, t, v) => (v < 0.3 && t < 0.6 && (x + (y >> 1)) % 6 < 2 ? '#6f8f5f' : null) }),
+  chep_suong: (p, c) => twinkle(barbels(fish(p, c, { fin: '#a9c8e8', cx: 13, rx: 9, ry: 5.4, tail: 'veil', ts: 0.95, belly: WHITE, pat: scales(ramp('#a8c8d8')) }), 21, 14, '#8fb4c8'), 5, 4, '#e8f6ff'),
+  lang_tram: (p, c) => barbels(fish(p, c, { fin: '#62648c', cx: 13, rx: 10, ry: 4.4, ts: 1.1, belly: '#d8d8ea', dorsal: [[13, 8], [15, 2], [17, 8]], anal: [[7, 15], [7, 19], [13, 16]], eyeAt: [18, 10] }), 22, 13, '#4a4c70'),
+  rong_suong: (p) => FISH.hai_long(p, '#9fb4f0'),
+  nuc_song: (p, c) => fish(p, c, { fin: '#ffd98a', rx: 9, ry: 3.6, belly: WHITE, dorsal: [[10, 9], [12, 5], [15, 9]], anal: [[10, 14], [9, 18], [13, 15]], pat: (x, y, t, v) => (v < -0.3 ? '#5f93c4' : y === 12 && t < 0.5 ? '#ffe08a' : null) }),
+  mu_san_ho: (p, c) => fish(p, c, { fin: '#d0684e', ry: 6.6, tail: 'round', ts: 1.1, dorsal: [[6, 8], [7, 3], [9, 5], [11, 2], [13, 4], [15, 2], [17, 8]], pat: (x, y, t, v) => (t < 0.6 && v < 0.5 && (x * 5 + y * 7) % 12 < 2 ? '#fff0e0' : null) }),
+  hong_nguyet: (p, c) => fish(p, c, { fin: '#c85a74', cx: 13, rx: 8.5, ry: 6.6, tail: 'fork', ts: 1.1, belly: '#ffe2e8', dorsal: [[6, 8], [8, 2], [16, 4], [17, 8]], pat: (x, y) => (Math.hypot(x - 9, y - 11) < 2.2 && Math.hypot(x - 10.5, y - 10.5) > 1.7 ? '#fff3b0' : null) }),
+  ngu_xanh: (p, c) => fish(p, c, { fin: '#ffcf5a', cx: 13, rx: 10, ry: 5, ts: 1.2, belly: '#eef6ff', dorsal: [[12, 8], [12, 3], [16, 8]], anal: [[11, 16], [10, 21], [14, 16]], pat: (x, y, t, v) => (v < -0.25 ? '#3f6fb4' : null) }),
+  co_buom: (p, c) => {
+    p.area(18, 12, 6, 1, '#5f74a8');
+    poly(p, [[4, 10], [5, 1], [14, 2], [17, 9]], (x, y) => (x % 3 === 0 ? '#3f58a0' : (x + y) % 7 === 0 ? '#cfe0ff' : '#5f7fd0'));
+    return fish(p, c, { fin: '#4f68b0', cx: 12, cy: 13, rx: 8, ry: 3.6, ts: 1.1, belly: WHITE, dorsal: null, anal: [[9, 16], [7, 20], [12, 16]], eyeAt: [16, 11] });
+  },
+  den_bien_sau: (p, c) => {
+    fish(p, c, { fin: '#4f5488', cx: 12, cy: 14, rx: 8, ry: 6, tail: 'round', ts: 0.9, belly: '#9a9ed0', dorsal: null, eyeAt: [15, 11] });
+    for (const [x, y] of [[15, 7], [16, 5], [17, 4], [19, 3], [20, 4]]) p.set(x, y, '#4f5488');
+    p.area(15, 17, 4, 1, WHITE);
+    p.ball(20.5, 6.5, 2, 2, ramp('#ffe88a'), false);
+    return twinkle(p, 4, 5, '#ffe88a');
+  },
+  cua_da: (p, c) => {
+    const r = ramp(c);
+    for (const side of [-1, 1]) {
+      for (const [i, y] of [[0, 14], [1, 16], [2, 18]]) for (let n = 0; n < 5; n++) p.area(12 + side * (6 + n) - (side < 0 ? 1 : 0), y + Math.abs(n - 2) - 1 + (i > 1 ? 1 : 0), 1, 2, r.d);
+      p.ball(12 + side * 8.5, 7.5, 3.2, 3, r, false).area(12 + side * 9 - 1, 5, 2, 2, '#fffaf0'); // càng
+      p.area(12 + side * 7 - (side < 0 ? 1 : 0), 9, 2, 4, r.d);
+      p.area(12 + side * 3 - (side < 0 ? 1 : 0), 7, 1, 4, r.d);
+    }
+    p.ball(12, 14.5, 7.4, 5.4, r, false).area(8, 16, 8, 1, r.d);
+    for (const [x, y] of [[9, 12], [15, 13], [12, 11]]) p.set(x, y, r.h);
+    return p.area(8, 6, 2, 2, INK).area(14, 6, 2, 2, INK).set(8, 6, WHITE).set(14, 6, WHITE);
+  },
+  tom_den_long: (p, c) => {
+    const r = ramp(c);
+    tube(p, (t) => [17 - Math.sin(t * 2.7) * 9 + t * 2, 7 + t * 12 - Math.sin(t * 3) * 2, 4 - t * 2], (x, y, t, v) => (Math.floor(t * 18) % 3 === 0 ? r.d : v < -0.3 ? r.l : r.b));
+    for (let i = 0; i < 4; i++) p.area(10 + i * 2, 14 + i, 1, 4, r.d);
+    poly(p, [[14, 18], [21, 16], [22, 20], [18, 22]], r.d);
+    p.area(17, 4, 6, 1, r.d).area(20, 2, 3, 1, r.d).area(22, 1, 1, 2, r.d);
+    p.ball(6, 16, 3.4, 3.8, ramp('#ffd35c'), false); // bụng phát sáng như đèn lồng
+    return twinkle(twinkle(eye(p, 18, 6, null), 4, 10), 8, 21, '#ffe9a0');
+  },
+  bach_tuoc_tim: (p, c) => {
+    const r = ramp(c);
+    for (const [x, dx] of [[5, -2], [8, -1], [11, 0], [14, 1], [17, 2]]) {
+      for (let i = 0; i < 8; i++) p.area(x + Math.round(Math.sin(i * 0.9 + x) * 1.2 + (dx * i) / 5), 14 + i, 3, 1, i % 3 === 2 ? '#f0e0ff' : i & 1 ? r.d : r.b);
+    }
+    p.ball(12.5, 9, 8, 7.4, r, false);
+    for (const [x, y] of [[8, 5], [17, 6], [12, 3]]) p.area(x, y, 2, 1, r.h);
+    return eye(eye(p, 8, 9), 15, 9).area(12, 13, 2, 1, '#7a4f9c');
+  },
+  rua_suong: (p, c) => {
+    const r = ramp(c);
+    const skin = ramp('#b9d8a8');
+    p.ball(20, 11, 3.2, 3, skin, false);
+    for (const [x, y] of [[6, 18], [16, 18], [4, 12]]) p.ball(x, y, 3, 2.4, { ...skin, h: skin.l }, false);
+    p.ball(11, 11.5, 8.4, 6.8, r, false);
+    for (const [x, y] of [[8, 8], [13, 8], [6, 12], [11, 12], [15, 12]]) p.area(x, y, 3, 2, r.d).area(x, y, 2, 1, r.h);
+    p.area(4, 15, 15, 2, (x, y) => (p.get(x, y) ? '#e8f4dc' : null));
+    return twinkle(eye(p, 20, 9, null), 4, 5, '#cfeaff');
+  },
+  hai_long: (p, c) => {
+    const r = ramp(c);
+    const at = (t) => [3 + t * 15, 14 + Math.sin(t * 6.6 + 0.6) * 5.2 * (1 - t * 0.3), 1.4 + t * 2];
+    for (let i = 1; i < 9; i++) {
+      const [x, y, rad] = at(i / 9);
+      p.area(x - 1, y - rad - 2, 2, 3, i % 2 ? '#fff3b0' : '#ffd98a');
+    }
+    tube(p, at, (x, y, t, v) => (v > 0.35 ? '#f4faff' : (x + y) % 4 === 0 ? r.d : v < -0.4 ? r.l : r.b));
+    p.ball(19, 9, 3.8, 3.4, r, false).area(21, 10, 3, 2, r.l);
+    p.area(17, 3, 1, 4, '#ffd98a').area(20, 3, 1, 4, '#ffd98a').area(16, 2, 1, 2, '#ffd98a').area(21, 2, 1, 2, '#ffd98a');
+    return twinkle(twinkle(eye(p, 19, 7, '#ffb9d0'), 5, 6, '#fff3b0'), 12, 21, '#cfe3ff');
+  },
   voi_bong: (p) => {
     const r = ramp('#ffb3d0');
     p.ball(13, 3.5, 3.5, 2.8, ramp('#bfe3ff'), false).ball(16.5, 4.2, 2.6, 2.2, ramp('#ffd9ea'), false).ball(9.8, 4.4, 2.4, 2, ramp('#ffd9ea'), false).area(13, 6, 1, 3, '#bfe3ff');

@@ -36,7 +36,7 @@ function windows(style, W, H, tile) {
 }
 
 /** Tường: 'logs' thân gỗ ngang, 'plaster' vữa có vài viên gạch lộ. */
-function drawWall(p, x0, y0, w, h, color, kind) {
+export function drawWall(p, x0, y0, w, h, color, kind) {
   const r = ramp(color);
   const soft = mix(color, '#a9789c', 0.14);
   const seam = mix(color, '#8a5a78', 0.26);
@@ -55,7 +55,7 @@ function drawWall(p, x0, y0, w, h, color, kind) {
 }
 
 /** Mái ngói vảy hình thang: rộng ở dưới, thu vào `inset` px ở nóc. */
-function drawRoof(p, x0, y0, w, h, inset, color) {
+export function drawRoof(p, x0, y0, w, h, inset, color) {
   const r = ramp(color);
   const deep = mix(color, '#553070', 0.4);
   p.area(x0, y0, w, h, (x, y) => {
@@ -95,7 +95,7 @@ function drawGable(p, cx, top, half, h, wall, roof) {
   }
 }
 
-function drawWindow(p, x, y, w, h, roof, flowers) {
+export function drawWindow(p, x, y, w, h, roof, flowers) {
   const s = ramp(mix(roof, '#ffffff', 0.12));
   for (const sx of [x - 5, x + w]) p.area(sx, y, 5, h, (ix, iy) => (ix === sx || ix === sx + 4 || iy === y || iy === y + h - 1 ? s.o : (iy - y) % 3 === 0 ? s.d : s.b));
   p.area(x, y, w, h, (ix, iy) => {
@@ -112,7 +112,7 @@ function drawWindow(p, x, y, w, h, roof, flowers) {
   p.box(x - 3, y + h, w + 6, 5, WOOD);
 }
 
-function drawDoor(p, cx, bottom) {
+export function drawDoor(p, cx, bottom) {
   p.area(cx - 11, bottom - 32, 22, 32, (x, y) => {
     const l = Math.abs(x + 0.5 - cx);
     const t = y - (bottom - 32);
@@ -222,6 +222,13 @@ export const SIGNS = {
   'Nhà Thuốc Mây Xanh': ['...uuu...', '...uuu...', '...uuu...', 'uuuuuuuuu', 'uuuuuuuuu', 'uuuuuuuuu', '...uuu...', '...uuu...', '...uuu...'],
   'Bưu Cục Mây': ['kkkkkkkkk', 'kbbykybbk', 'kbbykybbk', 'kyyykyyyk', 'kkkkkkkkk', 'kbbykybbk', 'kbbykybbk', 'kkkkkkkkk'],
   'Tiệm Trà Mây': ['.....u...', '....u....', '.wwwwwww.', '..ppppp..', '..pwpwp..', '..okoko..', '...kok...'],
+  'Bến Đò Sương Lam': ['....b....', '...bb....', '..wbww...', '.wwbwww..', '....b....', 'kkkkkkkkk', '.kkkkkkk.', 'u..u.u..u'],
+  'Chợ Nổi Sen Hồng': ['....p....', '.p.ppp.p.', 'ppppppppp', '.ppyyypp.', '..pyyyp..', '.ggggggg.', 'ggggggggg', '.ggg.ggg.'],
+  'Trạm Cảng Hải Đăng': ['...yyy...', '..yyyyy..', '...rrr...', '...www...', '...rrr...', '..wwwww..', '..rrrrr..', '.kkkkkkk.'],
+  'Tiệm Cần Câu Hải Đăng': ['.......bk', '......b.k', '.....b..k', '....b...k', '...b....k', '..b...uuk', '.b...uuuu', 'b.....uu.'],
+  'Bến Thuê Thuyền': ['....k....', '...kwk...', '....k....', '.k..k..k.', 'kkk.k.kkk', '.k..k..k.', '.kk.k.kk.', '..kkkkk..'],
+  'Quán Gió Biển': ['..w...w..', '...w.w...', '.ooooooo.', '.ooooooo.', '.oooooook', '.oooooook', '..ooooo..', '.kkkkkkk.'],
+  'Nhà Thuốc Cảng': ['...ggg...', '...ggg...', 'ggggggggg', 'ggggggggg', '...ggg...', '...ggg...', 'u.u.u.u.u', '.u.u.u.u.'],
   'Nhà Hàng Biển': ['r.......r', 'rr.k.k.rr', '.r.r.r.r.', '.rrrrrrr.', '..rrrrr..', '.r.rrr.r.', 'r..r.r..r'],
 };
 export const SIGN_COLORS = { r: '#ee6a7c', p: '#ff9fc0', y: '#ffd76a', o: '#e0a064', b: '#a8704c', u: '#6fb4e4', g: '#72bd78', k: '#5c4b78', w: '#ffffff' };

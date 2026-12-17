@@ -37,12 +37,17 @@ class Air:
 
 @dataclass(frozen=True)
 class Exposure:
-    """Nhân vật đang ở đâu, làm gì. place: outdoor | shelter (hiên nhà) | indoor."""
+    """Nhân vật đang ở đâu, làm gì. place: outdoor | shelter (hiên nhà) | indoor.
+
+    soak: độ ướt tăng mỗi phút vì lội nước hoặc sóng tạt; sway: điểm say sóng mỗi phút khi đi thuyền.
+    """
 
     place: str = "outdoor"
     zone: str | None = None
     moving: bool = False
     working: bool = False
+    soak: float = 0
+    sway: float = 0
 
 
 @dataclass
@@ -68,6 +73,8 @@ class State:
     fainted: bool = False
     heavy: bool = False  # túi đồ đã tới mức nặng (items.json → load)
     walk_less: float = 0  # cấp Tổng bớt thể lực khi đi bộ (0..1)
+    seasick: float = 0  # 0..100, từ sea.json → seasick.sick_above trở lên là say sóng
+    seasick_mult: float = 1
 
 
 def clamp(v: float, lo: float = 0, hi: float = 100) -> float:
@@ -129,6 +136,10 @@ def speed_mult(data: GameData, s: State) -> float:
     r = data.vitals.stamina
     tired = r.exhausted_speed_mult if s.stamina < r.exhausted_below else r.low_speed_mult if s.stamina < r.low_below else 1.0
     return min(tired, *(st.speed_mult for st in active_stages(data, s)), 1.0) * (data.carry.load.speed_mult if s.heavy else 1)
+
+
+def stamina_relief(data: GameData, s: State) -> float:
+    return data.vitals.relaxed.stamina_cost_mult if s.relaxed else 1
 
 
 def action_mult(data: GameData, s: State) -> float:
@@ -209,8 +220,9 @@ def _step(data: GameData, s: State, gear: Gear, exp: Exposure, air: Air, now: da
 
     # Độ ướt: mưa/tuyết làm ướt, còn lại thì khô dần
     gain = wet.gain_per_minute.get(air.weather, 0) if exp.place == "outdoor" else 0
+    gain = gain * air.wet + exp.soak
     if gain:
-        change = gain * air.wet * (1 - gear.waterproof / 100)
+        change = gain * (1 - gear.waterproof / 100)
     else:
         change = -getattr(wet.dry_per_minute, "sunny" if exp.place == "outdoor" and air.weather == "sunny" else exp.place)
     s.wetness = clamp(s.wetness + change * dt)
@@ -232,6 +244,12 @@ def _step(data: GameData, s: State, gear: Gear, exp: Exposure, air: Air, now: da
         s.stamina = clamp(s.stamina - data.stamina_costs.move_per_minute * stamina_mult(data, s) * (1 - s.walk_less) * dt)
     else:
         s.stamina = clamp(s.stamina + getattr(data.vitals.stamina.regen_per_minute, s.resting) * dt)
+
+    # Say sóng: lắc lư thì tăng, lên bờ là hết dần; đang say thì mất thêm thể lực
+    rules = data.sea.seasick
+    s.seasick = clamp(s.seasick + (exp.sway * s.seasick_mult if exp.sway else -rules.recover_per_minute) * dt)
+    if s.seasick >= rules.sick_above:
+        s.stamina = clamp(s.stamina - rules.stamina_per_minute * stamina_relief(data, s) * dt)
 
     # Bệnh
     drifts = data.illnesses.drift_per_minute
@@ -263,6 +281,7 @@ def _offline(data: GameData, s: State, now: datetime, minutes: float) -> None:
     s.stamina = clamp(s.stamina + data.vitals.stamina.regen_per_minute.idle * minutes)
     ease = min(1.0, minutes / rules.comfort_after_minutes)
     s.wetness *= 1 - ease
+    s.seasick *= 1 - ease
     s.cold_minutes *= 1 - ease
     s.body_temp += (data.climate.body.normal - s.body_temp) * ease
     ill_minutes = min(minutes, rules.max_illness_minutes)

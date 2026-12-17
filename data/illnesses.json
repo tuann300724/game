@@ -49,6 +49,7 @@
     "service:Quán Mì:seafood_noodle": {"warmth": 0.8, "relief": 12},
     "service:Nhà Hàng Biển:grilled_fish": {"warmth": 0.5, "relief": 8},
     "service:Nhà Hàng Biển:seafood_feast": {"warmth": 0.5, "relief": 10},
+    "service:Quán Gió Biển:fish_soup": {"warmth": 0.8, "relief": 10, "dry": 20},
     "service:Khách Sạn Mây:cloud_nap": {"warmth": 1, "relief": 25, "dry": 100},
     "service:Khách Sạn Mây:hot_bath": {"warmth": 2, "relief": 15, "dry": 100}
   }

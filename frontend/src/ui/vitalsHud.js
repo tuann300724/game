@@ -22,6 +22,8 @@ const ICONS = {
   // Viêm phổi: hai lá phổi
   lungs: `${line('M12 3v8', '#a83a58', 2)}<path d="M10 9c-4 1-6.5 6-6.5 11 3 .5 6.5-.5 6.5-3zM14 9c4 1 6.5 6 6.5 11-3 .5-6.5-.5-6.5-3z" fill="#f79aa8" stroke="#a83a58" stroke-width="1.6" stroke-linejoin="round"/>`,
   // Balo: khối lượng mang theo
+  // Say sóng: mặt xanh, mắt xoáy
+  seasick: `<circle cx="12" cy="12" r="9.5" fill="#c9ecc0" stroke="#5d9a5c" stroke-width="1.6"/>${line('M7 8.5l3 3M10 8.5l-3 3M14 8.5l3 3M17 8.5l-3 3')}${line('M7.5 16.5c1.500-2 3-2 4.500 0s3 2 4.500 0')}`,
   load: '<path d="M8.5 7V5a3.5 3.5 0 0 1 7 0v2" fill="none" stroke="#7a4f2c" stroke-width="1.8"/><rect x="4.5" y="6.5" width="15" height="15" rx="4" fill="#d99a62" stroke="#7a4f2c" stroke-width="1.6"/><rect x="8" y="13" width="8" height="5" rx="1.5" fill="#f3cfa4" stroke="#7a4f2c" stroke-width="1.3"/>',
   sit: line('M6 4v9h10M6 13v7M16 13v7M6 9h1', '#6b4a6e', 2.4),
   buff: `<path d="M12 2.5 4.5 5.500v6c0 5 3.5 8 7.5 10 4-2 7.5-5 7.5-10v-6z" fill="#a6e3bf" stroke="#3d8a62" stroke-width="1.6" stroke-linejoin="round"/>${line('M12 8v7M8.5 11.500h7', '#fff', 2.4)}`,
@@ -106,6 +108,7 @@ export function createVitalsHud(gameData, { onSit } = {}) {
     chips.replaceChildren(...[
       ...v.illnesses.map((i) => chip(ILLNESS_ICON[i.id] ?? i.emotion, `${i.name} ${i.stage}`, i.symptoms, 'v-ill')),
       v.wetness > 0 && chip('wet', `${v.wetness}%`, 'Độ ướt', v.wetness >= 50 ? 'v-warn' : ''),
+      v.seasick >= 25 && chip('seasick', v.seasick_now ? 'Say sóng' : `${v.seasick}%`, v.seasick_now ? 'Say sóng: mất thể lực dần. Uống viên chống say sóng hoặc về bến' : 'Hơi chóng mặt vì sóng', v.seasick_now ? 'v-warn' : ''),
       v.buffs.length > 0 && chip('buff', String(v.buffs.length), `Đang có tác dụng: ${v.buffs.map((b) => medName(b.id)).join(', ')}`),
     ].filter(Boolean));
   };
@@ -177,6 +180,7 @@ export function createVitalsMini(onAlert) {
     signs.replaceChildren(...[
       ...v.illnesses.map((i) => ILLNESS_ICON[i.id] ?? i.emotion),
       v.wetness > 0 && 'wet',
+      v.seasick_now && 'seasick',
       v.temp_zone !== 'ok' && 'temp',
       v.load.heavy && 'load',
     ].filter(Boolean).map((icon) => vitalIcon(icon)));

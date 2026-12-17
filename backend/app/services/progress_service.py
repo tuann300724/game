@@ -171,6 +171,7 @@ def _quest_view(q: Quest) -> dict[str, Any]:
         "title": qdef.title if qdef else q.quest_def_id,
         "npc_id": q.npc_id,
         "npc_name": npc.name if npc else q.npc_id,
+        "npc_map": npc.map if npc else HUB_MAP,
         "status": q.status,
         "progress": q.progress,
         "target": q.target,
@@ -208,8 +209,15 @@ def _own_quest(db: Session, character_id: int, quest_id: int, now: datetime) -> 
     return q
 
 
+def _npc_map(db: Session, quest_id: int) -> str:
+    """Bản đồ của NPC giao nhiệm vụ này (nhiệm vụ lạ thì cứ coi như ở Sảnh, bước sau sẽ báo lỗi)."""
+    q = db.get(Quest, quest_id)
+    npc = get_game_data().npcs.by_id().get(q.npc_id) if q else None
+    return npc.map if npc else HUB_MAP
+
+
 def accept_quest(db: Session, user: User, quest_id: int, x: float, y: float) -> dict[str, Any]:
-    ctx = begin_action(db, user, x, y, cooldown="quest", map_id=HUB_MAP)
+    ctx = begin_action(db, user, x, y, cooldown="quest", map_id=_npc_map(db, quest_id))
     q = _own_quest(db, ctx.character.id, quest_id, ctx.now)
     _near_npc(ctx.character, q.npc_id, ctx.now)
     if q.status != "offered":
@@ -220,7 +228,7 @@ def accept_quest(db: Session, user: User, quest_id: int, x: float, y: float) -> 
 
 
 def claim_quest(db: Session, user: User, quest_id: int, x: float, y: float) -> dict[str, Any]:
-    ctx = begin_action(db, user, x, y, cooldown="quest", map_id=HUB_MAP)
+    ctx = begin_action(db, user, x, y, cooldown="quest", map_id=_npc_map(db, quest_id))
     q = _own_quest(db, ctx.character.id, quest_id, ctx.now)
     _near_npc(ctx.character, q.npc_id, ctx.now)
     if q.status != "completed":

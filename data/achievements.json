@@ -10,6 +10,7 @@
     {"id": "kien_truc_su",    "name": "Kiến trúc sư tí hon",  "description": "Nhà đạt 500 điểm độ đẹp.",             "icon": "✨", "stat": "beauty_max",       "threshold": 500,   "reward": {"coins": 600}},
     {"id": "nguoi_than_thien","name": "Người thân thiện",     "description": "Gửi 20 tin nhắn trò chuyện.",          "icon": "💬", "stat": "chat_sent",        "threshold": 20,    "reward": {"coins": 100}},
     {"id": "nguoi_duoc_viec", "name": "Người được việc",      "description": "Hoàn thành 10 nhiệm vụ hằng ngày.",    "icon": "📜", "stat": "quests_claimed",   "threshold": 10,    "reward": {"coins": 700}},
-    {"id": "nguoi_pho_thi",   "name": "Người của phố thị",    "description": "Làm xong 20 lượt việc ở Thành phố Mây Xanh.", "icon": "🏙️", "stat": "job_done",         "threshold": 20,    "reward": {"coins": 400}}
+    {"id": "nguoi_pho_thi",   "name": "Người của phố thị",    "description": "Làm xong 20 lượt việc ở Thành phố Mây Xanh.", "icon": "🏙️", "stat": "job_done",         "threshold": 20,    "reward": {"coins": 400}},
+    {"id": "thuy_thu",        "name": "Thủy thủ ánh trăng",  "description": "Hoàn thành 5 chuyến ra khơi.",         "icon": "⛵", "stat": "sea_trip",         "threshold": 5,     "reward": {"coins": 600}}
   ]
 }

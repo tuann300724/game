@@ -3,15 +3,20 @@
   "ticket_minutes": 10,
   "stations": [
     {"map": "hub", "building": "Trạm Xe Làng"},
-    {"map": "city", "building": "Ga Mây Xanh"}
+    {"map": "city", "building": "Ga Mây Xanh"},
+    {"map": "marsh", "building": "Bến Đò Sương Lam"},
+    {"map": "harbor", "building": "Trạm Cảng Hải Đăng"}
   ],
   "lines": [
     {"id": "bus", "name": "Xe buýt Kẹo Bông", "icon": "🚌", "price": 15, "ride_seconds": 6},
-    {"id": "train", "name": "Tàu nhanh Mây Xanh", "icon": "🚆", "price": 35, "ride_seconds": 3}
+    {"id": "train", "name": "Tàu nhanh Mây Xanh", "icon": "🚆", "price": 35, "ride_seconds": 3},
+    {"id": "marsh_ferry", "name": "Đò Sương Lam", "icon": "🛶", "price": 25, "ride_seconds": 5, "between": ["hub", "marsh"]},
+    {"id": "harbor_bus", "name": "Xe buýt Ven Biển", "icon": "🚌", "price": 20, "ride_seconds": 5, "between": ["hub", "harbor"]},
+    {"id": "harbor_train", "name": "Tàu nhanh Ven Biển", "icon": "🚆", "price": 30, "ride_seconds": 3, "between": ["city", "harbor"]}
   ],
   "teleport": {
     "cooldown_seconds": 20,
     "spread_tiles": 2,
-    "prices": {"home": 0, "hub": 0, "city": 40}
+    "prices": {"home": 0, "hub": 0, "city": 40, "harbor": 45, "marsh": 50}
   }
 }

@@ -1,4 +1,4 @@
-"""Xe buýt và tàu giữa làng với Thành phố Mây Xanh: mua vé ở trạm rồi lên xe trước khi vé hết hạn."""
+"""Xe buýt, tàu và đò giữa làng, Thành phố Mây Xanh, Đầm Sương Lam, Cảng Hải Đăng: mua vé ở trạm rồi lên xe trước khi vé hết hạn."""
 from __future__ import annotations
 
 import math
@@ -12,7 +12,7 @@ from app.models import Character, TravelTicket, User
 from app.services import clock
 from app.services.character_service import get_character
 from app.services.errors import GameError
-from app.services.game_data import CITY_MAP, Station, TravelLine, get_game_data
+from app.services.game_data import HUB_MAP, Station, TravelLine, get_game_data
 from app.services.interaction import ActionContext, begin_action
 from app.services.inventory_service import change_coins, lock_character
 
@@ -32,9 +32,10 @@ def _at_station(db: Session, user: User, x: float, y: float, cooldown: str | Non
 
 
 def _price(character: Character, line: TravelLine) -> int:
-    """Hết tiền ở thành phố thì chuyến rẻ nhất chở miễn phí, để không ai bị kẹt lại."""
-    cheapest = min(get_game_data().travel.lines, key=lambda i: i.price)
-    return 0 if character.map_id == CITY_MAP and line is cheapest and character.coins < line.price else line.price
+    """Hết tiền ở xa làng thì chuyến rẻ nhất về làng chở miễn phí, để không ai bị kẹt lại."""
+    homeward = [i for i in get_game_data().travel.lines_from(character.map_id) if HUB_MAP in i.between]
+    stuck = character.map_id != HUB_MAP and line is min(homeward, key=lambda i: i.price) and character.coins < line.price
+    return 0 if stuck else line.price
 
 
 def _valid(db: Session, character: Character, now: datetime) -> list[TravelTicket]:
@@ -53,12 +54,13 @@ def board(db: Session, user: User) -> dict[str, Any]:
     data = get_game_data()
     character = get_character(db, user)
     if data.travel.station(character.map_id) is None:
-        raise GameError("NOT_AT_STATION", "Đảo nhà không có trạm xe. Đi thuyền ra Sảnh chính trước nhé.", 409)
-    to = data.maps[data.travel.other(character.map_id).map]
+        raise GameError("NOT_AT_STATION", "Ở đây không có trạm xe. Ra Sảnh chính hoặc về cảng trước nhé.", 409)
+    ends = [data.maps[i.other_end(character.map_id)] for i in data.travel.lines_from(character.map_id)]
     return {
-        "to": {"map": to.map_id, "name": to.name},
+        "to": {"map": ends[0].map_id, "name": ends[0].name},
         "ticket_minutes": data.travel.ticket_minutes,
-        "lines": [i.model_dump() | {"price": _price(character, i), "base_price": i.price} for i in data.travel.lines],
+        "lines": [i.model_dump() | {"price": _price(character, i), "base_price": i.price, "to": {"map": to.map_id, "name": to.name}}
+                  for i, to in zip(data.travel.lines_from(character.map_id), ends)],
         "tickets": [_out(t) for t in _valid(db, character, clock.utcnow())],
     }
 
@@ -70,9 +72,12 @@ def buy_ticket(db: Session, user: User, x: float, y: float, line_id: str) -> dic
         raise GameError("UNKNOWN_LINE", "Không có chuyến này.", 422)
     ctx, station = _at_station(db, user, x, y, cooldown=None)
     character, now = ctx.character, ctx.now
+    to = line.other_end(station.map)
+    if to is None:
+        raise GameError("WRONG_STATION", f"{line.name} không ghé trạm này.", 409)
     if any(t.line == line.id for t in _valid(db, character, now)):
         raise GameError("TICKET_EXISTS", "Bạn đang có vé chuyến này rồi, lên xe thôi!", 409)
-    to, price = data.travel.other(station.map).map, _price(character, line)
+    price = _price(character, line)
     if price:
         change_coins(db, character, -price, "travel_ticket", ref=f"{line.id}:{station.map}>{to}")
     ticket = TravelTicket(character_id=character.id, line=line.id, from_map=station.map, to_map=to, price=price,
@@ -101,7 +106,7 @@ def ride(db: Session, user: User, x: float, y: float, ticket_id: int) -> dict[st
     if not hit.rowcount:
         raise GameError("TICKET_USED", "Vé này dùng rồi.", 409)
     target = data.maps[ticket.to_map]
-    door = target.building_door(data.travel.other(station.map).building)
+    door = target.building_door(data.travel.station(target.map_id).building)
     character.map_id = target.map_id
     character.pos_x, character.pos_y = door[0], door[1] + target.tile_size / 2
     character.pos_updated_at = now

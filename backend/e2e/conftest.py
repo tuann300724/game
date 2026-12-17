@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -49,12 +50,13 @@ def folder(tmp_path_factory):
     return tmp_path_factory.mktemp("e2e")
 
 
-@pytest.fixture(scope="session")
-def server(folder):
+@contextmanager
+def serve(folder: Path, db: str = "e2e.db", **extra: str):
+    """Chạy máy chủ game trên database tạm, trả về địa chỉ. extra: biến môi trường thêm (vd. DATA_DIR)."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    env = {**os.environ, "DATABASE_URL": f"sqlite:///{(folder / 'e2e.db').as_posix()}", "PYTHONUTF8": "1"}
+    env = {**os.environ, "DATABASE_URL": f"sqlite:///{(folder / db).as_posix()}", "PYTHONUTF8": "1", **extra}
     with open(folder / "server.log", "w", encoding="utf-8") as log:
         proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port)],
                                 cwd=BACKEND, env=env, stdout=log, stderr=log)
@@ -76,6 +78,12 @@ def server(folder):
         finally:
             proc.kill()
             proc.wait()
+
+
+@pytest.fixture(scope="session")
+def server(folder):
+    with serve(folder) as url:
+        yield url
 
 
 @pytest.fixture(scope="session")

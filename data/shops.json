@@ -255,6 +255,9 @@
       "name": "Nhà Thuốc Mây Xanh",
       "building": "Nhà Thuốc Mây Xanh",
       "sells_medicine": true
-    }
+    },
+    {"id": "marsh_market", "name": "Chợ Nổi Sen Hồng", "building": "Chợ Nổi Sen Hồng", "buys_categories": ["fish", "crop"], "categories": [{"id": "bait", "name": "Mồi câu"}, {"id": "rain", "name": "Đồ đi đầm"}], "catalog": [{"code": "bait_worm", "category": "bait"}, {"code": "bait_dough", "category": "bait"}, {"code": "bait_shrimp", "category": "bait"}, {"code": "med_ginger_tea", "category": "rain"}, {"code": "outfit:raincoat", "category": "rain", "price": 130, "daily_stock": 10}], "fitting_room": true},
+    {"id": "harbor_rods", "name": "Tiệm Cần Câu Hải Đăng", "building": "Tiệm Cần Câu Hải Đăng", "buys_categories": ["fish"], "sells_rods": true},
+    {"id": "pharmacy_harbor", "name": "Nhà Thuốc Cảng", "building": "Nhà Thuốc Cảng", "buys_categories": [], "sells_medicine": true}
   ]
 }

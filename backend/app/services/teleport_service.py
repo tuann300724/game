@@ -97,6 +97,8 @@ def teleport(db: Session, user: User, to: str) -> dict[str, Any]:
 
     data = get_game_data()
     cfg = data.travel.teleport
+    if data.zones.is_sea(get_character(db, user).map_id):
+        raise GameError("ON_TRIP", "Đang ở giữa biển, cổng không mở được. Quay về bến trước nhé.", 409)
     if to not in cfg.prices:
         raise GameError("UNKNOWN_MAP", "Không dịch chuyển tới nơi đó được.", 422)
     character = get_character(db, user)

@@ -11,12 +11,13 @@
     "coins_earned": "Kiếm xu từ buôn bán",
     "furniture_bought": "Mua nội thất",
     "house_visited": "Ngắm đảo người khác",
-    "chat_sent": "Trò chuyện"
+    "chat_sent": "Trò chuyện",
+    "sea_trip": "Hoàn thành chuyến ra khơi"
   },
   "quests": [
     {"id": "cau_3_ca",        "npc": "bac_can_cau", "title": "Câu 3 con cá",               "event": "fish_caught",    "count": 3,   "filter": {},                                "reward": {"coins": 120, "exp": 30}},
     {"id": "cau_ca_ho",       "npc": "bac_can_cau", "title": "Câu 2 con cá ở hồ",           "event": "fish_caught",    "count": 2,   "filter": {"location": ["lake"]},            "reward": {"coins": 100, "exp": 25}},
-    {"id": "cau_ca_bien",     "npc": "bac_can_cau", "title": "Câu 2 con cá ngoài biển",     "event": "fish_caught",    "count": 2,   "filter": {"location": ["sea"]},             "reward": {"coins": 120, "exp": 30}},
+    {"id": "cau_ca_bien",     "npc": "bac_can_cau", "title": "Câu 2 con cá ngoài biển",     "event": "fish_caught",    "count": 2,   "filter": {"location": ["sea", "sea_shore", "sea_bay", "sea_deep", "sea_mist"]},             "reward": {"coins": 120, "exp": 30}},
     {"id": "cau_ca_hiem",     "npc": "bac_can_cau", "title": "Câu 1 con cá hiếm trở lên",   "event": "fish_caught",    "count": 1,   "filter": {"rarity": ["rare", "legendary"]}, "reward": {"coins": 300, "exp": 60}},
     {"id": "gieo_4_hat",      "npc": "co_hoa_nang", "title": "Gieo 4 hạt giống",            "event": "crop_planted",   "count": 4,   "filter": {},                                "reward": {"coins": 80, "exp": 20, "items": {"seed_carrot": 3}}},
     {"id": "thu_hoach_5",     "npc": "co_hoa_nang", "title": "Thu hoạch 5 nông sản",        "event": "crop_harvested", "count": 5,   "filter": {},                                "reward": {"coins": 150, "exp": 35}},
@@ -25,6 +26,10 @@
     {"id": "kiem_300_xu",     "npc": "truong_lang", "title": "Kiếm 300 xu từ buôn bán",     "event": "coins_earned",   "count": 300, "filter": {},                                "reward": {"coins": 150, "exp": 30}},
     {"id": "mua_noi_that",    "npc": "truong_lang", "title": "Mua 1 món nội thất",          "event": "furniture_bought","count": 1,  "filter": {},                                "reward": {"coins": 120, "exp": 25}},
     {"id": "tham_nha",        "npc": "truong_lang", "title": "Thăm nhà hoặc ngắm đảo cư dân khác","event": "house_visited",  "count": 1,   "filter": {},                                "reward": {"coins": 100, "exp": 25}},
-    {"id": "tro_chuyen",      "npc": "truong_lang", "title": "Gửi 3 lời chào trong khu",    "event": "chat_sent",      "count": 3,   "filter": {},                                "reward": {"coins": 60, "exp": 15}}
+    {"id": "tro_chuyen",      "npc": "truong_lang", "title": "Gửi 3 lời chào trong khu",    "event": "chat_sent",      "count": 3,   "filter": {},                                "reward": {"coins": 60, "exp": 15}},
+    {"id": "dam_3_ca", "npc": "lao_ngu", "title": "Câu 3 con cá ở Đầm Sương Lam", "event": "fish_caught", "count": 3, "filter": {"location": ["marsh_lotus", "marsh_reed", "marsh_deep", "marsh_pier"]}, "reward": {"coins": 160, "exp": 40}},
+    {"id": "dam_ao_sen", "npc": "lao_ngu", "title": "Câu 2 con cá ở ao sen", "event": "fish_caught", "count": 2, "filter": {"location": ["marsh_lotus"]}, "reward": {"coins": 130, "exp": 35}},
+    {"id": "dam_hiem", "npc": "lao_ngu", "title": "Câu 1 con cá hiếm ở đầm", "event": "fish_caught", "count": 1, "filter": {"location": ["marsh_lotus", "marsh_reed", "marsh_deep", "marsh_pier"], "rarity": ["rare", "legendary"]}, "reward": {"coins": 340, "exp": 70}},
+    {"id": "dam_ra_khoi", "npc": "lao_ngu", "title": "Ra khơi một chuyến rồi về bến", "event": "sea_trip", "count": 1, "filter": {}, "reward": {"coins": 220, "exp": 50, "items": {"bait_dough": 5}}}
   ]
 }

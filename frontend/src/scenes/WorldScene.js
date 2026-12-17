@@ -1,7 +1,9 @@
-// Thế giới ngoài trời — một trong ba bản đồ:
+// Thế giới ngoài trời — mỗi lần một bản đồ:
 // - Đảo riêng (home): nhà to của mình, vườn rau, ao cá, bến thuyền. Không ai khác ở đây.
 // - Sảnh chính (hub): gặp mọi người, chat, tiệm mua/bán, NPC nhiệm vụ, "ngắm đảo" người đứng gần.
 // - Thành phố Mây Xanh (city): đi xe từ làng, phố mua sắm, salon, nhà thuốc; gặp mọi người và chat như ở Sảnh.
+// - Đầm Sương Lam (marsh), Cảng Hải Đăng (harbor): khu câu cá mới, đi bằng vé. Có người chơi khác như ở Sảnh.
+// - Vùng biển (sea_*): lái thuyền, thả neo để câu; phần riêng của chuyến ra khơi ở systems/seaTrip.js.
 // Chung: nhân vật di chuyển, camera, HUD, tự lưu vị trí, ngày/đêm, thời tiết, câu cá, thành tựu, cài đặt.
 import { api, clearToken } from '../api/client.js';
 import { audio } from '../systems/audio.js';
@@ -15,7 +17,7 @@ import { DayNight } from '../systems/dayNight.js';
 import { Puddles } from '../systems/puddles.js';
 import { KINDS } from '../systems/weatherFx.js';
 import { dust, floatText, itemPop, itemTexture, levelRing, sparkle, splash, swingTool } from '../systems/effects.js';
-import { reducedMotion } from '../systems/waterFx.js';
+import { reducedMotion, waterFx } from '../systems/waterFx.js';
 import { EnvironmentClock } from '../systems/environment.js';
 import { FarmView } from '../systems/farmView.js';
 import { FishingController } from '../systems/fishing.js';
@@ -25,6 +27,7 @@ import { realtime } from '../systems/net.js';
 import { KIND_ICONS, news } from '../systems/news.js';
 import { NpcLayer } from '../systems/npcs.js';
 import { RemotePlayers, emoteSymbol } from '../systems/remotePlayers.js';
+import { FishSpots, SeaTrip } from '../systems/seaTrip.js';
 import { getSettings } from '../systems/settings.js';
 import { InteractionFinder } from '../systems/interactions.js';
 import { isTouchDevice } from '../systems/joystick.js';
@@ -49,6 +52,7 @@ import { createHud } from '../ui/hud.js';
 import { closeFullMap, createMinimap, isFullMapOpen, openFullMap } from '../ui/mapUI.js';
 import { openPharmacyPanel } from '../ui/pharmacyPanel.js';
 import { openStationPanel } from '../ui/stationPanel.js';
+import { openSeaForecast, openSeaPanel } from '../ui/seaPanel.js';
 import { openSettings, showTutorial } from '../ui/settingsPanel.js';
 import { openProfilePanel } from '../ui/profilePanel.js';
 import { openLeaderboard, openNpcDialog, openOnlinePanel, openQuestPanel } from '../ui/socialPanels.js';
@@ -69,6 +73,9 @@ import { toast } from '../ui/toast.js';
 // Hộp va chạm quanh bàn chân (tâm hộp = tọa độ lưu trên server)
 const BODY_HALF_W = 7;
 const BODY_HALF_H = 4;
+const BOAT_HALF_W = 16;
+const BOAT_HALF_H = 7;
+const WADE_PX = 8; // lội nước thì chìm bấy nhiêu điểm ảnh
 const STEP_SOUND_MS = 300;
 // Đang lạnh/ốm/mệt: đứng yên một lúc thì nhân vật tự run, ho, thở dốc rồi nghỉ
 const MOOD_CLIP_MS = 2400;
@@ -83,6 +90,7 @@ export class WorldScene extends Phaser.Scene {
 
   init(data) {
     this.welcome = data?.welcome;
+    this.notices = data?.notices;
     this.insideShop = null;
     this.arriving = Boolean(data?.arrive);
   }
@@ -95,8 +103,14 @@ export class WorldScene extends Phaser.Scene {
     this.speed = gameData.movement.speed_px_per_sec;
     // Bản đồ hiện tại do server quyết định (character.map_id)
     this.isHub = character.map_id === 'hub';
-    this.isHome = !this.isHub && character.map_id !== 'city';
-    this.world = this.isHub ? gameData.world : this.isHome ? gameData.home : gameData.city;
+    const zone = gameData.zones.zones.find((z) => z.id === character.map_id);
+    this.zone = zone; // khu câu cá mới (data/zones.json), undefined ở bản đồ cũ
+    this.isSea = zone?.kind === 'sea';
+    this.isHome = !this.isHub && !zone && character.map_id !== 'city';
+    this.world = this.isHub ? gameData.world : this.isHome ? gameData.home : zone ? gameData.maps[zone.id] : gameData.city;
+    this.world.spots = gameData.zones.fishing_spots.filter((s) => s.map === this.world.map_id);
+    this.wading = false;
+    this.sea = null;
     this.traveling = false;
     this.delivery = null;
     this.emote = null;
@@ -132,6 +146,9 @@ export class WorldScene extends Phaser.Scene {
       .setOrigin(0.5, 1)
       .setDepth(1e6)
       .setResolution(2);
+    if (this.isSea) this.sea = new SeaTrip(this, { onError: (err) => this.handleActionError(err) });
+    this.spots = this.world.spots.length ? new FishSpots(this, this.world, this.world.spots, this.isSea) : null;
+    if (this.spots && !this.isSea) api.zones().then((res) => this.spots.set(res.zones.find((z) => z.here)?.spots)).catch(() => {});
     this.syncSprite();
 
     // Camera bám theo
@@ -181,9 +198,10 @@ export class WorldScene extends Phaser.Scene {
       bubbleSeconds: gameData.realtime.chat.bubble_seconds,
       showBubbles: () => getSettings().showBubbles,
       showNames: () => getSettings().showNames,
+      wave: () => this.sea?.wave ?? 0,
     });
-    // NPC giao nhiệm vụ chỉ ở Sảnh chính
-    this.npcs = this.isHub ? new NpcLayer(this, gameData) : null;
+    // NPC giao nhiệm vụ ở Sảnh chính và Đầm Sương Lam
+    this.npcs = gameData.npcs.npcs.some((n) => (n.map ?? 'hub') === this.world.map_id) ? new NpcLayer(this, gameData, this.world.map_id) : null;
     this.refreshQuests();
     this.questTimer = this.time.addEvent({ delay: 60000, loop: true, callback: () => this.refreshQuests() });
 
@@ -246,6 +264,7 @@ export class WorldScene extends Phaser.Scene {
       },
     });
     ui.append(this.chat.el);
+    if (this.sea) ui.append(this.sea.el);
     this.navGraphics = this.add.graphics().setDepth(50);
     this.navRoute = null;
     // Bưu kiện đang giao dở (kể cả sau khi tải lại trang)
@@ -282,7 +301,11 @@ export class WorldScene extends Phaser.Scene {
     kb.on('keydown-Q', onKey(() => (isPanelOpen() ? closePanel() : this.openQuests())));
     kb.on('keydown-N', onKey(() => (isPanelOpen() ? closePanel() : this.openNews())));
     kb.on('keydown-P', onKey(() => (isPanelOpen() ? closePanel() : this.frozenByAction || this.showProfile())));
-    kb.on('keydown-F', onKey(() => this.nearPond && !isPanelOpen() && this.openPond()));
+    kb.on('keydown-F', onKey(() => {
+      if (isPanelOpen()) return;
+      if (this.sea) this.sea.toggleAnchor();
+      else if (this.nearPond) this.openPond();
+    }));
     kb.on('keydown-M', onKey(() => this.toggleMap()));
     kb.on('keydown-R', onKey(() => this.toggleSit()));
     kb.on('keydown-G', onKey(() => this.hud.toggleEmotes()));
@@ -321,6 +344,7 @@ export class WorldScene extends Phaser.Scene {
       vitals.removeEventListener('change', onVitals);
       clearTimeout(this.basketTimer);
       for (const [type, fn] of this.netListeners) realtime.removeEventListener(type, fn);
+      this.sea?.destroy();
       this.chat.destroy();
       this.autosave.stop();
       this.env.stop();
@@ -337,6 +361,7 @@ export class WorldScene extends Phaser.Scene {
       });
     }
     if (this.welcome) toast(this.welcome, 'success', 3200);
+    if (this.notices?.length) this.showNotices(this.notices);
     this.time.delayedCall(400, () => this.hud.showZone(!this.isHome ? this.world.name : `Đảo nhà của ${character.name}`));
   }
 
@@ -346,7 +371,8 @@ export class WorldScene extends Phaser.Scene {
   }
 
   syncSprite() {
-    this.player.setPosition(this.pos.x, this.pos.y);
+    const sunk = this.wading ? WADE_PX : this.sea ? -2 + (this.sea.boat?.bob ?? 0) : 0;
+    this.player.setPosition(this.pos.x, this.pos.y + sunk);
     this.player.setDepth(this.pos.y);
     this.nameTag.setPosition(this.pos.x, this.pos.y - TAG_Y);
   }
@@ -420,7 +446,7 @@ export class WorldScene extends Phaser.Scene {
     if (realtime.online) {
       // Quay lại từ trong nhà / vừa đi thuyền: báo server mình đang ở ngoài trời
       realtime.send({ type: 'scene', scene: 'island', fresh: true });
-      this.chat.setRoom(this.isHub ? 'Sảnh chính' : this.isHome ? 'Đảo nhà' : 'Mây Xanh');
+      this.chat.setRoom(this.isHub ? 'Sảnh chính' : this.isHome ? 'Đảo nhà' : this.zone?.name ?? 'Mây Xanh');
       this.homeChatNote();
       this.sendState(true);
     } else {
@@ -520,6 +546,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** Hành động khả dụng: NPC trước, sau đó tới ruộng/nhà/tiệm/nước. */
   findAction() {
+    if (this.sea) return this.sea.trip ? this.sea.action(this.pos) : null;
     // Đứng sát cửa tiệm thì ưu tiên vào tiệm, kể cả khi có NPC đi ngang
     if (this.parcel && Math.hypot(this.pos.x - this.parcel.goal.x, this.pos.y - this.parcel.goal.y) <= this.gameData.jobs.reach_px - 6) {
       return { kind: 'deliver', icon: '📦', label: `Giao ${this.parcel.shift.task.parcel}` };
@@ -670,22 +697,32 @@ export class WorldScene extends Phaser.Scene {
 
   update(time, delta) {
     const dt = Math.min(delta, 50) / 1000;
-    const v = this.frozen ? { x: 0, y: 0 } : this.moveInput.vector();
+    let v = this.frozen ? { x: 0, y: 0 } : this.moveInput.vector();
+    if (this.sea?.anchored && (v.x || v.y)) {
+      if (time > (this.anchorHintAt ?? 0)) toast('Đang thả neo. Kéo neo lên rồi mới chạy thuyền được nhé.', 'info', 1800);
+      this.anchorHintAt = time + 2500;
+      v = { x: 0, y: 0 };
+    }
     const moving = v.x !== 0 || v.y !== 0;
 
     if (moving) {
       this.emote = null;
       this.standUp();
       this.moodClipAt = time + 1500;
-      const spd = this.speed * vitals.speed;
-      const next = this.grid.move(this.pos.x, this.pos.y, v.x * spd * dt, v.y * spd * dt, BODY_HALF_W, BODY_HALF_H);
+      const spd = this.speed * vitals.speed * (this.sea ? this.sea.speed : this.grid.tileAt(this.pos.x, this.pos.y)?.speed ?? 1);
+      const body = this.sea ? [BOAT_HALF_W, BOAT_HALF_H] : [BODY_HALF_W, BODY_HALF_H];
+      const next = this.grid.move(this.pos.x, this.pos.y, v.x * spd * dt, v.y * spd * dt, ...body);
       const actuallyMoved = next.x !== this.pos.x || next.y !== this.pos.y;
       this.pos = next;
       this.facing = Math.abs(v.x) > Math.abs(v.y) ? (v.x > 0 ? 'right' : 'left') : v.y > 0 ? 'down' : 'up';
       const anim = `${this.textureKey}_walk_${this.facing}`;
-      if (this.player.anims.currentAnim?.key !== anim || !this.player.anims.isPlaying) this.player.play(anim);
-      if (actuallyMoved && time > this.nextStepSound) {
-        if (this.puddles.step(this.pos.x, this.pos.y)) audio.puddle();
+      if (this.sea) this.player.setFrame(idleFrame(this.facing)); // đứng lái thuyền, chân không bước
+      else if (this.player.anims.currentAnim?.key !== anim || !this.player.anims.isPlaying) this.player.play(anim);
+      if (actuallyMoved && !this.sea && time > this.nextStepSound) {
+        if (this.wading) {
+          audio.puddle();
+          waterFx(this).ring(this.pos.x, this.pos.y + 2, 13, 0.7);
+        } else if (this.puddles.step(this.pos.x, this.pos.y)) audio.puddle();
         else audio.step();
         this.nextStepSound = time + STEP_SOUND_MS;
       }
@@ -712,6 +749,10 @@ export class WorldScene extends Phaser.Scene {
         if (this.facing !== this.fishing.facing) this.fishing.turnTo(this.facing);
       }
     }
+    this.wade();
+    this.sea?.update(time, this.pos, this.facing, moving);
+    this.spots?.update(dt);
+    this.ambience(time);
     this.syncSprite();
     this.updateNavigation(time);
     this.updateParcel(time);
@@ -752,6 +793,32 @@ export class WorldScene extends Phaser.Scene {
       const level = { night: 0.7, dusk: 0.45, dawn: 0.2 }[phaseId] ?? 0;
       for (const g of this.lampGlows) g.setAlpha(level);
     }
+  }
+
+  /** Lội xuống chỗ nước nông: nửa chân chìm dưới nước. */
+  wade() {
+    const wet = !this.sea && Boolean(this.grid.tileAt(this.pos.x, this.pos.y)?.soak);
+    if (wet === this.wading) return;
+    this.wading = wet;
+    if (wet) {
+      this.player.setCrop(0, 0, this.player.frame.width, Math.round(CHIBI_ORIGIN_Y * this.player.frame.height) - WADE_PX);
+      audio.splash();
+      splash(this, this.pos.x, this.pos.y);
+      if (!this.wadeHint) toast('Nước mát quá! Lội ở đây đi chậm và ướt người, coi chừng lạnh nhé.', 'info', 3200);
+      this.wadeHint = true;
+    } else this.player.setCrop();
+  }
+
+  /** Tiếng của khu: ếch và côn trùng ngoài đầm, hải âu ngoài biển. */
+  ambience(time) {
+    const sounds = this.zone?.ambience;
+    if (!sounds?.length || !this.env.ready || time < (this.soundAt ?? 0)) return;
+    this.soundAt = time + 2200 + Math.random() * 5200;
+    const dark = ['night', 'dusk', 'dawn'].includes(this.env.phase().id);
+    const pick = sounds[Math.floor(Math.random() * sounds.length)];
+    if (pick === 'frogs' && (dark || this.env.raining || Math.random() < 0.3)) audio.frog(dark ? 0.1 : 0.05);
+    if (pick === 'insects') audio.cricket(dark ? 0.03 : 0.015);
+    if (pick === 'gulls' && !dark && Math.random() < 0.5) audio.gull();
   }
 
   fishingLabel() {
@@ -1038,6 +1105,12 @@ export class WorldScene extends Phaser.Scene {
         return this.enterShop(a);
       case 'tower':
         return this.enterInside('Tower', a.building, { env: this.env });
+      case 'anchor':
+        return this.sea.toggleAnchor();
+      case 'sea_office':
+        return this.openSeaOffice();
+      case 'sea_board':
+        return openSeaForecast(this.gameData);
       case 'station':
         return this.openStation(a.building);
       case 'lot':
@@ -1058,7 +1131,8 @@ export class WorldScene extends Phaser.Scene {
   /** Điều kiện của nút dịch chuyển khi đứng ngoài trời. */
   teleportOpts() {
     return {
-      blocked: () => (this.fishing.active && 'Đang câu cá, thu cần xong rồi đi nhé.')
+      blocked: () => (this.sea && 'Đang ở giữa biển, quay về bến trước nhé.')
+        || (this.fishing.active && 'Đang câu cá, thu cần xong rồi đi nhé.')
         || (this.traveling && 'Đang đi rồi, tới nơi đã nhé.')
         || (this.busy && 'Đợi việc đang làm xong đã nhé.'),
       delivery: () => this.delivery,
@@ -1097,6 +1171,28 @@ export class WorldScene extends Phaser.Scene {
       this.busy = false;
       this.handleActionError(err);
     }
+  }
+
+  /** Bến Thuê Thuyền: chọn vùng biển, thuyền, thùng đá rồi nhổ neo. */
+  openSeaOffice() {
+    this.player.stop();
+    this.player.setFrame(idleFrame(this.facing));
+    openSeaPanel(this.gameData, {
+      character: () => this.character,
+      pos: () => this.posPayload(),
+      setCharacter: (ch) => this.setCharacter(ch),
+      onResult: (res) => this.applyResult(res, this.posPayload()),
+      onError: (err) => this.handleActionError(err),
+      onDepart: (res) => {
+        this.busy = true;
+        this.traveling = true;
+        this.fishing.cleanup();
+        audio.anchor(false);
+        this.registry.set('character', res.character);
+        this.cameras.main.fadeOut(420, 174, 224, 244);
+        this.time.delayedCall(440, () => this.scene.restart({ welcome: res.message }));
+      },
+    });
   }
 
   /** Trạm xe: mua vé rồi đi qua màn chuyển cảnh tới bản đồ bên kia. */
@@ -1707,6 +1803,8 @@ export class WorldScene extends Phaser.Scene {
       audio.fanfare();
       sparkle(this, this.pos.x, this.pos.y - 20);
       floatText(this, this.pos.x, this.pos.y - 46, res.released ? 'Túi đầy, thả về nước' : `+1 ${res.fish.name}`);
+      if (res.hold) this.sea?.setHold(res.hold);
+      if (res.school) this.spots?.take(res.school);
       showCatchPopup(res, (code) => this.releaseFish(code));
     } else {
       audio.fail();

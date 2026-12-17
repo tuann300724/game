@@ -9,6 +9,8 @@ export class WalkGrid {
     this.pixelWidth = this.width * this.tile;
     this.pixelHeight = this.height * this.tile;
     this.walk = new Uint8Array(this.width * this.height);
+    this.rows = world.rows;
+    this.tiles = world.tiles;
     // Ô bị chặn động (ví dụ thân nhà người chơi đã mua) — chỉ ảnh hưởng va chạm phía client
     this.blocked = new Set();
     world.rows.forEach((row, y) => {
@@ -24,6 +26,11 @@ export class WalkGrid {
     const ty = Math.floor(py / this.tile);
     if (tx >= this.width || ty >= this.height) return false;
     return this.walk[ty * this.width + tx] === 1 && !this.blocked.has(ty * this.width + tx);
+  }
+
+  /** Ô đang đứng (để biết lội nước đi chậm, bị ướt). */
+  tileAt(px, py) {
+    return this.tiles[this.rows[Math.floor(py / this.tile)]?.[Math.floor(px / this.tile)]];
   }
 
   setBlocked(tx, ty, on) {

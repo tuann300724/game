@@ -16,7 +16,7 @@ from app.models import Character, User
 from app.schemas.character import CharacterOut, PositionResult
 from app.services import clock, gear_service, vitals_service, wardrobe_service
 from app.services.errors import GameError
-from app.services.game_data import CITY_MAP, HOME_MAP, HUB_MAP, WorldConfig, get_game_data
+from app.services.game_data import HOME_MAP, HUB_MAP, TOWN_MAPS, WorldConfig, get_game_data
 from app.services.inventory_service import add_item, change_coins, remove_item
 from app.services.movement import check_step
 from app.services.progression import TOTAL, add_character_exp, get_skills, skills_summary, track_summary
@@ -100,16 +100,27 @@ def get_character(db: Session, user: User) -> Character:
     character = db.scalar(select(Character).where(Character.user_id == user.id))
     if character is None:
         raise GameError("NO_CHARACTER", "Bạn chưa tạo nhân vật.", 404)
-    # Vị trí không còn đi được vì bản đồ vừa đổi: ở thành phố thì đứng lại trước ga, nơi khác thì về đảo nhà
-    data = get_game_data()
-    world = data.map(character.map_id)
-    if world is None or not world.is_walkable(character.pos_x, character.pos_y):
-        safe = data.city.arrival if character.map_id == CITY_MAP else data.home.spawn
-        character.map_id = CITY_MAP if character.map_id == CITY_MAP else HOME_MAP
-        character.pos_x, character.pos_y = safe.x, safe.y
-        character.pos_updated_at = clock.utcnow()
-        db.commit()
+    settle_place(db, character)
     return character
+
+
+def settle_place(db: Session, character: Character) -> None:
+    """Đảm bảo chỗ đang lưu còn đứng được: chuyến ra khơi đã hết thì về cảng, bản đồ vừa đổi thì về điểm đến của khu đó."""
+    data = get_game_data()
+    if data.zones.is_sea(character.map_id):
+        from app.services.sea_service import settle_trip
+
+        settle_trip(db, character)
+    world = data.map(character.map_id)
+    if world is not None and world.is_walkable(character.pos_x, character.pos_y):
+        return
+    # Ở Sảnh và đảo nhà thì đứng lại trước cửa nhà, các khu khác thì ở trạm / chỗ thả thuyền
+    away = world is not None and character.map_id not in (HOME_MAP, HUB_MAP)
+    safe = world.arrival if away else data.home.spawn
+    character.map_id = character.map_id if away else HOME_MAP
+    character.pos_x, character.pos_y = safe.x, safe.y
+    character.pos_updated_at = clock.utcnow()
+    db.commit()
 
 
 def validate_look(look: dict[str, str]) -> dict[str, str]:
@@ -274,6 +285,8 @@ _BUILDING_SERVICES: dict[tuple[str, str], dict[str, Any]] = {
     ("Tiệm Thú Cưng", "treat_pet"): {"cost": 20, "energy": 25, "exp": 3, "msg": "Các bé thú cưng vui sướng quấn quýt bên bạn! (+25⚡, +3 EXP)"},
     ("Lò Rèn", "polish_rod"): {"cost": 30, "energy": 15, "exp": 5, "msg": "Đã đánh bóng cần câu sáng bóng! (+15⚡, +5 EXP)"},
     ("Tiệm Sách", "read_guide"): {"cost": 0, "energy": 5, "exp": 2, "msg": "Đọc sách bổ ích giúp bạn mở mang kiến thức đảo! (+5⚡, +2 EXP)"},
+    ("Quán Gió Biển", "fish_soup"): {"cost": 45, "energy": 50, "exp": 4, "msg": "Súp cá nóng hổi, ấm cả người! (+50⚡, +4 EXP)"},
+    ("Quán Gió Biển", "sea_coffee"): {"cost": 20, "energy": 22, "exp": 2, "msg": "Cà phê muối thơm lừng, tỉnh cả ngủ! (+22⚡, +2 EXP)"},
     ("Tiệm Đồ Chơi", "lucky_spin"): {"cost": 30, "energy": 15, "exp": 3, "msg": "Quay hộp quà may mắn!"},
 }
 
@@ -285,18 +298,18 @@ _LUCKY_PRIZES = ((15, 50), (25, 28), (40, 14), (60, 6), (80, 2))
 def visit_building(
     db: Session, user: User, building_name: str, action_id: str, x: float, y: float
 ) -> tuple[Character, str]:
-    """Dùng dịch vụ tại các quán ở Sảnh chính. Vị trí được server kiểm tra như mọi hành động khác."""
+    """Dùng dịch vụ tại các quán ở Sảnh chính và cảng. Vị trí được server kiểm tra như mọi hành động khác."""
     from app.services.interaction import begin_action
 
     data = get_game_data()
-    door = data.world.building_door(building_name)
+    place, door = next(((m, d) for m in TOWN_MAPS if (d := data.maps[m].building_door(building_name))), (HUB_MAP, None))
     if door is None:
         raise GameError("UNKNOWN_BUILDING", "Không tìm thấy địa điểm này.", 404)
     spec = _BUILDING_SERVICES.get((building_name, action_id))
     if spec is None:
         raise GameError("UNKNOWN_ACTION", "Dịch vụ không tồn tại.", 422)
 
-    ctx = begin_action(db, user, x, y, cooldown="shop", map_id=HUB_MAP)
+    ctx = begin_action(db, user, x, y, cooldown="shop", map_id=place)
     character = ctx.character
     if math.hypot(character.pos_x - door[0], character.pos_y - door[1]) > data.shops.interact_reach_px + 24:
         raise GameError("TOO_FAR", f"Hãy đứng gần cửa {building_name} hơn nhé.", 409)

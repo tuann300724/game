@@ -64,7 +64,7 @@ export function openStationPanel(name, ctx) {
         left),
       ticket
         ? btn('btn btn-primary btn-small', 'Lên xe', async () => {
-          ctx.onRide(await api.ride(ctx.pos(), ticket.id), data.to.name);
+          ctx.onRide(await api.ride(ctx.pos(), ticket.id), line.to.name);
         }, { 'aria-label': `Lên ${line.name}` })
         : btn('btn btn-small', short > 0 ? `Thiếu ${fmt.format(short)} xu` : 'Mua vé', async () => {
           const res = await api.buyTicket(ctx.pos(), line.id);
@@ -87,8 +87,9 @@ export function openStationPanel(name, ctx) {
     clearInterval(timer);
     root.replaceChildren(
       h('div', { class: 'shop-coins' }, h('span', { class: 'coin-icon', 'aria-hidden': 'true' }), `${fmt.format(ctx.character().coins)} xu`),
-      h('div', { class: 'section-title' }, `Chuyến đi ${data.to.name}`),
-      h('div', { class: 'shop-list' }, data.lines.map(row)));
+      ...[...new Set(data.lines.map((l) => l.to.name))].flatMap((to) => [
+        h('div', { class: 'section-title' }, `Chuyến đi ${to}`),
+        h('div', { class: 'shop-list' }, data.lines.filter((l) => l.to.name === to).map(row))]));
     timer = setInterval(tick, 1000);
     tick();
   }

@@ -47,6 +47,7 @@ export class DayNight {
 
     const day = phase.id !== 'night';
     this.fx.setVariant(variant);
+    this.fx.zoneFog = this.env.fog;
     this.fx.update(delta, day);
     this.wildlife.update(delta, day, variant);
   }

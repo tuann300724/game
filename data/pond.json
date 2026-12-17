@@ -50,6 +50,24 @@
     "thien_nga":    {"style": "legend", "length": 47, "pattern": "line", "mark": "#ffc2d4"},
     "mat_trang":    {"style": "legend", "length": 44, "pattern": "dots", "mark": "#cfd4ee"},
     "nang_tien":    {"style": "legend", "length": 49, "pattern": "patches", "mark": "#ffd6f0"},
-    "voi_bong":     {"style": "slow",   "length": 58, "pattern": "patches", "mark": "#fff6fa", "fins": 1.3}
+    "voi_bong":     {"style": "slow",   "length": 58, "pattern": "patches", "mark": "#fff6fa", "fins": 1.3},
+    "ro_dam": {"style": "school", "length": 22, "pattern": "bands", "mark": "#8f8a4a"},
+    "la_sen": {"style": "school", "length": 20, "pattern": "patches", "mark": "#fff0f5"},
+    "chach_bun": {"style": "eel", "length": 26, "pattern": "dots", "mark": "#8a6a48"},
+    "loc_reu": {"style": "cruise", "length": 32, "pattern": "bands", "mark": "#5f7f52"},
+    "tom_den_long": {"style": "hover", "length": 20, "pattern": "dots", "mark": "#ffe08a"},
+    "chep_suong": {"style": "cruise", "length": 33, "pattern": "scales", "mark": "#9cc4d4"},
+    "lang_tram": {"style": "slow", "length": 38, "pattern": "line", "mark": "#62648c"},
+    "rong_suong": {"style": "legend", "length": 50, "pattern": "scales", "mark": "#6f86d8"},
+    "nuc_song": {"style": "school", "length": 23, "pattern": "line", "mark": "#5f93c4"},
+    "cua_da": {"style": "bottom", "length": 18, "pattern": "dots", "mark": "#b85a40"},
+    "mu_san_ho": {"style": "cruise", "length": 32, "pattern": "dots", "mark": "#d0684e"},
+    "hong_nguyet": {"style": "slow", "length": 34, "pattern": "scales", "mark": "#c85a74"},
+    "bach_tuoc_tim": {"style": "hover", "length": 28, "pattern": "dots", "mark": "#f0e0ff"},
+    "ngu_xanh": {"style": "cruise", "length": 42, "pattern": "line", "mark": "#dfeaff"},
+    "co_buom": {"style": "slow", "length": 46, "pattern": "bands", "mark": "#4f68b0"},
+    "den_bien_sau": {"style": "hover", "length": 26, "pattern": "dots", "mark": "#ffe88a"},
+    "hai_long": {"style": "legend", "length": 56, "pattern": "scales", "mark": "#fff3b0"},
+    "rua_suong": {"style": "legend", "length": 44, "pattern": "patches", "mark": "#6f9f86"}
   }
 }

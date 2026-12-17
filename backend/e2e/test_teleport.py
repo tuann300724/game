@@ -68,7 +68,7 @@ def test_visit_every_place(open_house, folder, size) -> None:
     page.locator(".warp-card").first.wait_for()
     page.wait_for_timeout(300)
     page.screenshot(path=SHOTS / f"warp-panel-{tag}.png")
-    assert page.locator(".warp-card").count() == 3 and page.locator(".warp-card.here").inner_text().count("Bạn đang ở đây") == 1
+    assert page.locator(".warp-card").count() == 5 and page.locator(".warp-card.here").inner_text().count("Bạn đang ở đây") == 1
     page.locator(".warp-card").filter(has_text="Thành phố").click()
     for i in range(5):
         page.wait_for_timeout(120)
@@ -230,7 +230,7 @@ def test_delivery_blocks_then_cancel(open_house, folder) -> None:
     page.locator(".warp-job").wait_for()
     page.wait_for_timeout(300)
     page.screenshot(path=SHOTS / "warp-job.png")
-    assert page.locator(".warp-home").is_disabled() and page.locator(".warp-card:disabled").count() == 3
+    assert page.locator(".warp-home").is_disabled() and page.locator(".warp-card:disabled").count() == 5
     page.locator(".warp-job button").click()
     page.locator(".modal-backdrop .btn").filter(has_text="Hủy việc").last.click()
     page.wait_for_function("document.querySelector('.warp-home') && !document.querySelector('.warp-job')")

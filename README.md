@@ -319,9 +319,34 @@ Chống gian lận và tối ưu:
   (món trong `clothing.json` không có `shop`). `tests/test_jobs.py` giữ cho thu nhập mỗi giờ không vượt câu cá; đổi lương thì chạy lại file này.
 - **Tháp Mây**: thang máy lên sân thượng ngắm toàn cảnh và bắn pháo hoa (`TowerScene.js`).
 
+## Giai đoạn 8A: Đầm Sương Lam và ra khơi
+
+- **Bản đồ** nằm trong `data/zone_maps.json` (đầm, cảng, bốn vùng biển), dựng bằng `python tools/make_zone_maps.py` hoặc sửa tay. Mỗi vùng biển là một bản đồ, nên luật di chuyển, WebSocket và lưu vị trí dùng chung với các khu cũ.
+- **`data/zones.json`**: khu vực (điều kiện mở, thời lượng, thể lực, giờ có sương) và `fishing_spots` (đàn cá: cắn nhanh, dễ gặp cá hiếm, vơi rồi đầy lại).
+- **`data/sea.json`**: thuyền, thùng đá, trạng thái biển theo từng kiểu thời tiết, say sóng.
+- **Vé**: `data/travel.json → lines[].between` nối hai trạm bất kỳ. Trạm nào cũng phải có tuyến về Sảnh.
+- **Nước nông** (ô `s`, `l`) lội được: `speed` đi chậm, `soak` ướt thêm mỗi phút. Nước sâu, lau sậy, bến thuyền không vào được.
+- **Ra khơi**: server kiểm tra giấy phép, cấp câu cá, cần, thuyền, thời tiết, khối lượng, thể lực, xu. Phải thả neo mới câu được. Cá vào thùng đá trước, hết chỗ mới vào túi.
+- **Bão**: không cho đi nếu đang bão hoặc bão tới trong 3 phút. Đang ở biển thì có 90 giây để quay về, quá hạn thuyền được kéo về cảng. Hết giờ, ngất hay thoát game cũng về cảng, **không mất đồ**.
+- **Say sóng**: tăng theo sóng và loại thuyền; từ 60 điểm thì mất thể lực dần. Viên chống say sóng bán ở mọi nhà thuốc.
+
+| Phương thức | Đường dẫn | Mô tả |
+|---|---|---|
+| GET | `/api/v1/zones` | Mọi khu câu cá: đã mở chưa, sương mù, đàn cá từng điểm câu |
+| GET | `/api/v1/sea/weather` | Dự báo sóng gió |
+| GET | `/api/v1/sea` | Quầy ở bến: dự báo, vùng, thuyền, cá chờ nhận, chuyến đang đi |
+| POST | `/api/v1/sea/zones/{id}/unlock` | Mua giấy phép vùng biển |
+| POST | `/api/v1/sea/boats/{id}/buy` | Mua thuyền |
+| POST | `/api/v1/sea/trips` | Thuê (hoặc dùng thuyền của mình) và ra khơi: `zone`, `boat`, `ice_box` |
+| GET | `/api/v1/sea/trip` | Chuyến đang đi: giờ còn lại, sóng, lúc bão tới, thùng đá |
+| POST | `/api/v1/sea/trip/anchor` · `/return` | Thả/kéo neo · quay về bến |
+| POST | `/api/v1/sea/hold/claim` | Nhận cá chuyến vừa về: `sell`, `bag` hoặc `home` |
+
+WebSocket: gói `snapshot` có thêm `b` (loại thuyền, chỉ ở biển); `trip_ended` báo chuyến đi bị khép lại.
+
 ## Dịch chuyển nhanh
 
-- Nút cổng xoáy (phím **T**) có ở mọi màn hình: về nhà, Sảnh Chính (miễn phí) hoặc Thành phố Mây Xanh (40 xu). Luôn tới khu trung tâm, là `center` trong
+- Nút cổng xoáy (phím **T**) có ở mọi màn hình: về nhà, Sảnh Chính (miễn phí) Thành phố Mây Xanh (40 xu), Cảng Hải Đăng (45 xu) hoặc Đầm Sương Lam (50 xu). Luôn tới khu trung tâm, là `center` trong
   `home_island.json`, `world.json`, `city.json`. Giá, thời gian hồi và độ tản khi nhiều người tới cùng lúc ở `data/travel.json` → `teleport`.
 - `GET /api/v1/teleport` trả ba nơi đến kèm giá, thời tiết, số người. `POST /api/v1/teleport {to}` chỉ nhận nơi đến; server tự chọn chỗ đứng, trừ xu, đổi chỗ và ghi
   giờ hồi trong một giao dịch (`teleport_service.py`, cột `characters.teleported_at`, migration `0023`).

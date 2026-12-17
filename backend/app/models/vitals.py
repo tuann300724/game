@@ -26,6 +26,8 @@ class CharacterVitals(Base):
     wetness: Mapped[float] = mapped_column(Float, nullable=False, default=0, server_default="0")
     # Số phút bị lạnh gần đây (tăng khi lạnh, giảm khi ấm)
     cold_minutes: Mapped[float] = mapped_column(Float, nullable=False, default=0, server_default="0")
+    # Mức say sóng 0..100 (data/sea.json → seasick)
+    seasick: Mapped[float] = mapped_column(Float, nullable=False, default=0, server_default="0")
     resting: Mapped[str] = mapped_column(String(8), nullable=False, default="idle", server_default="idle")
     relaxed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     last_work_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

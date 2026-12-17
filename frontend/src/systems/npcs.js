@@ -31,11 +31,12 @@ export function npcPosition(npc, tSeconds, tile) {
 }
 
 export class NpcLayer {
-  constructor(scene, gameData) {
+  /** @param {string} mapId chỉ dựng NPC của bản đồ này */
+  constructor(scene, gameData, mapId) {
     this.scene = scene;
     this.data = gameData.npcs;
     this.tile = gameData.world.tile_size;
-    this.npcs = this.data.npcs.map((npc) => {
+    this.npcs = this.data.npcs.filter((npc) => (npc.map ?? 'hub') === mapId).map((npc) => {
       const key = ensureChibiTexture(scene, { ...lookOf(npc), ...npc.look });
       const sprite = breathe(scene.add.sprite(0, 0, key, idleFrame('down')).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE));
       const tag = scene.add

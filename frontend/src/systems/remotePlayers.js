@@ -3,6 +3,7 @@
 import { BUBBLE_Y, CHIBI_ORIGIN_Y, CHIBI_SCALE, EMOTES, REST_FACING, SLEEP_FRAME, TAG_Y, breathe, ensureChibiTexture, ensureEmoteAnim, idleFrame, lookOf, sitFrame } from './chibi.js';
 import { serverNow } from './serverTime.js';
 import { appear, vanish } from './warpFx.js';
+import { BoatSprite } from './zoneArt.js';
 
 const BUFFER_MAX = 30;
 
@@ -110,6 +111,8 @@ export class RemotePlayers {
         .setResolution(2);
       rp = { id: p.id, name: p.name, key, sprite, tag, bubble: null, buffer: [], pose: null };
       this.players.set(p.id, rp);
+      // Trên biển chỉ thấy con thuyền, không thấy người
+      if (p.b) rp.boat = new BoatSprite(this.scene, p.b, p.x, p.y);
       if (p.n) {
         appear(this.scene, sprite, tag); // vừa dịch chuyển tới
       } else {
@@ -133,6 +136,7 @@ export class RemotePlayers {
     const rp = this.players.get(id);
     if (!rp) return;
     rp.sprite.destroy();
+    rp.boat?.destroy();
     rp.tag.destroy();
     rp.bubble?.destroy();
     this.players.delete(id);
@@ -144,6 +148,7 @@ export class RemotePlayers {
     if (!rp) return;
     this.players.delete(id);
     rp.bubble?.destroy();
+    rp.boat?.destroy();
     vanish(this.scene, rp.sprite, rp.tag).then(() => {
       rp.sprite.destroy();
       rp.tag.destroy();
@@ -246,6 +251,10 @@ export class RemotePlayers {
     } else {
       if (s.anims.isPlaying) s.stop();
       s.setTexture(rp.key, st.a === 'sit' ? sitFrame(st.f) : st.a === 'sleep' ? SLEEP_FRAME : idleFrame(st.f));
+    }
+    if (rp.boat) {
+      s.setVisible(false);
+      rp.boat.place(x, y, st.f, this.opts.wave?.() ?? 0);
     }
     rp.tag.setPosition(x, y - TAG_Y).setVisible(this.opts.showNames());
     rp.bubble?.setPosition(x, y - BUBBLE_Y);

@@ -18,12 +18,13 @@
     "fish_luon_vang": 1, "fish_he_cam": 0.3, "fish_muc_dau": 1.2, "fish_kiem_bac": 5, "fish_ngua_bien": 0.2,
     "fish_duoi_lam": 6, "fish_cau_vong": 3, "fish_rong_ngoc": 5, "fish_thien_nga": 4, "fish_mat_trang": 7,
     "fish_nang_tien": 6, "fish_voi_bong": 9,
+    "fish_ro_dam": 0.4, "fish_la_sen": 0.3, "fish_chach_bun": 0.3, "fish_loc_reu": 1.3, "fish_tom_den_long": 0.2, "fish_chep_suong": 2, "fish_lang_tram": 4, "fish_rong_suong": 6, "fish_nuc_song": 0.4, "fish_cua_da": 0.7, "fish_mu_san_ho": 2, "fish_hong_nguyet": 2.5, "fish_bach_tuoc_tim": 2.2, "fish_ngu_xanh": 8, "fish_co_buom": 9, "fish_den_bien_sau": 1.5, "fish_hai_long": 9, "fish_rua_suong": 8,
     "crop_carrot": 0.2, "crop_rice": 0.3, "crop_sunflower": 0.4, "crop_tulip": 0.1, "crop_tomato": 0.2,
     "crop_strawberry": 0.1, "crop_pumpkin": 3,
     "seed_carrot": 0.02, "seed_rice": 0.02, "seed_sunflower": 0.02, "seed_tulip": 0.03, "seed_tomato": 0.02,
     "seed_strawberry": 0.02, "seed_pumpkin": 0.03,
     "bait_worm": 0.01, "bait_dough": 0.01, "bait_shrimp": 0.01, "bait_sparkle": 0.01,
     "med_cough_syrup": 0.2, "med_fever_reducer": 0.05, "med_cold_medicine": 0.05, "med_vitamin": 0.1,
-    "med_face_mask": 0.02, "med_heat_patch": 0.05, "med_ginger_tea": 0.3
+    "med_face_mask": 0.02, "med_heat_patch": 0.05, "med_ginger_tea": 0.3, "med_seasick_pill": 0.05
   }
 }

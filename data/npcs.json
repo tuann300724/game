@@ -46,6 +46,30 @@
         "Trời mưa là cô được nghỉ tưới, vui ghê.",
         "Bí ngô to nhất đảo năm ngoái nặng bằng cả một chú mèo đó!"
       ]
+    },
+    {
+      "id": "lao_ngu",
+      "name": "Lão Ngư Sương",
+      "title": "Ngư ông giữ đầm",
+      "map": "marsh",
+      "hair": "#f2f0ea",
+      "shirt": "#8fb8a4",
+      "look": {"gender": "male", "hairStyle": "short", "outfit": "overalls", "bottom": "shorts_khaki"},
+      "speed_px_per_sec": 16,
+      "path": [[6, 25], [10, 25]],
+      "greetings": [
+        "Sương xuống thì nghe tiếng phao, đừng chỉ nhìn bằng mắt, cháu à.",
+        "Đầm này có từ thời ông nội của ông nội ta đó.",
+        "Ếch im tiếng là có cá lớn bơi qua."
+      ],
+      "tips": [
+        "Cá Chép Sương chỉ lượn quanh lúc sáng sớm và đầu đêm.",
+        "Tôm Đèn Lồng sáng lên sau bảy giờ tối, cứ thả câu cạnh bến đò hay bờ lau.",
+        "Trời mưa thì Cá Rô Đầm với Cá Chạch Bùn ăn mồi mạnh lắm.",
+        "Câu mãi một chỗ là vơi cá. Đổi sang điểm khác, lát quay lại là đầy.",
+        "Lội vào ao sen mau ướt, mặc áo mưa với đi bốt cho đỡ lạnh nhé.",
+        "Hố sâu giữa đầm ban đêm có con Rồng Sương Lam. Phải cần xịn mới giữ nổi."
+      ]
     }
   ]
 }

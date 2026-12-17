@@ -84,6 +84,34 @@ class AudioFX {
     this.noise(0.55, { freq: arriving ? 5200 : 900, q: 1.4, volume: 0.07, sweepTo: arriving ? 900 : 5200 });
   }
 
+  /** Ếch kêu ngoài đầm: hai tiếng ộp trầm. */
+  frog(volume = 0.1) {
+    const f = 150 + Math.random() * 70;
+    for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i++) this.tone(f, 0.11, { type: 'sawtooth', volume, delay: i * 0.17, slideTo: f * 1.5 });
+  }
+
+  /** Dế và côn trùng rỉ rả. */
+  cricket(volume = 0.03) {
+    const f = 3800 + Math.random() * 900;
+    for (let i = 0; i < 6; i++) this.tone(f, 0.04, { type: 'square', volume, delay: i * 0.065 });
+  }
+
+  /** Hải âu kêu xa xa. */
+  gull(volume = 0.06) {
+    for (let i = 0; i < 3; i++) this.tone(1250 - i * 60, 0.2, { type: 'triangle', volume: volume * (1 - i * 0.25), delay: i * 0.26, slideTo: 820 });
+  }
+
+  /** Chuông báo bão ở cảng. */
+  alarm() {
+    for (let i = 0; i < 4; i++) this.tone(i % 2 ? 620 : 880, 0.22, { type: 'triangle', volume: 0.28, delay: i * 0.24 });
+  }
+
+  /** Thả / kéo neo: xích lạch cạch rồi tõm. */
+  anchor(down) {
+    for (let i = 0; i < 6; i++) this.noise(0.05, { freq: 2200, q: 6, volume: 0.14, delay: i * 0.07 });
+    if (down) this.noise(0.3, { freq: 900, q: 0.8, volume: 0.3, type: 'lowpass', delay: 0.42, sweepTo: 250 });
+  }
+
   /** Giẫm vào vũng nước. */
   puddle() {
     this.noise(0.13, { freq: 1500, q: 0.9, volume: 0.2, type: 'lowpass', sweepTo: 450 });

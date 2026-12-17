@@ -12,8 +12,8 @@ from tests.test_islands import make_player
 
 
 def _visit(client: TestClient, headers: dict[str, str], cid: int, building: str, action: str, at: str | None = None):
-    x, y = get_game_data().world.building_door(at or building)
-    place(client, cid, "hub", x, y + 10)
+    map_id, (x, y) = next((m.map_id, d) for m in get_game_data().maps.values() if (d := m.building_door(at or building)))
+    place(client, cid, map_id, x, y + 10)
     return client.post("/api/v1/characters/me/visit-building", headers=headers,
                        json={"building_name": building, "action_id": action, "x": x, "y": y + 10})
 
