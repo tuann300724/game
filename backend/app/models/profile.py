@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String
+from sqlalchemy import JSON, DateTime, ForeignKey, LargeBinary, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -24,4 +24,15 @@ class CharacterProfile(Base):
     showcase: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     # Phần không cho người khác xem: stats | skills | achievements
     hidden: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CharacterAvatar(Base):
+    """Ảnh đại diện người chơi tải lên. Địa chỉ ảnh là token (chép ở characters.avatar) để khỏi đọc cả ảnh khi không cần."""
+
+    __tablename__ = "character_avatars"
+
+    character_id: Mapped[int] = mapped_column(ForeignKey("characters.id", ondelete="CASCADE"), primary_key=True)
+    token: Mapped[str] = mapped_column(String(32), nullable=False, unique=True, index=True)
+    image: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)

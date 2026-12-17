@@ -65,6 +65,7 @@ def to_out(db: Session, character: Character) -> CharacterOut:
         hair_style=character.hair_style,
         outfit=character.outfit,
         look=character.look or {},
+        avatar=character.avatar,
         map_id=character.map_id,
         x=character.pos_x,
         y=character.pos_y,

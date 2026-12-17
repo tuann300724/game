@@ -106,6 +106,7 @@ def _view(db: Session, character: Character, viewer_id: int, own: bool) -> dict[
             "hair_color": character.hair_color, "shirt_color": character.shirt_color,
             "gender": character.gender, "body_type": character.body_type,
             "hair_style": character.hair_style, "outfit": character.outfit, "look": character.look or {},
+            "avatar": character.avatar,
         },
         "joined_at": character.created_at.isoformat() + "Z",
         "online": peer is not None,

@@ -127,6 +127,10 @@
       "capacity": 20,
       "refill_per_second": 1.0
     },
+    "avatar": {
+      "capacity": 5,
+      "refill_per_second": 0.02
+    },
     "profile_edit": {
       "capacity": 6,
       "refill_per_second": 0.2

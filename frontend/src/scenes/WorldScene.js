@@ -215,6 +215,7 @@ export class WorldScene extends Phaser.Scene {
       canViewIsland: (other) => this.isHub && this.distanceTo(other) <= this.viewReach,
       viewIsland: (player) => this.viewIsland(player),
       visitHouse: (houseId) => this.visitHouse(houseId),
+      onAvatar: (avatar) => this.setCharacter({ ...this.character, avatar }),
     }, id, back);
     this.input.on('pointerup', (p) => this.onPlayerTap(p));
 

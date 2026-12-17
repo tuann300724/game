@@ -1,4 +1,5 @@
 // HUD trong thế giới: tên, cấp độ, exp, tiền, giờ/thời tiết, số người online, các nút cửa sổ, tên khu vực.
+import { avatarUrl } from './avatarEditor.js';
 import { h } from './dom.js';
 import { createSkillPill } from './expTracks.js';
 import { audio } from '../systems/audio.js';
@@ -15,6 +16,8 @@ const fmt = new Intl.NumberFormat('vi-VN');
 export function createHud({ character, gameData, onSit, onBag, onBook, onFriends, onQuests, onLeaderboard, onNews, onSettings, onOnline, onEmote, onProfile, onLevels }) {
   const avatar = h('canvas', { class: 'hud-avatar-px', width: 108, height: 108, 'aria-hidden': 'true' });
   const avatarBtn = h('button', { type: 'button', class: 'hud-avatar-btn', 'aria-label': 'Trang cá nhân (P)', title: 'Trang cá nhân (P)' }, avatar);
+  const photo = h('img', { class: 'hud-avatar-px photo', alt: '', hidden: true });
+  avatarBtn.append(photo);
   avatarBtn.addEventListener('click', () => {
     audio.click();
     closeSmall();
@@ -93,6 +96,14 @@ export function createHud({ character, gameData, onSit, onBag, onBook, onFriends
 
   // Viên nhân vật cho điện thoại: chạm để mở thẻ đầy đủ
   const miniAvatar = h('canvas', { class: 'mini-avatar', width: 72, height: 72, 'aria-hidden': 'true' });
+  const miniPhoto = h('img', { class: 'mini-avatar photo', alt: '', hidden: true });
+  let photoToken = null;
+  /** Có ảnh tải lên thì hiện ảnh, không có hoặc ảnh lỗi thì hiện gương mặt nhân vật. */
+  const showPhoto = (on) => {
+    for (const el of [photo, miniPhoto]) el.hidden = !on;
+    for (const el of [avatar, miniAvatar]) el.hidden = on;
+  };
+  photo.addEventListener('error', () => showPhoto(false));
   const miniLevel = h('span', { class: 'mini-level' });
   const miniCoins = h('span', {});
   const miniExp = h('i', { class: 'mini-exp-fill' });
@@ -101,7 +112,7 @@ export function createHud({ character, gameData, onSit, onBag, onBook, onFriends
     mini.dataset.low = low ? '1' : '0';
     mini.setAttribute('aria-label', `${text}. Chạm để xem chi tiết`);
   });
-  mini.append(miniAvatar, miniLevel, h('span', { class: 'mini-info' }, miniVitals.el,
+  mini.append(miniAvatar, miniPhoto, miniLevel, h('span', { class: 'mini-info' }, miniVitals.el,
     h('span', { class: 'mini-track mini-exp' }, miniExp),
     h('span', { class: 'mini-coins' }, h('span', { class: 'coin-icon', 'aria-hidden': 'true' }), miniCoins)));
   /** Chỉ một trong hai (thẻ nhân vật, menu) mở cùng lúc. */
@@ -164,6 +175,11 @@ export function createHud({ character, gameData, onSit, onBag, onBook, onFriends
       avatarLook = JSON.stringify(look);
       drawChibiPreview(avatar, look, 'down', { x: 6, y: 4, w: 36, h: 36 });
       drawChibiPreview(miniAvatar, look, 'down', { x: 6, y: 4, w: 36, h: 36 });
+    }
+    if ((c.avatar ?? null) !== photoToken) {
+      photoToken = c.avatar ?? null;
+      if (photoToken) photo.src = miniPhoto.src = avatarUrl(photoToken);
+      showPhoto(Boolean(photoToken));
     }
     name.textContent = c.name;
     level.textContent = `Cấp ${c.level}`;

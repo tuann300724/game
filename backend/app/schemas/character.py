@@ -41,6 +41,7 @@ class CharacterOut(BaseModel):
     hair_style: str = "classic"
     outfit: str = "tee"
     look: dict[str, str] = Field(default_factory=dict)
+    avatar: str | None = None  # địa chỉ ảnh đại diện đã tải lên
     map_id: str
     x: float
     y: float

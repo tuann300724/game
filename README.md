@@ -505,6 +505,13 @@ Tắt máy là game tắt, địa chỉ đổi mỗi lần mở. File này tự 
 
 Dùng Render hoặc VPS ở mục dưới. Dữ liệu bắt đầu từ trống: người chơi trong `game.db` trên máy không tự chuyển lên.
 
+## Ảnh đại diện
+
+- Trang cá nhân → **Đổi ảnh đại diện**: chọn ảnh JPG/PNG/WebP, kéo và phóng để cắt vuông. Máy người chơi thu ảnh về 256×256 rồi mới gửi.
+- Server (`avatar_service.py`) chỉ nhận JPEG đúng cỡ, tối đa 80 KB, và bỏ mọi thông tin kèm theo như vị trí chụp. Ảnh nằm trong database (`character_avatars`).
+- `PUT|DELETE /api/v1/profiles/me/avatar` đổi/gỡ; `GET /api/v1/avatars/{token}` xem ảnh, địa chỉ ngẫu nhiên và đổi theo mỗi lần tải lên.
+- Ảnh không phù hợp: trang `/admin` → mở người chơi → **Gỡ ảnh**.
+
 ## Khu vườn ở đảo nhà
 
 Số liệu ở `data/garden.json`, luật ở `garden_service.py` và `farming_service.py`, hình ở `gardenArt.js`.

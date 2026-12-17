@@ -64,6 +64,11 @@ def ban(user_id: int, body: BanRequest, admin: User = Depends(require_admin),
     return {"ok": True, "user": admin_service.set_banned(db, admin, user_id, body.banned, body.reason)}
 
 
+@router.post("/users/{user_id}/avatar/remove")
+def remove_avatar(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)) -> dict[str, Any]:
+    return {"ok": True, "user": admin_service.remove_avatar(db, admin, user_id)}
+
+
 @router.post("/users/{user_id}/logout")
 def force_logout(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)) -> dict[str, Any]:
     return {"ok": True, "user": admin_service.force_logout(db, admin, user_id)}

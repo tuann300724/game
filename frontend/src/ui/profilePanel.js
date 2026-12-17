@@ -4,6 +4,7 @@ import { audio } from '../systems/audio.js';
 import { EMOTES, drawChibiPreview, lookOf } from '../systems/chibi.js';
 import { fishIcon } from '../systems/icons.js';
 import { Pix, upscale } from '../systems/pixelKit.js';
+import { avatarFace, createAvatarEditor, pickImage } from './avatarEditor.js';
 import { h } from './dom.js';
 import { trackRows } from './expTracks.js';
 import { openPanel } from './panel.js';
@@ -119,8 +120,11 @@ const itemArt = (item) => (item.kind === 'fish'
   ? h('img', { src: fishIcon(item.fish_id, item.color), alt: '' })
   : h('span', { class: 'pf-emoji', 'aria-hidden': 'true' }, item.icon));
 
-/** Thẻ cư dân. update() đổi phần trang trí mà không dựng lại nhân vật (dùng khi đang chỉnh sửa). */
-function residentCard(cfg, p) {
+/**
+ * Thẻ cư dân. update() đổi phần trang trí mà không dựng lại nhân vật (dùng khi đang chỉnh sửa).
+ * @param {() => void} [onAvatar] có thì ảnh đại diện bấm được để đổi
+ */
+function residentCard(cfg, p, onAvatar) {
   const c = p.character;
   const status = h('p', { class: 'pf-status' });
   const bio = h('p', { class: 'pf-bio' });
@@ -130,7 +134,14 @@ function residentCard(cfg, p) {
   const el = h('section', { class: 'pf-card', 'aria-label': `Thẻ cư dân của ${c.name}` },
     chibiStage(lookOf(c), c.name),
     h('div', { class: 'pf-about' },
-      h('div', { class: 'pf-name' }, h('h3', {}, c.name), h('span', { class: 'hud-level' }, `Cấp ${c.level}`)),
+      h('div', { class: 'pf-who' },
+        onAvatar
+          ? h('button', { type: 'button', class: 'pf-photo', 'aria-label': 'Đổi ảnh đại diện', title: 'Đổi ảnh đại diện', onclick: () => {
+            audio.click();
+            onAvatar();
+          } }, avatarFace(c), h('span', { class: 'pf-camera', 'aria-hidden': 'true' }, '📷'))
+          : h('span', { class: 'pf-photo' }, avatarFace(c)),
+        h('div', { class: 'pf-name' }, h('h3', {}, c.name), h('span', { class: 'hud-level' }, `Cấp ${c.level}`))),
       h('p', { class: 'pf-meta' }, p.online ? `🟢 Đang ở ${p.zone}` : '🌙 Đang vắng mặt'),
       h('p', { class: 'pf-meta' }, `🎂 Cư dân từ ${joined.toLocaleDateString('vi-VN')} · ngày thứ ${fmt.format(days)}`),
       status, bio),
@@ -175,7 +186,7 @@ let draft = null; // bản đang sửa dở; lỡ đóng cửa sổ thì lần c
 
 /**
  * Mở trang cá nhân.
- * @param {{gameData: object, myId: number, canViewIsland: (id: number) => boolean, viewIsland: (player: {id: number, name: string}) => void, visitHouse: (houseId: number) => void}} ctx
+ * @param {{gameData: object, myId: number, canViewIsland: (id: number) => boolean, viewIsland: (player: {id: number, name: string}) => void, visitHouse: (houseId: number) => void, onAvatar: (token: string|null) => void}} ctx
  * @param {number} [id] nhân vật cần xem, bỏ trống là trang của mình
  * @param {() => void} [back] mở lại danh sách vừa rời đi
  */
@@ -223,7 +234,8 @@ export function openProfilePanel(ctx, id = ctx.myId, back = null) {
   const actions = (p, asGuest) => {
     if (asGuest) return [h('span', { class: 'pf-tag' }, '👀 Người khác thấy trang bạn như thế này'), button('Về trang của tôi', 'btn-primary', () => load())];
     const { state, request_id: requestId } = p.relation;
-    if (state === 'self') return [button('✏️ Chỉnh sửa', 'btn-primary', () => edit(p)), button('👀 Xem như người khác', '', () => load(true))];
+    if (state === 'self') return [button('✏️ Chỉnh sửa', 'btn-primary', () => edit(p)), button('📷 Đổi ảnh đại diện', '', changeAvatar),
+      p.character.avatar ? button('🗑️ Gỡ ảnh', '', dropAvatar) : null, button('👀 Xem như người khác', '', () => load(true))];
     const friend = {
       none: () => serverButton('💌 Kết bạn', () => api.requestFriend(p.character.name)),
       incoming: () => serverButton('💞 Đồng ý kết bạn', () => api.acceptFriend(requestId)),
@@ -239,12 +251,39 @@ export function openProfilePanel(ctx, id = ctx.myId, back = null) {
     return [friend, home, island];
   };
 
+  const changeAvatar = async () => {
+    const file = await pickImage();
+    if (!file) return;
+    try {
+      show(await createAvatarEditor(file, {
+        onDone: (token) => {
+          ctx.onAvatar(token);
+          load();
+        },
+        onCancel: () => load(),
+      }));
+    } catch (err) {
+      audio.error();
+      toast(err.message, 'error', 3500);
+    }
+  };
+  const dropAvatar = async () => {
+    try {
+      const res = await api.removeAvatar();
+      ctx.onAvatar(res.avatar);
+      toast(res.message, 'success');
+      await load();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
   const render = (p, asGuest = false) => {
     const section = (key, title, build) => [
       h('div', { class: 'section-title' }, title, p[key] && p.hidden.includes(key) ? h('span', { class: 'pf-private' }, '🔒 chỉ mình bạn thấy') : null),
       p[key] ? build(p[key]) : h('p', { class: 'pf-hidden' }, '🔒 Chủ trang để riêng phần này.')];
     const ach = p.achievements;
-    show(residentCard(cfg, p).el,
+    show(residentCard(cfg, p, p.relation.state === 'self' && !asGuest ? changeAvatar : undefined).el,
       h('div', { class: 'pf-actions' }, backButton(), ...actions(p, asGuest)),
       ...section('stats', SECTIONS.stats, statsSection),
       ...section('skills', SECTIONS.skills, () => trackRows(p)),

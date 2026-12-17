@@ -63,6 +63,8 @@ class Character(Base):
     free_repair_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Số cá liên tiếp chưa gặp loài hiếm (data/fish.json → config.pity)
     fish_pity: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # Địa chỉ ảnh đại diện đã tải lên (character_avatars.token), trống thì dùng gương mặt nhân vật
+    avatar: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # Đã mở mấy luống đất mua thêm (data/garden.json → beds)
     garden_beds: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     rod_level: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")

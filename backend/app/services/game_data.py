@@ -213,7 +213,7 @@ class RateLimitRule(BaseModel):
 
 
 _REQUIRED_RATE_LIMITS = (
-    "api_global", "auth", "verify", "mail_to", "character_create", "position_save", "fishing", "farm_action", "shop",
+    "api_global", "auth", "avatar", "verify", "mail_to", "character_create", "position_save", "fishing", "farm_action", "shop",
     "housing", "guestbook", "social", "admin", "travel", "teleport", "island_view", "medicine", "vitals", "basket", "wardrobe",
     "pond", "jobs", "sea",
 )

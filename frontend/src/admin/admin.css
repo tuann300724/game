@@ -444,3 +444,5 @@ body.admin-body {
     font-size: 18px;
   }
 }
+
+.admin-avatar { width: 96px; height: 96px; border-radius: 12px; object-fit: cover; display: block; margin-bottom: 6px; }

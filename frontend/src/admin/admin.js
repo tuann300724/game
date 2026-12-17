@@ -3,6 +3,7 @@
 import { api, ApiError, clearToken, getToken, request, setToken } from '../api/client.js';
 import { h } from '../ui/dom.js';
 import { toast } from '../ui/toast.js';
+import { avatarUrl } from '../ui/avatarEditor.js';
 import { createVerifyForm } from '../ui/verifyForm.js';
 
 const PAGE_SIZE = 20;
@@ -14,6 +15,7 @@ const adminApi = {
     request('GET', `/admin/users?${new URLSearchParams({ q, status, page: String(page), size: String(PAGE_SIZE) })}`),
   user: (id) => request('GET', `/admin/users/${id}`),
   ban: (id, banned, reason) => request('POST', `/admin/users/${id}/ban`, { banned, reason }),
+  removeAvatar: (id) => request('POST', `/admin/users/${id}/avatar/remove`),
   logout: (id) => request('POST', `/admin/users/${id}/logout`),
   setAdmin: (id, isAdmin) => request('POST', `/admin/users/${id}/admin`, { is_admin: isAdmin }),
   password: (id, newPassword) => request('POST', `/admin/users/${id}/password`, { new_password: newPassword }),
@@ -319,11 +321,21 @@ function renderDrawer(u) {
   close.addEventListener('click', () => { drawerEl.hidden = true; });
 
   const ch = u.character;
+  const dropAvatar = () => {
+    const b = h('button', { type: 'button', class: 'btn btn-small btn-danger' }, '🗑️ Gỡ ảnh');
+    b.addEventListener('click', () => busy(b, async () => {
+      if (!confirm(`Gỡ ảnh đại diện của “${u.username}”?`)) return;
+      await adminApi.removeAvatar(u.id);
+      await afterAction(u.id, 'Đã gỡ ảnh đại diện.');
+    }));
+    return b;
+  };
   const info = h('dl', { class: 'admin-dl' },
     h('dt', {}, 'ID'), h('dd', {}, String(u.id)),
     h('dt', {}, 'Tạo lúc'), h('dd', {}, fmtTime(u.created_at)),
     h('dt', {}, 'Đăng nhập'), h('dd', {}, fmtTime(u.last_login_at)),
     h('dt', {}, 'Nhân vật'), h('dd', {}, ch ? ch.name : 'Chưa tạo'),
+    ...(ch?.avatar ? [h('dt', {}, 'Ảnh đại diện'), h('dd', {}, h('img', { class: 'admin-avatar', src: avatarUrl(ch.avatar), alt: `Ảnh đại diện của ${ch.name}` }), dropAvatar())] : []),
     ...(ch?.tracks ?? []).flatMap((t) => [h('dt', {}, `${t.icon} ${t.name}`),
       h('dd', {}, `Cấp ${t.level} · ${t.exp_to_next ? `${fmtNum(t.exp)} / ${fmtNum(t.exp_to_next)} EXP` : 'tối đa'}`)]),
     h('dt', {}, 'Xu'), h('dd', {}, ch ? fmtNum(ch.coins) : '—'),

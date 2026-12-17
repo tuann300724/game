@@ -13,3 +13,7 @@ class ProfileUpdate(BaseModel):
     pattern: str = Field(min_length=1, max_length=16)
     showcase: list[str] = Field(default_factory=list, max_length=20)
     hidden: list[Literal["stats", "skills", "achievements"]] = Field(default_factory=list, max_length=3)
+
+
+class AvatarUpload(BaseModel):
+    image: str = Field(min_length=8, max_length=120_000)  # JPEG dạng base64, tối đa 80 KB

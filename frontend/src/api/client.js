@@ -286,5 +286,7 @@ export const api = {
   // Trang cá nhân: người khác chỉ nhận phần công khai
   myProfile: () => request('GET', '/profiles/me'),
   profile: (characterId) => request('GET', `/profiles/${characterId}`),
+  uploadAvatar: (image) => request('PUT', '/profiles/me/avatar', { image }, { timeoutMs: 20000 }),
+  removeAvatar: () => request('DELETE', '/profiles/me/avatar'),
   saveProfile: (body) => request('PUT', '/profiles/me', body),
 };

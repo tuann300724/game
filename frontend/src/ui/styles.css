@@ -4737,3 +4737,24 @@ body.has-joystick.chat-open .chat-wrap {
   .garden-card > img, .garden-emoji { width: 44px; height: 44px; }
   .garden-card .gear-foot { grid-column: 1 / -1; }
 }
+
+/* ---------- Ảnh đại diện ---------- */
+img.photo { object-fit: cover; image-rendering: auto; }
+.avatar { display: block; width: 72px; height: 72px; border: 3px solid #fff; border-radius: 50%; background: linear-gradient(180deg, #dff1ff, #ffe3ef); box-shadow: 0 0 0 2px #f4d3e0; }
+canvas.avatar { image-rendering: pixelated; }
+.pf-who { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.pf-photo { position: relative; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; line-height: 0; }
+button.pf-photo { cursor: var(--cursor-pointer); }
+button.pf-photo:hover .avatar { filter: brightness(1.06); }
+.pf-photo:focus-visible { outline: 3px solid var(--pink-deep); outline-offset: 3px; }
+.pf-camera { position: absolute; right: -4px; bottom: -2px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: var(--shadow); font-size: 14px; line-height: 1; }
+.avatar-editor { display: grid; gap: 12px; justify-items: center; }
+.avatar-frame { position: relative; width: min(256px, 70vw); aspect-ratio: 1; border-radius: 22px; overflow: hidden; background: #f3ecf4; }
+.avatar-frame::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 200px rgba(60, 40, 80, 0.42); border: 3px solid #fff; pointer-events: none; }
+.avatar-crop { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.avatar-crop:active { cursor: grabbing; }
+.avatar-zoom { display: flex; align-items: center; gap: 10px; width: min(256px, 70vw); }
+.avatar-zoom input { flex: 1; min-height: 44px; accent-color: var(--pink-deep); }
+.avatar-editor .shop-desc { max-width: 340px; margin: 0; text-align: center; }
+.avatar-editor .btn { min-height: 44px; }
+.hud-avatar-px[hidden], .mini-avatar[hidden] { display: none; }

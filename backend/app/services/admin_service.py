@@ -9,7 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import AdminAudit, Announcement, Character, CurrencyTransaction, Gift, User
-from app.services import inventory_service, leaderboard_service, news_service
+from app.services import avatar_service, inventory_service, leaderboard_service, news_service
 from app.services.clock import utcnow
 from app.services.errors import GameError
 from app.services.game_data import get_game_data
@@ -69,6 +69,7 @@ def _summary(user: User) -> dict[str, Any]:
         "character": None if ch is None else {
             "id": ch.id,
             "name": ch.name,
+            "avatar": ch.avatar,
             "level": ch.level,
             "exp": ch.exp,
             "exp_to_next": get_game_data().leveling.exp_to_next(ch.level),
@@ -211,6 +212,17 @@ def set_banned(db: Session, admin: User, user_id: int, banned: bool, reason: str
     if banned:
         _revoke(target)
     _audit(db, admin, "ban" if banned else "unban", target, {"reason": reason})
+    db.commit()
+    return _summary(target)
+
+
+def remove_avatar(db: Session, admin: User, user_id: int) -> dict[str, Any]:
+    """Gỡ ảnh đại diện không phù hợp."""
+    target = _get_user(db, user_id)
+    if target.character is None or target.character.avatar is None:
+        raise GameError("NO_AVATAR", "Người này không có ảnh đại diện.", 409)
+    avatar_service.remove(db, target.character)
+    _audit(db, admin, "remove_avatar", target, {})
     db.commit()
     return _summary(target)
 
