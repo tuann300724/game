@@ -211,7 +211,9 @@ def test_two_sailors_see_boats(calm_server, browser, folder, opened) -> None:
     b.wait_for_timeout(1500)
     b.keyboard.up("d")
     a.wait_for_timeout(800)
-    assert a.evaluate(f"[...{W}.remotes.players.values()][0].sprite.visible") is False
+    # Thấy cả bạn đứng trên thuyền: nằm giữa lớp sau và mạn trước
+    assert a.evaluate(f"""(() => {{ const p = [...{W}.remotes.players.values()][0], s = p.sprite;
+        return s.visible && s.alpha > 0.9 && p.boat.back.depth < s.depth && s.depth < p.boat.front.depth; }})()""")
     opened[0].shot("sea-two-boats")
     # Hết giờ chuyến đi: tự về cảng, có lời báo
     opened[0].sql("UPDATE boat_trips SET ends_at='2020-01-01 00:00:00' WHERE character_id=?", opened[0].id)

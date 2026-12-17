@@ -111,7 +111,7 @@ export class RemotePlayers {
         .setResolution(2);
       rp = { id: p.id, name: p.name, key, sprite, tag, bubble: null, buffer: [], pose: null };
       this.players.set(p.id, rp);
-      // Trên biển chỉ thấy con thuyền, không thấy người
+      // Trên biển: người đứng lái giữa hai lớp thuyền, nhấp nhô theo sóng
       if (p.b) rp.boat = new BoatSprite(this.scene, p.b, p.x, p.y);
       if (p.n) {
         appear(this.scene, sprite, tag); // vừa dịch chuyển tới
@@ -211,7 +211,7 @@ export class RemotePlayers {
       if (renderT >= b.t || a === b) {
         // Tiến mượt từ vị trí hiện tại tới gói mới nhất để giảm cảm giác khựng/trễ
         const curX = rp.sprite.x;
-        const curY = rp.sprite.y;
+        const curY = rp.sprite.y - (rp.lift ?? 0);
         const dist = Math.hypot(b.x - curX, b.y - curY);
         if (dist > 64) {
           ({ x, y } = b);
@@ -245,7 +245,7 @@ export class RemotePlayers {
     if (st.a.startsWith('e_') && EMOTES[st.a.slice(2)]) {
       const anim = ensureEmoteAnim(this.scene, rp.look, st.a.slice(2));
       if (s.anims.currentAnim?.key !== anim || !s.anims.isPlaying) s.play(anim);
-    } else if (st.a === 'walk') {
+    } else if (st.a === 'walk' && !rp.boat) {
       const anim = `${rp.key}_walk_${st.f}`;
       if (s.anims.currentAnim?.key !== anim || !s.anims.isPlaying) s.play(anim);
     } else {
@@ -253,8 +253,9 @@ export class RemotePlayers {
       s.setTexture(rp.key, st.a === 'sit' ? sitFrame(st.f) : st.a === 'sleep' ? SLEEP_FRAME : idleFrame(st.f));
     }
     if (rp.boat) {
-      s.setVisible(false);
       rp.boat.place(x, y, st.f, this.opts.wave?.() ?? 0);
+      rp.lift = rp.boat.bob - 2;
+      s.setY(y + rp.lift);
     }
     rp.tag.setPosition(x, y - TAG_Y).setVisible(this.opts.showNames());
     rp.bubble?.setPosition(x, y - BUBBLE_Y);
