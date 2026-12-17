@@ -1,5 +1,5 @@
 // Cầu nối giữa bộ vẽ pixel (pixelChibi.js) và Phaser/DOM: spritesheet 4 hướng × 3 khung, biểu cảm, khung xem trước.
-import { EMOTES, FEET_Y, MOODS, PH, PW, normalizeLook, renderPixels } from './pixelChibi.js';
+import { EMOTES, FEET_Y, FISH_GRIPS, MOODS, PH, PW, normalizeLook, renderPixels } from './pixelChibi.js';
 
 export { EMOTES, MOODS };
 export const CHIBI_W = PW;
@@ -84,6 +84,15 @@ export function breathe(sprite) {
   events.on('postupdate', tick);
   sprite.once('destroy', () => events.off('postupdate', tick));
   return sprite;
+}
+
+/** Khung cầm cần câu trong ensureFishingTexture. @param {'back'|'throw'|'hold'} pose */
+export const fishFrame = (pose, dir) => `fish_${pose}_${dir}`;
+
+/** Chỗ nắm cần so với bàn chân, khớp với khung hình fishFrame(pose, dir). */
+export function fishGrip(pose, dir) {
+  const [x, y] = FISH_GRIPS[dir === 'right' ? 'left' : dir][pose];
+  return { x: dir === 'right' ? PW / 2 - x : x - PW / 2, y: y - FEET_Y };
 }
 
 function putFrame(ctx, pixels, x, y) {
@@ -172,6 +181,28 @@ export function ensureEmoteAnim(scene, look, emoteId) {
   tex.refresh();
   tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
   scene.anims.create({ key, frames: emote.frames.map((_, frame) => ({ key, frame })), frameRate: emote.fps, repeat: -1 });
+  return key;
+}
+
+/** Spritesheet tư thế câu cá (có cả khung thở) — chỉ dựng khi dùng tới. Trả về key texture. */
+export function ensureFishingTexture(scene, rawLook) {
+  const look = { ...rawLook, held: '' }; // hai tay bận cầm cần
+  const key = `${chibiKey(look)}_fish`;
+  if (scene.textures.exists(key)) return key;
+  const poses = Object.keys(FISH_GRIPS.down);
+  const steps = [['', 0], ...BREATHS.map(([step, cut]) => [`|${step}`, cut])];
+  const tex = scene.textures.createCanvas(key, PW * poses.length * steps.length, PH * DIRS.length);
+  const ctx = tex.getContext();
+  DIRS.forEach((dir, row) => poses.forEach((fish, col) => {
+    const pixels = renderPixels(look, dir, { fish });
+    steps.forEach(([suffix, cut], i) => {
+      const x = (col * steps.length + i) * PW;
+      putFrame(ctx, cut ? exhale(pixels, cut) : pixels, x, row * PH);
+      tex.add(fishFrame(fish, dir) + suffix, 0, x, row * PH, PW, PH);
+    });
+  }));
+  tex.refresh();
+  tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
   return key;
 }
 

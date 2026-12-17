@@ -175,6 +175,7 @@ export class WorldScene extends Phaser.Scene {
     this.fishing = new FishingController(this, {
       onResult: (res) => this.onFishingResult(res),
       gear: () => this.fishingGear,
+      look: () => lookOf(this.character, vitals.mood, vitals.heavy),
       canFish: (x, y) => this.finder.canFishAt(x, y),
       onCast: (res) => this.onCast(res),
       onError: (err) => this.handleActionError(err),
