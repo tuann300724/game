@@ -39,7 +39,7 @@ def test_exp_tracks(open_house, folder, size) -> None:
     SHOTS.mkdir(exist_ok=True)
     tag = f"{size[0]}x{size[1]}"
     page = open_house(*size, touch=size[0] < 700)
-    tile = page.evaluate("(() => { const r = __game.registry.get('gameData').home.rows; const y = r.findIndex((l) => l.includes('F')); return { x: r[y].indexOf('F'), y }; })()")
+    tile = page.evaluate("(() => { const r = __game.registry.get('gameData').home.rows; const y = 16; /* luống có sẵn, không phải luống mua thêm */ return { x: r[y].indexOf('F'), y }; })()")
     need = page.evaluate("(() => { const c = __game.registry.get('character'); return [c.exp_to_next, c.skills.farming.exp_to_next]; })()")
     # Sát lúc lên cấp: thu hoạch một lần là cả Tổng lẫn Trồng cây lên cấp 2
     skills(page, folder, fishing=(5, 56), farming=(1, need[1] - 1), total=(1, need[0] - 1))
@@ -97,7 +97,7 @@ def test_high_level_works_faster_without_refusal(open_house, folder) -> None:
     """Cấp 20 làm liền tay: nhịp đúng số server gửi và server không từ chối lần nào."""
     page = open_house(1280, 720, touch=False)
     rows = page.evaluate("__game.registry.get('gameData').home.rows")
-    y = next(i for i, r in enumerate(rows) if "F" in r)
+    y = 16  # luống có sẵn, không phải luống mua thêm
     x = rows[y].index("F")
     times = {}
     for level in (1, 20):

@@ -17,6 +17,7 @@
     {"id": "bo_coast", "name": "Chúa tể vịnh trăng", "description": "Sưu tầm đủ loài gần bờ và Vịnh Ánh Trăng.", "icon": "🌊", "stat": "set_coast", "threshold": 1, "reward": {"coins": 2500}},
     {"id": "bo_deep", "name": "Kẻ chinh phục biển sâu", "description": "Sưu tầm đủ loài Biển Xa và Quần Đảo Sương Đá.", "icon": "🌌", "stat": "set_deep", "threshold": 1, "reward": {"coins": 4000}},
     {"id": "tay_san_bau_vat", "name": "Tay săn báu vật", "description": "Vớt được 10 báu vật.", "icon": "💎", "stat": "treasure_found", "threshold": 10, "reward": {"coins": 800}},
-    {"id": "ca_khung", "name": "Con cá để đời", "description": "Câu được một con cá nặng từ 15 kg.", "icon": "🐋", "stat": "heaviest_fish_kg", "threshold": 15, "reward": {"coins": 1000}}
+    {"id": "ca_khung", "name": "Con cá để đời", "description": "Câu được một con cá nặng từ 15 kg.", "icon": "🐋", "stat": "heaviest_fish_kg", "threshold": 15, "reward": {"coins": 1000}},
+    {"id": "nha_lai_tao", "name": "Nhà lai tạo", "description": "Hái được 10 cây đột biến.", "icon": "🌈", "stat": "mutation_harvested", "threshold": 10, "reward": {"coins": 1000}}
   ]
 }

@@ -63,6 +63,8 @@ class Character(Base):
     free_repair_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Số cá liên tiếp chưa gặp loài hiếm (data/fish.json → config.pity)
     fish_pity: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # Đã mở mấy luống đất mua thêm (data/garden.json → beds)
+    garden_beds: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     rod_level: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)

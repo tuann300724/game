@@ -19,7 +19,9 @@ def build_engine(url: str) -> Engine:
     connect_args: dict[str, object] = {}
     if url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
-    engine = create_engine(url, connect_args=connect_args, pool_pre_ping=True)
+    # PostgreSQL: đủ kết nối cho các luồng chạy cùng lúc (mặc định 5+10 hơi ít khi đông người)
+    pool = {} if url.startswith("sqlite") else {"pool_size": 10, "max_overflow": 20, "pool_recycle": 1800}
+    engine = create_engine(url, connect_args=connect_args, pool_pre_ping=True, **pool)
 
     if url.startswith("sqlite"):
 

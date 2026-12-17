@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Character, FarmPlot, User
-from app.services import character_service, clock
+from app.services import character_service, clock, garden_service
 from app.services.environment import WeatherTimeline
 from app.services.errors import GameError
 from app.services.game_data import HOME_MAP, CropDef, FarmingRules, get_game_data
@@ -49,6 +49,9 @@ class GrowthState:
     growth_updated_at: datetime
     wet_until: datetime
     withered_at: datetime | None = None
+    boost_until: datetime | None = None  # vòi phun
+    boost_mult: float = 1
+    ripe_minutes: float = 0  # đã chín bao lâu: trái to dần theo số này
 
 
 def _minutes(a: datetime, b: datetime) -> float:
@@ -62,20 +65,33 @@ def settle_growth(g: GrowthState, crop: CropDef, rules: FarmingRules, now: datet
     target = crop.grow_minutes
     wet_span = timedelta(minutes=rules.wet_duration_minutes)
     wither_span = timedelta(minutes=rules.wither_after_minutes)
-    t = g.growth_updated_at
+    t = ripe_at = g.growth_updated_at
+
+    def advance(until: datetime, speed: float) -> None:
+        """Lớn từ t tới until; chín giữa chừng thì nhớ lại đúng lúc đó."""
+        nonlocal ripe_at
+        left, minutes = target - g.growth_minutes, _minutes(t, until)
+        if speed > 0 and left <= minutes * speed:
+            g.growth_minutes, ripe_at = target, t + timedelta(minutes=left / speed)
+        else:
+            g.growth_minutes += minutes * speed
 
     while t < now and g.growth_minutes < target:
         seg_end = min(now, timeline.next_change(t))
+        # Mưa, nắng gắt và vòi phun làm cây lớn nhanh hơn; đất khô thì không được hưởng
+        speed = garden_service.weather_speed(timeline, t)
+        if g.boost_until and g.boost_until > t:
+            seg_end, speed = min(seg_end, g.boost_until), speed * g.boost_mult
         if timeline.weather_at(t) == "rain":
             # Mưa: đất ẩm suốt đoạn này và còn ẩm thêm sau khi tạnh
-            g.growth_minutes = min(target, g.growth_minutes + _minutes(t, seg_end))
+            advance(seg_end, speed)
             g.wet_until = max(g.wet_until, seg_end + wet_span)
             t = seg_end
             continue
 
         if g.wet_until > t:
             wet_end = min(seg_end, g.wet_until)
-            g.growth_minutes = min(target, g.growth_minutes + _minutes(t, wet_end))
+            advance(wet_end, speed)
             t = wet_end
             if g.growth_minutes >= target or t >= seg_end:
                 continue
@@ -84,7 +100,7 @@ def settle_growth(g: GrowthState, crop: CropDef, rules: FarmingRules, now: datet
         wither_at = g.wet_until + wither_span
         dry_end = min(seg_end, wither_at)
         if dry_end > t:
-            g.growth_minutes = min(target, g.growth_minutes + _minutes(t, dry_end) * rules.dry_growth_rate)
+            advance(dry_end, rules.dry_growth_rate)
         if g.growth_minutes >= target:
             break
         if wither_at <= seg_end:
@@ -93,6 +109,8 @@ def settle_growth(g: GrowthState, crop: CropDef, rules: FarmingRules, now: datet
             break
         t = seg_end
 
+    if g.growth_minutes >= target:
+        g.ripe_minutes += _minutes(ripe_at, now)
     g.growth_updated_at = now
     return g
 
@@ -118,6 +136,9 @@ def _settle_plot(plot: FarmPlot, now: datetime, timeline: Timeline) -> None:
         growth_updated_at=plot.growth_updated_at or now,
         wet_until=plot.wet_until or plot.planted_at or now,
         withered_at=plot.withered_at,
+        boost_until=plot.boost_until,
+        boost_mult=plot.boost_mult,
+        ripe_minutes=plot.ripe_minutes,
     )
     settle_growth(g, crop, get_game_data().crops.config, now, timeline)
     plot.state = g.state
@@ -125,6 +146,9 @@ def _settle_plot(plot: FarmPlot, now: datetime, timeline: Timeline) -> None:
     plot.growth_updated_at = g.growth_updated_at
     plot.wet_until = g.wet_until
     plot.withered_at = g.withered_at
+    plot.ripe_minutes = g.ripe_minutes
+    if plot.state == "planted":
+        garden_service.apply_weather(plot, now, timeline)
 
 
 def plot_view(plot: FarmPlot, now: datetime, raining: bool) -> dict[str, Any]:
@@ -148,9 +172,23 @@ def plot_view(plot: FarmPlot, now: datetime, raining: bool) -> dict[str, Any]:
             stage_name="Đã héo" if plot.state == "withered" else crop.stages[idx],
             progress=round(min(1.0, plot.growth_minutes / crop.grow_minutes), 4),
             ready=ready,
-            minutes_left=0 if ready else round(crop.grow_minutes - plot.growth_minutes, 1),
+            minutes_left=0 if ready else round((crop.grow_minutes - plot.growth_minutes) / _speed_now(plot, now), 1),
+            harvests_left=crop.harvests - plot.harvests,
+            boosted=bool(plot.boost_until and plot.boost_until > now),
+            lucky=bool(plot.luck_until and plot.luck_until > now),
+            weather_mut=plot.weather_mut,
         )
+        if ready:
+            view.update(garden_service.size_view(plot, crop))
+        if garden_service.color_shown(plot, crop.grow_minutes):
+            view["color"] = plot.color
     return view
+
+
+def _speed_now(plot: FarmPlot, now: datetime) -> float:
+    """Tốc độ lớn lúc này, để báo còn bao lâu nữa thì chín."""
+    speed = garden_service.weather_speed(WeatherTimeline(get_game_data().environment), now)
+    return speed * (plot.boost_mult if plot.boost_until and plot.boost_until > now else 1)
 
 
 def _is_farm_tile(tx: int, ty: int) -> bool:
@@ -168,6 +206,7 @@ def _require_reach(character: Character, tx: int, ty: int) -> None:
     data = get_game_data()
     if not _is_farm_tile(tx, ty):
         raise GameError("NOT_FARMLAND", "Ô này không phải đất ruộng.", 409)
+    garden_service.require_open(character, tx, ty)
     s = data.home.tile_size
     if distance_to_rect(character.pos_x, character.pos_y, tx * s, ty * s, s, s) > data.crops.config.reach_px:
         raise GameError("TOO_FAR", "Lại gần ô đất hơn chút nữa nhé.", 409)
@@ -182,7 +221,8 @@ def get_farm(db: Session, user: User) -> dict[str, Any]:
         _settle_plot(p, now, timeline)
     db.commit()
     raining = timeline.weather_at(now) == "rain"
-    return {"plots": [plot_view(p, now, raining) for p in plots]}
+    return {"plots": [plot_view(p, now, raining) for p in plots], "beds": character.garden_beds,
+            "devices": garden_service.devices_view(db, character.id, now)}
 
 
 def _result(plot: FarmPlot, now: datetime, message: str, **extra: Any) -> dict[str, Any]:
@@ -240,6 +280,9 @@ def plant(db: Session, user: User, x: float, y: float, tx: int, ty: int, crop_id
     plot.withered_at = None
     # Đất đã tưới trước khi gieo vẫn giữ ẩm; nếu khô thì tính khô từ lúc gieo
     plot.wet_until = max(plot.wet_until or now, now)
+    plot.harvests = 0
+    garden_service.new_plant(plot, now)
+    garden_service.cover_new_plant(db, plot, now)
     notices = record(db, character.id, "crop_planted", 1, tags={"crop": crop.id})
     db.commit()
     return _result(plot, now, f"Đã gieo {crop.name}!",
@@ -282,16 +325,28 @@ def harvest(db: Session, user: User, x: float, y: float, tx: int, ty: int) -> di
 
     spend(db, character, "harvest")
     amount = rng.randint(*crop.yield_)
-    quantity = add_item(db, character.id, f"crop_{crop.id}", amount)
+    code = garden_service.crop_code(plot)
+    item, mutated = data.items[code], bool(plot.color or plot.weather_mut)
+    quantity = add_item(db, character.id, code, amount)
     gains = reward_work(db, character, "farming", crop.exp)
-    plot.state, plot.crop_id, plot.planted_at = "tilled", None, None
-    plot.growth_minutes, plot.growth_updated_at = 0, None
-    notices = record(db, character.id, "crop_harvested", amount, tags={"crop": crop.id})
+    harvested = {"crop_id": crop.id, "name": item.name, "amount": amount, "color": crop.produce,
+                 "mutations": [m for m in (plot.color, plot.weather_mut) if m], "value": item.sell_price * amount,
+                 "size": garden_service.size_view(plot, crop)["size"]}
+    plot.harvests += 1
+    if plot.harvests < crop.harvests:  # cây còn cho quả: lùi lại một đoạn rồi lớn tiếp
+        plot.growth_minutes, plot.growth_updated_at = crop.grow_minutes - crop.regrow_minutes, now
+        plot.wet_until = max(plot.wet_until or now, now)  # tính khô lại từ lúc hái
+        garden_service.new_plant(plot, now)
+    else:
+        plot.state, plot.crop_id, plot.planted_at = "tilled", None, None
+        plot.growth_minutes, plot.growth_updated_at, plot.color, plot.weather_mut = 0, None, None, None
+    notices = record(db, character.id, "mutation_harvested", 1) if mutated else []
+    notices += record(db, character.id, "crop_harvested", amount, tags={"crop": crop.id})
     db.commit()
     return _result(
-        plot, now, f"Thu hoạch được {amount} {crop.name}!",
+        plot, now, f"Thu hoạch được {amount} {item.name}!",
         notifications=notices,
-        harvested={"crop_id": crop.id, "name": crop.name, "amount": amount, "color": crop.produce},
-        inventory=[{"item_code": f"crop_{crop.id}", "quantity": quantity}],
+        harvested=harvested,
+        inventory=[{"item_code": code, "quantity": quantity}],
         **gains,
     )

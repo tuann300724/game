@@ -134,6 +134,13 @@ export class InteractionFinder {
     return best && { kind: 'enter_shop', icon: '🚪', label: `Vào ${best.building.name}`, building: best.building, shop: best.shop };
   }
 
+  /** Quầy hạt giống cạnh cổng vườn ở đảo nhà. */
+  nearStall(pos) {
+    if (this.world.map_id !== 'home') return false;
+    const { x, y, reach_px: reach } = this.data.garden.stall;
+    return Math.hypot(pos.x - (x + 0.5) * this.s, pos.y - (y + 1) * this.s) <= reach - MARGIN;
+  }
+
   /** Gắn HousesView để nhận diện cửa nhà và lô đất. */
   setHouses(houses) {
     this.houses = houses;
@@ -168,15 +175,18 @@ export class InteractionFinder {
   find(pos, facing) {
     const tile = this.farmTarget(pos, facing);
     if (tile) {
+      const bed = this.farm.lockedBed(tile.x, tile.y);
+      if (bed) return { kind: 'expand', icon: '🔓', label: bed.next ? `Mở luống · ${bed.price.toLocaleString('vi-VN')} xu` : `${bed.name} chưa mở`, disabled: !bed.next, tile };
       const plot = this.farm.get(tile.x, tile.y);
       if (!plot) return { kind: 'till', icon: '⛏️', label: 'Cuốc đất', tile };
       if (plot.state === 'withered') return { kind: 'till', icon: '🍂', label: 'Dọn cây héo', tile };
       if (plot.state === 'tilled') return { kind: 'plant', icon: '🌱', label: 'Gieo hạt', tile };
-      if (plot.ready) return { kind: 'harvest', icon: '🧺', label: `Thu hoạch ${plot.crop_name}`, tile };
+      if (plot.ready) return { kind: 'harvest', icon: '🧺', label: `Thu hoạch ${plot.crop_name}${plot.size ? ` ${this.data.garden.size.tiers.find((t) => t.id === plot.size).name}` : ''}`, tile };
       if (!plot.wet) return { kind: 'water', icon: '💧', label: 'Tưới nước', tile };
       const mins = Math.ceil(plot.minutes_left ?? 0);
-      return { kind: 'water', icon: '💧', label: `${plot.crop_name}: còn ~${mins} phút`, tile };
+      return { kind: 'care', icon: '🌿', label: `${plot.crop_name}: còn ~${mins} phút`, tile };
     }
+    if (this.nearStall(pos)) return { kind: 'garden', icon: '🌱', label: this.data.garden.stall.name };
     const sea = this.seaTarget(pos);
     if (sea) return sea;
     const house = this.houseTarget(pos);

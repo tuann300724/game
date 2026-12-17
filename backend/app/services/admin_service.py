@@ -15,6 +15,7 @@ from app.services.errors import GameError
 from app.services.game_data import get_game_data
 from app.services.progression import TOTAL, apply_exp, get_skills, track_of
 from app.services.security import hash_password
+from app.services.verify_service import forget_devices
 
 logger = logging.getLogger(__name__)
 
@@ -236,6 +237,7 @@ def reset_password(db: Session, admin: User, user_id: int, new_password: str) ->
     target = _get_user(db, user_id)
     target.password_hash = hash_password(new_password)
     _revoke(target)  # mật khẩu đổi → mọi phiên cũ hết hiệu lực
+    forget_devices(db, target.id)
     _audit(db, admin, "reset_password", target, {})  # không bao giờ ghi mật khẩu vào nhật ký
     db.commit()
     return _summary(target)

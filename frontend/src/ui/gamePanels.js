@@ -43,6 +43,7 @@ const BAG_TABS = [
   { id: 'fish', icon: '🐟', label: 'Cá' },
   { id: 'bait', icon: '🪱', label: 'Mồi câu' },
   { id: 'treasure', icon: '💎', label: 'Báu vật' },
+  { id: 'gear', icon: '🧰', label: 'Dụng cụ vườn' },
   { id: 'medicine', icon: '💊', label: 'Thuốc' },
 ];
 const PREVIEW_DIRS = ['down', 'left', 'up', 'right'];
@@ -346,8 +347,9 @@ export function openShopPanel(gameData, shop, ctx) {
 /**
  * Chọn hạt giống để gieo.
  * @param {(cropId: string) => void} onPick
+ * @param {(gearId: string) => void} onGear đặt vòi phun, chong chóng xuống ô trống
  */
-export function openSeedPicker(gameData, items, character, onPick) {
+export function openSeedPicker(gameData, items, character, onPick, onGear) {
   const seeds = items.filter((i) => i.category === 'seed');
   const farming = character.skills.farming.level;
   const content = seeds.length
@@ -370,6 +372,13 @@ export function openSeedPicker(gameData, items, character, onPick) {
           return btn;
         }),
       )
-    : h('p', { class: 'empty' }, 'Bạn hết hạt giống rồi. Ghé Tạp Hóa Làng ở làng để mua nhé!');
-  openPanel({ title: '🌱 Chọn hạt giống', content });
+    : h('p', { class: 'empty' }, 'Bạn hết hạt giống rồi. Ghé quầy cạnh cổng vườn hoặc Tạp Hóa Làng để mua nhé!');
+  const placed = gameData.garden.gear.filter((g) => g.radius && items.some((i) => i.item_code === `gear_${g.id}` && i.quantity > 0));
+  const gear = placed.length
+    ? [h('div', { class: 'section-title' }, 'Đặt dụng cụ xuống ô này'), h('div', { class: 'plant-actions' }, placed.map((g) => h('button', { type: 'button', class: 'btn btn-small plant-gear', title: g.desc, onclick: () => {
+      closePanel();
+      onGear(g.id);
+    } }, h('img', { src: itemIcon(`gear_${g.id}`, gameData), alt: '' }), g.name)))]
+    : null;
+  openPanel({ title: '🌱 Chọn hạt giống', content: h('div', {}, content, gear) });
 }

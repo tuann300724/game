@@ -34,4 +34,16 @@ class FarmPlot(Base):
     growth_minutes: Mapped[float] = mapped_column(Float, nullable=False, default=0)
     growth_updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     withered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Khu vườn: màu (gold/rainbow, chỉ lộ khi lớn được nửa chặng), đột biến thời tiết, số ngẫu nhiên riêng của cây
+    color: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    weather_mut: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    roll: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    mutated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # đã xét đột biến tới lúc này
+    harvests: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")  # đã hái mấy lứa
+    ripe_minutes: Mapped[float] = mapped_column(Float, nullable=False, default=0, server_default="0")  # chín mà chưa hái bao lâu rồi
+    # Vòi phun: lớn nhanh hơn tới lúc này; chong chóng: dễ đột biến hơn tới lúc này
+    boost_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    boost_mult: Mapped[float] = mapped_column(Float, nullable=False, default=1, server_default="1")
+    luck_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    luck_mult: Mapped[float] = mapped_column(Float, nullable=False, default=1, server_default="1")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)

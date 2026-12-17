@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Character, FarmPlot, House, PlacedFurniture, User
-from app.services import character_service, clock, pond_service
+from app.services import character_service, clock, garden_service, pond_service
 from app.services.environment import WeatherTimeline
 from app.services.errors import GameError
 from app.services.farming_service import _settle_plot, plot_view
@@ -128,6 +128,8 @@ def view_island(db: Session, user: User, target_id: int) -> dict[str, Any]:
                   "gender": target.gender, "body_type": target.body_type,
                   "hair_style": target.hair_style, "outfit": target.outfit, "look": target.look or {}},
         "plots": plots,
+        "beds": target.garden_beds,
+        "devices": garden_service.devices_view(db, target.id, now),
         "house": house_out,
         "pond": pond_service.view(db, target),
         "notifications": notices,

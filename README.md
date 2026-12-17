@@ -461,6 +461,70 @@ Quà nằm ở bảng `gifts` tới khi người chơi bấm nhận trong cửa 
 **Thông báo** (tab 📢): loại (thông báo / sự kiện / cập nhật), tiêu đề, nội dung, số ngày hiện, nơi hiện (bảng ở Sảnh, khung chat). Người đang online thấy ngay.
 Trong game: bảng gỗ cạnh đài phun nước ở Sảnh, nút 📢 (phím N) có số tin chưa đọc + quà chưa nhận, và hai tin mới nhất trong khung chat. API người chơi: `GET /news`, `POST /news/gifts/{id}/claim`.
 
+## Xác minh email
+
+- **Đăng ký**: nhập email, nhận mã 6 số, nhập đúng thì tài khoản mới được tạo.
+- **Đăng nhập**: máy lạ phải nhập mã. Máy đã nhập đúng được nhớ `TRUSTED_DEVICE_DAYS` ngày (30; đặt `0` để lần nào cũng hỏi).
+- **Tài khoản cũ** chưa có email: lần đăng nhập sau được hỏi email rồi nhập mã. Trang `/admin` cũng vậy.
+- Tự bật khi `ENVIRONMENT=production` hoặc khi đã điền `SMTP_HOST`. Ép bật/tắt bằng `EMAIL_VERIFICATION=true|false`. Bật mà chưa có SMTP trên máy mình thì mã in ra cửa sổ server.
+- Hạn mã, số lần thử, thời gian chờ gửi lại: `data/actions.json → email_verification`. Mỗi địa chỉ nhận tối đa vài mail một lúc (`rate_limits.mail_to`).
+- Mã và khóa nhớ thiết bị chỉ lưu dạng băm. Email đã có chủ thì màn hình không báo, chỉ chủ email nhận được thư.
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/v1/auth/config` | `email_verification`: có phải hỏi email không |
+| POST | `/api/v1/auth/register` · `/login` | Trả `access_token`, hoặc `challenge` nếu còn phải nhập mã |
+| POST | `/api/v1/auth/verify` | `{challenge, code}` → `access_token` + `device_token` |
+| POST | `/api/v1/auth/verify/email` · `/verify/resend` | Đặt email cho tài khoản cũ · gửi lại mã |
+
+### Gửi email
+
+Trên Windows: mở `CaiDatMail.bat`, nhập Gmail và mật khẩu ứng dụng, file tự lưu và gửi thử. Cách khác: điền vào `.env` (máy mình, VPS) hoặc mục Environment (Render):
+
+| Biến | Gmail | Brevo |
+|---|---|---|
+| `SMTP_HOST` | `smtp.gmail.com` | `smtp-relay.brevo.com` |
+| `SMTP_PORT` | `587` | `587` |
+| `SMTP_USERNAME` | địa chỉ Gmail gửi đi | tên đăng nhập SMTP trong trang Brevo |
+| `SMTP_PASSWORD` | **mật khẩu ứng dụng** 16 ký tự | khóa SMTP |
+| `MAIL_FROM` | để trống | email đã xác minh với Brevo |
+
+Gmail: bật xác minh 2 bước rồi tạo mật khẩu ứng dụng ở https://myaccount.google.com/apppasswords. Gmail giới hạn số thư mỗi ngày, đông người thì dùng dịch vụ gửi mail và tên miền riêng.
+Thử: `cd backend && .venv\Scripts\python -m app.cli test-mail ban@gmail.com`.
+
+## Mở game ra Internet
+
+### Thử nhanh với bạn bè (miễn phí, chạy trên máy mình)
+
+1. Cài một lần: `winget install Cloudflare.cloudflared`.
+2. Mở `ChayGame-Online.bat`, gửi địa chỉ `https://….trycloudflare.com` hiện ở cửa sổ thứ hai.
+
+Tắt máy là game tắt, địa chỉ đổi mỗi lần mở. File này tự tạo `SECRET_KEY` riêng trong `.env`, nên mọi người phải đăng nhập lại lần đầu.
+
+### Chạy thật
+
+Dùng Render hoặc VPS ở mục dưới. Dữ liệu bắt đầu từ trống: người chơi trong `game.db` trên máy không tự chuyển lên.
+
+## Khu vườn ở đảo nhà
+
+Số liệu ở `data/garden.json`, luật ở `garden_service.py` và `farming_service.py`, hình ở `gardenArt.js`.
+
+- **Quầy Vườn Nhỏ** cạnh cổng vườn: mỗi `restock_minutes` phút nhập một đợt hạt giống và dụng cụ. Ai cũng thấy cùng đợt hàng, mỗi người có phần mua riêng. Hạt càng đắt càng hiếm.
+- **Cây lớn theo giờ server**, kể cả khi thoát game. Cây có `harvests` > 1 (việt quất, nho, thanh long…) hái xong lại ra quả, mỗi lứa cách nhau `regrow_minutes`.
+- **Đột biến**: mỗi cây có một số ngẫu nhiên riêng chỉ server biết (`farm_plots.roll`). Màu (`gold`, `rainbow`) bốc lúc gieo và lộ ra khi lớn nửa chặng. Đột biến thời tiết xét từng khung giờ, vắng mặt thì xét tối đa `lookback_hours` giờ cuối. Giá = 1 + tổng phần tăng thêm của hai loại.
+- **Trái to dần** (`size`): chín mà chưa hái thì to lên theo thời gian, dừng ở `max_scale` riêng của từng cây. Qua mốc `tiers` thì giá và cân nặng tăng.
+- **Nông sản đột biến là vật phẩm riêng**: `crop_tomato__gold__starry__giant`, xếp chung ô túi với cây thường cùng loại.
+- **Dụng cụ** (`gear`): `grow` bón một lần, `gold` xịt vàng, `water` vòi phun và `luck` chong chóng đặt xuống đất, phủ các ô cách tối đa `radius`.
+- **Luống mua thêm** (`beds`): ô `F` trong `home_island.json`, mở lần lượt.
+
+| Phương thức | Đường dẫn | Mô tả |
+|---|---|---|
+| GET | `/api/v1/garden` | Đợt hàng hiện tại, giờ nhập đợt sau, số luống đã mở |
+| POST | `/api/v1/garden/buy` · `/sell` · `/expand` | Mua · bán nông sản · mở luống kế tiếp |
+| POST | `/api/v1/garden/use` | `{x, y, tile_x, tile_y, gear}` dùng hoặc đặt dụng cụ |
+
+Thêm cây: thêm dòng vào `crops.json`, `garden.json → seeds` và `items.json → weights_kg`. `tests/test_garden.py` giữ cho cây siêu lời chỉ có vài hạt mỗi ngày.
+
 ## Triển khai (deploy)
 
 > Server giữ hub realtime, rate limit và cooldown **trong bộ nhớ** → chạy **đúng 1 tiến trình/1 instance**. Muốn scale ngang cần chuyển các phần này sang Redis (pub/sub + bucket).
@@ -474,14 +538,15 @@ Biến môi trường quan trọng:
 | `DATABASE_URL` | PostgreSQL. Chấp nhận cả `postgres://…` (tự đổi sang `postgresql+psycopg://`) |
 | `AUTO_MIGRATE` | `true` để tự `alembic upgrade head` khi khởi động (hoặc `false` rồi chạy migrate thủ công) |
 | `TRUST_PROXY_HEADERS` | `true` khi đứng sau nginx/Render (để rate limit theo IP thật) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM` | gửi mã xác minh, xem [Gửi email](#gửi-email). Thiếu `SMTP_HOST` thì server báo lỗi và không chạy |
 | `CORS_ORIGINS` | để trống nếu game và API chung tên miền (khuyên dùng) |
 
 ### Render (đơn giản nhất, có HTTPS + WSS sẵn)
 
 1. Đẩy mã lên GitHub/GitLab.
-2. Render → **New → Blueprint** → chọn repo. Render đọc `render.yaml` và tạo web service (Docker) + PostgreSQL, tự sinh `SECRET_KEY` và gắn `DATABASE_URL`.
+2. Render → **New → Blueprint** → chọn repo. Render đọc `render.yaml` và tạo web service (Docker) + PostgreSQL, tự sinh `SECRET_KEY` và gắn `DATABASE_URL`. Render hỏi `SMTP_*` lúc này: điền theo mục [Gửi email](#gửi-email).
 3. Mở `https://<tên-dịch-vụ>.onrender.com`. Migration tự chạy khi khởi động; WebSocket dùng `wss://` tự động.
-4. Giữ `numInstances: 1` và dùng gói không ngủ (gói free ngủ sau 15 phút, làm rớt WebSocket).
+4. Giữ `numInstances: 1` và dùng gói không ngủ (gói free ngủ sau 15 phút, làm rớt WebSocket, và chặn cổng SMTP nên không gửi được mã).
 
 ### VPS (Ubuntu 22.04+, nginx, PostgreSQL, HTTPS bằng Let's Encrypt)
 
@@ -506,6 +571,10 @@ SECRET_KEY=<chuỗi ngẫu nhiên dài>
 DATABASE_URL=postgresql+psycopg://game:doi-mat-khau-nay@127.0.0.1:5432/daokeobong
 AUTO_MIGRATE=true
 TRUST_PROXY_HEADERS=true
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USERNAME=<email gửi đi>
+SMTP_PASSWORD=<mật khẩu ứng dụng>
 ENV
 sudo chmod 600 /opt/dao-keo-bong/.env
 

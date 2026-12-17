@@ -205,7 +205,7 @@ export class ShopScene extends Phaser.Scene {
     const gameData = this.registry.get('gameData');
     const fish = room.shelf === 'fish';
     const prefix = { fish: 'fish_', medicine: 'med_' }[room.shelf] ?? 'crop_';
-    const goods = Object.keys(gameData.items).filter((code) => code.startsWith(prefix));
+    const goods = Object.keys(gameData.items).filter((code) => code.startsWith(prefix) && !code.includes('__'));
     const perRow = fish ? 2 : 3;
     for (let i = 0; i < perRow * 2; i++) {
       const code = goods[(i + (right ? 3 : 0)) % goods.length];

@@ -12,7 +12,7 @@ from app.services.errors import GameError
 from app.services.game_data import get_game_data
 
 MAX_STACK = 9999
-_CATEGORY_ORDER = {"seed": 0, "crop": 1, "fish": 2, "treasure": 3, "bait": 4, "medicine": 5}
+_CATEGORY_ORDER = {"seed": 0, "crop": 1, "fish": 2, "treasure": 3, "bait": 4, "gear": 5, "medicine": 6}
 
 
 @dataclass(frozen=True)

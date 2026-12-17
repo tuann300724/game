@@ -1,14 +1,17 @@
 // Khung đăng nhập / đăng ký.
 import { h } from './dom.js';
 import { audio } from '../systems/audio.js';
+import { api } from '../api/client.js';
+import { createVerifyForm, looksLikeEmail } from './verifyForm.js';
 
 const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
 
 /**
- * @param {{onSubmit: (mode: 'login'|'register', username: string, password: string) => Promise<void>}} opts
+ * @param {{onDone: (mode: 'login'|'register', res: object) => Promise<void>}} opts gọi khi đã đăng nhập xong, res có access_token
  */
-export function createAuthPanel({ onSubmit }) {
+export function createAuthPanel({ onDone }) {
   let mode = 'login';
+  let askEmail = false; // server có bắt xác minh email không
 
   const tabLogin = h('button', { type: 'button', class: 'tab active', role: 'tab' }, 'Đăng nhập');
   const tabRegister = h('button', { type: 'button', class: 'tab', role: 'tab' }, 'Đăng ký');
@@ -35,6 +38,8 @@ export function createAuthPanel({ onSubmit }) {
     maxlength: 72,
     placeholder: 'nhập lại mật khẩu',
   });
+  const email = h('input', { id: 'auth-email', type: 'email', autocomplete: 'email', inputmode: 'email', maxlength: 254, placeholder: 'vd: be.meo@gmail.com' });
+  const emailRow = h('label', { class: 'field', hidden: true, for: 'auth-email' }, h('span', {}, 'Email (để nhận mã xác minh)'), email);
   const confirmRow = h('label', { class: 'field', hidden: true, for: 'auth-confirm' }, h('span', {}, 'Nhập lại mật khẩu'), confirm);
   const showPw = h('input', { type: 'checkbox', id: 'auth-show' });
   const error = h('p', { class: 'form-error', role: 'alert' });
@@ -45,6 +50,7 @@ export function createAuthPanel({ onSubmit }) {
     tabLogin.classList.toggle('active', m === 'login');
     tabRegister.classList.toggle('active', m === 'register');
     confirmRow.hidden = m === 'login';
+    emailRow.hidden = m === 'login' || !askEmail;
     password.autocomplete = m === 'login' ? 'current-password' : 'new-password';
     submit.textContent = m === 'login' ? 'Vào đảo' : 'Tạo tài khoản';
     password.placeholder = m === 'login' ? 'mật khẩu của bạn' : 'ít nhất 8 ký tự';
@@ -68,6 +74,7 @@ export function createAuthPanel({ onSubmit }) {
     'form',
     { class: 'auth-form', novalidate: true },
     h('label', { class: 'field', for: 'auth-username' }, h('span', {}, 'Tên đăng nhập'), username),
+    emailRow,
     h('label', { class: 'field', for: 'auth-password' }, h('span', {}, 'Mật khẩu'), password),
     confirmRow,
     h('label', { class: 'check', for: 'auth-show' }, showPw, ' Hiện mật khẩu'),
@@ -82,6 +89,11 @@ export function createAuthPanel({ onSubmit }) {
     const p = password.value;
     if (!USERNAME_RE.test(u)) {
       error.textContent = 'Tên đăng nhập dài 3–20 ký tự, chỉ gồm chữ không dấu, số và dấu gạch dưới.';
+      audio.error();
+      return;
+    }
+    if (!emailRow.hidden && !looksLikeEmail(email.value.trim())) {
+      error.textContent = 'Email chưa đúng, kiểm tra lại nhé.';
       audio.error();
       return;
     }
@@ -100,7 +112,9 @@ export function createAuthPanel({ onSubmit }) {
     const oldText = submit.textContent;
     submit.textContent = 'Đang xử lý…';
     try {
-      await onSubmit(mode, u, p);
+      const res = mode === 'login' ? await api.login(u, p) : await api.register(u, p, emailRow.hidden ? undefined : email.value.trim());
+      if (res.challenge) showVerify(res.challenge);
+      else await onDone(mode, res);
     } catch (err) {
       error.textContent = err.message || 'Có lỗi xảy ra, thử lại nhé.';
       audio.error();
@@ -110,14 +124,34 @@ export function createAuthPanel({ onSubmit }) {
     }
   });
 
+  const tabs = h('div', { class: 'tabs', role: 'tablist' }, tabLogin, tabRegister);
   const panel = h(
     'div',
     { class: 'panel auth-panel' },
     h('h1', { class: 'logo' }, 'Đảo Kẹo Bông'),
     h('p', { class: 'subtitle' }, 'Cuộc sống nhỏ xinh trên hòn đảo của riêng bạn'),
-    h('div', { class: 'tabs', role: 'tablist' }, tabLogin, tabRegister),
+    tabs,
     form,
   );
+
+  /** Thay khung đăng nhập bằng bước nhập mã; quay lại thì những gì đã gõ vẫn còn. */
+  function showVerify(challenge) {
+    const from = mode;
+    const verify = createVerifyForm(challenge, {
+      onDone: (res) => onDone(from, res),
+      onBack: () => {
+        tabs.hidden = false;
+        verify.replaceWith(form);
+      },
+    });
+    tabs.hidden = true;
+    form.replaceWith(verify);
+  }
+
+  api.authConfig().then((cfg) => {
+    askEmail = cfg.email_verification;
+    emailRow.hidden = mode === 'login' || !askEmail;
+  }).catch(() => {});
   setTimeout(() => username.focus(), 50);
   return h('div', { class: 'screen screen-center' }, panel);
 }

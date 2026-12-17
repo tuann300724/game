@@ -29,6 +29,7 @@ from app.services.angling_config import (
     TreasureDef,
     Water,
 )
+from app.services.garden_config import GEAR, SEP, GardenConfig, base_code
 from app.services.sea_config import SeaConfig, ZonesConfig
 from app.services.vitals_config import (
     ClimateConfig,
@@ -212,7 +213,7 @@ class RateLimitRule(BaseModel):
 
 
 _REQUIRED_RATE_LIMITS = (
-    "api_global", "auth", "character_create", "position_save", "fishing", "farm_action", "shop",
+    "api_global", "auth", "verify", "mail_to", "character_create", "position_save", "fishing", "farm_action", "shop",
     "housing", "guestbook", "social", "admin", "travel", "teleport", "island_view", "medicine", "vitals", "basket", "wardrobe",
     "pond", "jobs", "sea",
 )
@@ -225,9 +226,17 @@ class LoginProtection(BaseModel):
     lock_seconds: float = Field(gt=0)
 
 
+class EmailVerificationRules(BaseModel):
+    code_minutes: int = Field(ge=1, le=60)
+    max_attempts: int = Field(ge=1, le=10)
+    resend_seconds: int = Field(ge=10)
+    max_sends: int = Field(ge=1, le=10)
+
+
 class ActionsConfig(BaseModel):
     movement: MovementConfig
     login_protection: LoginProtection
+    email_verification: EmailVerificationRules
     cooldowns_seconds: dict[str, float]
     rate_limits: dict[str, RateLimitRule]
 
@@ -634,9 +643,17 @@ class CropDef(BaseModel):
     yield_: tuple[int, int] = Field(alias="yield")
     exp: int = Field(ge=0)
     min_farming_level: int = Field(ge=1)
-    shape: Literal["root", "grain", "flower", "bush", "pumpkin"]
+    shape: Literal["root", "grain", "flower", "bush", "pumpkin", "corn", "grape", "candy"]
     leaf: str
     produce: str
+    harvests: int = Field(default=1, ge=1)  # hái được mấy lứa trước khi phải gieo lại
+    regrow_minutes: float = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def _regrow(self) -> "CropDef":
+        if self.harvests > 1 and not 0 < self.regrow_minutes <= self.grow_minutes:
+            raise ValueError(f"{self.name}: hái nhiều lứa thì cần regrow_minutes, không dài hơn grow_minutes")
+        return self
 
 
 class CropsConfig(BaseModel):
@@ -1596,12 +1613,16 @@ class CarryConfig(BaseModel):
     def measure(self, contents: dict[str, int]) -> tuple[float, int]:
         """(tổng kg, số ô đã dùng). Mỗi ô chứa tối đa stack_of món cùng loại."""
         kg = sum(self.weights_kg.get(code, 0) * qty for code, qty in contents.items())
-        return round(kg, 3), sum(math.ceil(qty / self.stack_of(code)) for code, qty in contents.items())
+        # Nông sản đột biến xếp chung ô với cây thường cùng loại, không thì vài quả lạ đã đầy túi
+        piles: dict[str, int] = {}
+        for code, qty in contents.items():
+            piles[base_code(code)] = piles.get(base_code(code), 0) + qty
+        return round(kg, 3), sum(math.ceil(qty / self.stack_of(code)) for code, qty in piles.items())
 
     def room_for(self, contents: dict[str, int], code: str, max_kg: float, max_slots: int) -> int:
         """Còn nhận thêm được bao nhiêu món này, theo cả khối lượng lẫn số ô."""
         kg, slots = self.measure(contents)
-        have = contents.get(code, 0)
+        have = sum(qty for c, qty in contents.items() if base_code(c) == base_code(code))
         stack = self.stack_of(code)
         spare = -have % stack
         by_slot = spare + max(0, max_slots - slots) * stack
@@ -1751,7 +1772,7 @@ class CityLifeConfig(BaseModel):
 class ItemDef(BaseModel):
     code: str
     name: str
-    category: Literal["fish", "crop", "seed", "medicine", "bait", "treasure"]
+    category: Literal["fish", "crop", "seed", "medicine", "bait", "treasure", "gear"]
     ref_id: str
     sell_price: int
     buy_price: int | None
@@ -1760,7 +1781,7 @@ class ItemDef(BaseModel):
     stack: int = 50  # số món mỗi ô
 
 
-def _build_items(fish: FishConfig, crops: CropsConfig, medicines: MedicinesConfig, pond: PondConfig) -> dict[str, ItemDef]:
+def _build_items(fish: FishConfig, crops: CropsConfig, medicines: MedicinesConfig, pond: PondConfig, garden: GardenConfig) -> dict[str, ItemDef]:
     items: dict[str, ItemDef] = {}
     for f in fish.fish:
         items[f"fish_{f.id}"] = ItemDef(code=f"fish_{f.id}", name=f.name, category="fish", ref_id=f.id,
@@ -1772,6 +1793,16 @@ def _build_items(fish: FishConfig, crops: CropsConfig, medicines: MedicinesConfi
                                         sell_price=c.sell_price, buy_price=None, color=c.produce)
         items[f"seed_{c.id}"] = ItemDef(code=f"seed_{c.id}", name=f"Hạt {c.name.lower()}", category="seed",
                                         ref_id=c.id, sell_price=0, buy_price=c.seed_price, color=c.leaf)
+        for size in (None, *garden.size.tiers):
+            for color, weather in ((None, None), *garden.mutations.combos()):
+                code = f"crop_{c.id}{garden.mutations.suffix(color, weather)}{SEP + size.id if size else ''}"
+                if code in items:
+                    continue
+                name = " ".join(filter(None, (c.name, size and size.name, garden.mutations.label(color, weather))))
+                price = c.sell_price * garden.mutations.price_mult(color, weather) * (size.price if size else 1)
+                items[code] = ItemDef(code=code, name=name, category="crop", ref_id=c.id, sell_price=round(price), buy_price=None, color=c.produce)
+    for g in garden.gear:
+        items[f"{GEAR}{g.id}"] = ItemDef(code=f"{GEAR}{g.id}", name=g.name, category="gear", ref_id=g.id, sell_price=0, buy_price=g.price, color=g.color)
     for b in fish.baits:
         items[b.item_code] = ItemDef(code=b.item_code, name=b.name, category="bait", ref_id=b.id,
                                      sell_price=0, buy_price=b.price, color=b.color)
@@ -1789,7 +1820,7 @@ _FILES = (
     "character", "actions", "leveling", "world", "home_island", "environment", "skills", "fish", "crops", "shops",
     "furniture", "housing", "house_templates", "realtime", "npcs", "quests", "achievements",
     "stamina_costs", "vitals", "climate", "illnesses", "medicines", "items",
-    "city", "city_life", "clothing", "travel", "pond", "jobs", "profile", "zone_maps", "zones", "sea", "rods", "contests",
+    "city", "city_life", "clothing", "travel", "pond", "jobs", "profile", "zone_maps", "zones", "sea", "rods", "contests", "garden",
 )
 
 
@@ -1834,6 +1865,7 @@ class GameData:
                 f["min_rod_level"] = self.fish.fish_by_id()[f["id"]].min_rod_level
             self.contests = ContestConfig.model_validate(raw["contests"])
             self.crops = CropsConfig.model_validate(raw["crops"])
+            self.garden = GardenConfig.model_validate(raw["garden"])
             self.shops = ShopsConfig.model_validate(raw["shops"])
             self.furniture = FurnitureConfig.model_validate(raw["furniture"])
             raw["housing"].update({k: v for k, v in raw["house_templates"].items() if not k.startswith("_")})
@@ -1860,7 +1892,12 @@ class GameData:
         except ValidationError as exc:
             raise GameDataError(f"Số liệu trong data/ không hợp lệ:\n{exc}") from exc
 
-        self.items = _build_items(self.fish, self.crops, self.medicines, self.pond)
+        self.items = _build_items(self.fish, self.crops, self.medicines, self.pond, self.garden)
+        self.carry.weights_kg |= {f"{GEAR}{g.id}": g.weight for g in self.garden.gear}
+        for code in self.items:
+            if SEP in code:  # đột biến nặng như cây thường, trái bự thì nặng hơn
+                heavy = next((t.weight for t in self.garden.size.tiers if code.endswith(SEP + t.id)), 1)
+                self.carry.weights_kg[code] = round(self.carry.weights_kg.get(base_code(code), 0) * heavy, 3)
         if diff := {c for c in self.items if not c.startswith(BIG_FISH)} ^ set(self.carry.weights_kg):
             raise GameDataError(f"items.json → weights_kg thiếu hoặc thừa vật phẩm: {sorted(diff)}")
         if diff := set(self.pond.species) ^ set(self.fish.fish_by_id()):
@@ -1981,6 +2018,16 @@ class GameData:
                     raise GameDataError(f"Địa điểm câu {loc_id}: ô '{t}' không có trong world.json")
         if not any("F" in row for row in self.home.rows):
             raise GameDataError("home_island.json chưa có ô ruộng 'F'")
+        if bad := {s.crop for s in self.garden.seeds} ^ set(self.crops.crop_by_id()):
+            raise GameDataError(f"garden.json → seeds thiếu hoặc thừa cây: {sorted(bad)}")
+        for bed in self.garden.beds:
+            if any(self.home.tile_char(tx, bed.row) != "F" for tx in range(bed.from_, bed.to + 1)):
+                raise GameDataError(f"garden.json → {bed.id}: có ô không phải đất ruộng trong home_island.json")
+        kinds = {v.id for t in self.environment.weather.types for v in t.variants}
+        rules = self.garden.mutations
+        if bad := {w for m in rules.weather for w in m.weather} | set(rules.rainbow_weather.weather) | set(self.garden.weather_growth):
+            if bad := bad - kinds:
+                raise GameDataError(f"garden.json: không có kiểu thời tiết {sorted(bad)}")
         # NPC chỉ đi trên ô đi được (lấy mẫu dọc từng đoạn đường)
         s = self.world.tile_size
         for npc in self.npcs.npcs:
@@ -2105,6 +2152,7 @@ class GameData:
             "pond": self.raw["pond"],
             "profile": self.raw["profile"],
             "crops": self.raw["crops"],
+            "garden": {k: v for k, v in self.raw["garden"].items() if not k.startswith("_")},
             "shops": self.raw["shops"],
             "furniture": self.raw["furniture"],
             "housing": self.raw["housing"],

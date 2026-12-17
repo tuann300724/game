@@ -302,6 +302,7 @@ Mọi mục dưới đây là ✅ trừ khi ghi khác.
 
 - Đăng ký, đăng nhập, đăng xuất khỏi mọi thiết bị.
 - JWT hạn 7 ngày, thu hồi bằng `token_version`. Sai mật khẩu 5 lần thì khóa 5 phút.
+- Xác minh email bằng mã 6 số lúc đăng ký và lúc đăng nhập trên máy lạ (`verify_service.py`, `mailer.py`).
 - ❌ Chưa có quên mật khẩu và refresh token.
 
 ### 5.3 Câu cá

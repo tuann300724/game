@@ -31,6 +31,14 @@
       "capacity": 8,
       "refill_per_second": 0.2
     },
+    "verify": {
+      "capacity": 15,
+      "refill_per_second": 0.5
+    },
+    "mail_to": {
+      "capacity": 6,
+      "refill_per_second": 0.003
+    },
     "character_create": {
       "capacity": 5,
       "refill_per_second": 0.05
@@ -135,6 +143,12 @@
       "capacity": 10,
       "refill_per_second": 0.5
     }
+  },
+  "email_verification": {
+    "code_minutes": 10,
+    "max_attempts": 5,
+    "resend_seconds": 60,
+    "max_sends": 4
   },
   "login_protection": {
     "max_failures": 5,

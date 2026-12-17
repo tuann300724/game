@@ -1,0 +1,66 @@
+{
+  "_note": "Khu vườn ở đảo nhà: quầy hạt giống nhập hàng theo giờ, luống đất mua thêm, dụng cụ, đột biến. Giá gốc của cây nằm ở crops.json.",
+  "stall": { "name": "Quầy Vườn Nhỏ", "x": 22.0, "y": 15.0, "reach_px": 62 },
+  "restock_minutes": 10,
+  "seeds": [
+    { "crop": "carrot", "chance": 1.0, "stock": [8, 20] },
+    { "crop": "rice", "chance": 1.0, "stock": [8, 20] },
+    { "crop": "sunflower", "chance": 0.9, "stock": [5, 12] },
+    { "crop": "tulip", "chance": 0.8, "stock": [4, 10] },
+    { "crop": "tomato", "chance": 0.7, "stock": [3, 8] },
+    { "crop": "blueberry", "chance": 0.55, "stock": [2, 5] },
+    { "crop": "strawberry", "chance": 0.55, "stock": [3, 6] },
+    { "crop": "corn", "chance": 0.45, "stock": [2, 5] },
+    { "crop": "pumpkin", "chance": 0.4, "stock": [2, 5] },
+    { "crop": "watermelon", "chance": 0.25, "stock": [1, 4] },
+    { "crop": "grape", "chance": 0.15, "stock": [1, 3] },
+    { "crop": "dragonfruit", "chance": 0.08, "stock": [1, 2] },
+    { "crop": "moonflower", "chance": 0.03, "stock": [1, 1] },
+    { "crop": "candytree", "chance": 0.01, "stock": [1, 1] }
+  ],
+  "gear": [
+    { "id": "fertilizer", "name": "Phân Bón Ngọt", "kind": "grow", "price": 90, "chance": 0.9, "stock": [2, 5], "min_farming_level": 1, "weight": 0.3, "color": "#c98f62",
+      "skip": 0.3, "desc": "Cây lớn thêm ngay 30% quãng đường." },
+    { "id": "sprinkler", "name": "Vòi Phun Nhỏ", "kind": "water", "price": 260, "chance": 0.6, "stock": [1, 2], "min_farming_level": 2, "weight": 0.6, "color": "#7fc0ee",
+      "radius": 1, "minutes": 120, "mult": 1.3, "desc": "Đặt xuống ô đất: 2 giờ tự tưới và lớn nhanh hơn 30% cho các ô sát bên." },
+    { "id": "gold_spray", "name": "Bình Xịt Vàng", "kind": "gold", "price": 900, "chance": 0.22, "stock": [1, 2], "min_farming_level": 3, "weight": 0.3, "color": "#ffd23f",
+      "gold_chance": 0.35, "desc": "35% cơ hội biến một cây đang lớn thành cây Vàng." },
+    { "id": "weather_vane", "name": "Chong Chóng Gió", "kind": "luck", "price": 700, "chance": 0.3, "stock": [1, 1], "min_farming_level": 4, "weight": 0.8, "color": "#ff9fc0",
+      "radius": 2, "minutes": 360, "mult": 3, "desc": "Đặt xuống ô đất: 6 giờ, cây trong vùng 5×5 ô dễ đột biến theo thời tiết gấp 3." },
+    { "id": "big_sprinkler", "name": "Vòi Phun Cầu Vồng", "kind": "water", "price": 1500, "chance": 0.12, "stock": [1, 1], "min_farming_level": 5, "weight": 1.0, "color": "#b79cf2",
+      "radius": 2, "minutes": 240, "mult": 1.7, "desc": "Đặt xuống ô đất: 4 giờ tự tưới và lớn nhanh hơn 70% cho vùng 5×5 ô." }
+  ],
+  "beds": [
+    { "id": "bed_north", "name": "Luống phía bắc", "row": 14, "from": 25, "to": 37, "price": 3000, "min_farming_level": 2 },
+    { "id": "bed_south", "name": "Luống phía nam", "row": 22, "from": 25, "to": 37, "price": 12000, "min_farming_level": 5 },
+    { "id": "bed_far", "name": "Luống cuối vườn", "row": 24, "from": 25, "to": 37, "price": 40000, "min_farming_level": 8 }
+  ],
+  "size": {
+    "_note": "Trái chín để trên cây tiếp tục to dần tới giới hạn riêng của từng cây rồi dừng. scale: to gấp mấy lần lúc vừa chín.",
+    "max_scale": [2.4, 3.0],
+    "grow_mult": 3,
+    "minutes": [180, 1440],
+    "tiers": [
+      { "id": "big", "name": "Bự", "from": 1.7, "price": 1.4, "weight": 1.3 },
+      { "id": "giant", "name": "Khổng Lồ", "from": 2.4, "price": 2, "weight": 1.8 }
+    ]
+  },
+  "weather_growth": { "drizzle": 1.15, "rain": 1.25, "storm": 1.5, "sunshower": 1.5, "heat": 1.3 },
+  "mutations": {
+    "enabled": true,
+    "lookback_hours": 24,
+    "colors": [
+      { "id": "gold", "name": "Vàng", "icon": "✨", "mult": 5, "chance": 0.02, "tint": "#ffd23f" },
+      { "id": "rainbow", "name": "Cầu Vồng", "icon": "🌈", "mult": 15, "chance": 0.004, "tint": "#ff9fe0" }
+    ],
+    "weather": [
+      { "id": "dewy", "name": "Đẫm Mưa", "icon": "💧", "mult": 1.5, "chance": 0.15, "weather": ["rain", "drizzle", "sunshower"], "tint": "#8fd3f5" },
+      { "id": "blossom", "name": "Ngàn Hoa", "icon": "🌸", "mult": 2, "chance": 0.12, "weather": ["petals", "leaves"], "tint": "#ffb3c7" },
+      { "id": "sunkissed", "name": "Nắng Ươm", "icon": "☀️", "mult": 2, "chance": 0.12, "weather": ["heat"], "tint": "#ffb45f" },
+      { "id": "frosty", "name": "Sương Giá", "icon": "❄️", "mult": 2.5, "chance": 0.1, "weather": ["snow", "blizzard", "cold_wind"], "tint": "#cfeeff" },
+      { "id": "shocked", "name": "Sấm Chớp", "icon": "⚡", "mult": 6, "chance": 0.04, "weather": ["storm"], "tint": "#fff07a" },
+      { "id": "starry", "name": "Ánh Sao", "icon": "🌠", "mult": 8, "chance": 0.05, "weather": ["starfall"], "tint": "#c9b6ff" }
+    ],
+    "rainbow_weather": { "weather": ["sunshower"], "chance": 0.01, "color": "rainbow" }
+  }
+}

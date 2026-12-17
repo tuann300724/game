@@ -11,6 +11,8 @@ from pathlib import Path
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["AUTO_MIGRATE"] = "false"
 os.environ["ENVIRONMENT"] = "test"
+os.environ["EMAIL_VERIFICATION"] = "false"  # bài nào cần thì tự bật; .env của máy không được ảnh hưởng
+os.environ["SMTP_HOST"] = ""
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pytest  # noqa: E402
@@ -23,6 +25,7 @@ from app.main import app  # noqa: E402
 from app.services import clock as clock_module  # noqa: E402
 from app.services import rate_limit  # noqa: E402
 from app.services.clock import utcnow  # noqa: E402
+from app.services.game_data import get_game_data  # noqa: E402
 from app.services.rate_limit import cooldowns, rate_limiter  # noqa: E402
 
 
@@ -62,9 +65,11 @@ def empty_house(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture()
-def client(clock: FakeClock, tmp_path: Path) -> Generator[TestClient, None, None]:
+def client(clock: FakeClock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]:
     # File tạm thay vì ":memory:": mỗi thread có kết nối riêng như khi chạy thật
-    engine = build_engine(f"sqlite:///{(tmp_path / 'test.db').as_posix()}")
+    # TEST_DATABASE_URL: chạy cùng bộ test trên PostgreSQL như khi lên web
+    engine = build_engine(os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{(tmp_path / 'test.db').as_posix()}")
+    Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
@@ -87,6 +92,8 @@ def client(clock: FakeClock, tmp_path: Path) -> Generator[TestClient, None, None
     from app.services import house_service
 
     house_service._visits.clear()
+    # Đột biến là ngẫu nhiên: mặc định tắt cho các bài khác, test_garden.py tự bật
+    monkeypatch.setattr(get_game_data().garden.mutations, "enabled", False)
     with TestClient(app) as c:
         # Cho test truy cập DB trực tiếp (đặt xu/cấp, kiểm tra kết quả)
         c.session_factory = TestingSession  # type: ignore[attr-defined]

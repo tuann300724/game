@@ -25,6 +25,12 @@ services:
       SECRET_KEY: ${SECRET_KEY:-dev-secret-doi-ngay-khi-deploy-0123456789}
       DATABASE_URL: postgresql+psycopg://game:game@db:5432/game
       AUTO_MIGRATE: "true"
+      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     ports:
       - "8000:8000"
 

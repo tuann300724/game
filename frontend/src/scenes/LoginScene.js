@@ -1,5 +1,5 @@
 // Màn hình đăng nhập / đăng ký.
-import { api, setToken } from '../api/client.js';
+import { setToken } from '../api/client.js';
 import { Backdrop } from '../systems/backdrop.js';
 import { CHIBI_SCALE, breathe, ensureChibiTexture, idleFrame } from '../systems/chibi.js';
 import { audio } from '../systems/audio.js';
@@ -45,12 +45,11 @@ export class LoginScene extends Phaser.Scene {
     mountForScene(
       this,
       createAuthPanel({
-        onSubmit: async (mode, username, password) => {
-          const res = mode === 'login' ? await api.login(username, password) : await api.register(username, password);
+        onDone: async (mode, res) => {
           setToken(res.access_token);
           audio.success();
           if (res.user.has_character) {
-            await enterGame(this, `Chào mừng trở lại, ${username}!`);
+            await enterGame(this, `Chào mừng trở lại, ${res.user.username}!`);
           } else {
             toast(mode === 'register' ? 'Tạo tài khoản thành công!' : 'Đăng nhập thành công!', 'success');
             this.scene.start('CreateCharacter');

@@ -501,7 +501,7 @@ def test_contest_theme_filters_location() -> None:
 # ---------- Cân bằng ----------
 def test_fishing_is_not_a_money_printer() -> None:
     """Câu bền vững (có ngồi nghỉ bù thể lực) bằng cần tre chỉ ngang làm ruộng; khơi xa lời hơn nhưng không quá 6 lần."""
-    farm = max((sum(c.yield_) / 2 * c.sell_price - c.seed_price) * 39 / c.grow_minutes * 60 for c in DATA.crops.crops)
+    farm = max((sum(c.yield_) / 2 * c.sell_price - c.seed_price) * 39 / c.grow_minutes * 60 for c in DATA.crops.crops if c.seed_price < 100)
 
     def income(loc: str, level: int, bait: str, kg_cap: float, travel: float) -> float:
         rod, b = CFG.rod(level), BAITS[bait]

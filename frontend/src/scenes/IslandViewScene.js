@@ -37,6 +37,8 @@ export class IslandViewScene extends Phaser.Scene {
     // Ruộng + nhà theo ảnh chụp (không gọi API, không thao tác được)
     const farm = new FarmView(this, gameData, world, { auto: false, breeze: size.breeze });
     farm.setPlots(plots);
+    farm.setBeds(this.view.beds);
+    farm.setDevices(this.view.devices);
     if (house) {
       const houses = new HousesView(this, gameData, new WalkGrid(world), DAY_ENV, world, {
         staticHouse: { ...house, id: 0, owner_name: owner.name, is_mine: false },

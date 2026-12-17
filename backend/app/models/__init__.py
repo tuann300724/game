@@ -1,8 +1,10 @@
 """Import tất cả model để Alembic và SQLAlchemy nhận diện đủ bảng."""
+from app.models.account import EmailChallenge, TrustedDevice
 from app.models.admin import AdminAudit
 from app.models.angling import CharacterTackle, ContestEntry, FishCatch, FishingRecord, WeeklyContest
 from app.models.character import Character
 from app.models.farm import FarmPlot
+from app.models.garden import GardenDevice, GardenPurchase
 from app.models.fishing import CharacterRod, CollectionEntry, FishingSession
 from app.models.house import (
     FurnitureInventory,
@@ -30,6 +32,8 @@ from app.models.vitals import CharacterVitals, StatusEffect
 
 __all__ = [
     "AdminAudit",
+    "EmailChallenge",
+    "TrustedDevice",
     "CharacterTackle",
     "ContestEntry",
     "FishCatch",
@@ -46,6 +50,8 @@ __all__ = [
     "CollectionEntry",
     "CurrencyTransaction",
     "FarmPlot",
+    "GardenDevice",
+    "GardenPurchase",
     "FishingSession",
     "Friendship",
     "FurnitureInventory",

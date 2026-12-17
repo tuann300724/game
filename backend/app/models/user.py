@@ -21,6 +21,8 @@ class User(Base):
     # Luôn lưu chữ thường để đảm bảo duy nhất không phân biệt hoa/thường
     username: Mapped[str] = mapped_column(String(32), unique=True, index=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    # Email đã xác minh, chữ thường. Trống: tài khoản tạo trước khi có xác minh email
+    email: Mapped[str | None] = mapped_column(String(254), unique=True, index=True, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     # Quản trị viên: vào được trang /admin và các API /api/v1/admin/*
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)

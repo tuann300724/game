@@ -1,7 +1,9 @@
 // Lớp gọi API: tự gắn JWT, chuẩn hóa lỗi, phát sự kiện mạng/hết phiên.
 
 const TOKEN_KEY = 'dkb_token';
+const DEVICE_KEY = 'dkb_devices';
 const API_BASE = '/api/v1';
+const MAIL_TIMEOUT = 25000; // server chờ máy chủ mail nên lâu hơn thường
 
 /** Kênh sự kiện mạng: 'online', 'offline', 'unauthorized'. */
 export const netEvents = new EventTarget();
@@ -39,6 +41,15 @@ export function setToken(token) {
 
 export function clearToken() {
   localStorage.removeItem(TOKEN_KEY);
+}
+
+/** Khóa nhớ thiết bị của từng tài khoản: có thì đăng nhập khỏi nhập mã email. */
+function devices() {
+  try {
+    return JSON.parse(localStorage.getItem(DEVICE_KEY)) ?? {};
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -118,8 +129,17 @@ function lookPayload(l) {
 export const api = {
   health: () => request('GET', '/health', undefined, { timeoutMs: 4000 }),
   gameData: () => request('GET', '/game-data'),
-  register: (username, password) => request('POST', '/auth/register', { username, password }),
-  login: (username, password) => request('POST', '/auth/login', { username, password }),
+  // Đăng ký / đăng nhập trả về access_token, hoặc challenge nếu còn phải nhập mã gửi qua email
+  authConfig: () => request('GET', '/auth/config'),
+  register: (username, password, email) => request('POST', '/auth/register', { username, password, email }, { timeoutMs: MAIL_TIMEOUT }),
+  login: (username, password) => request('POST', '/auth/login', { username, password, device_token: devices()[username.toLowerCase()] }, { timeoutMs: MAIL_TIMEOUT }),
+  verifyEmail: (challenge, email) => request('POST', '/auth/verify/email', { challenge, email }, { timeoutMs: MAIL_TIMEOUT }),
+  resendCode: (challenge) => request('POST', '/auth/verify/resend', { challenge }, { timeoutMs: MAIL_TIMEOUT }),
+  verifyCode: async (challenge, code) => {
+    const res = await request('POST', '/auth/verify', { challenge, code });
+    if (res.device_token) localStorage.setItem(DEVICE_KEY, JSON.stringify({ ...devices(), [res.user.username]: res.device_token }));
+    return res;
+  },
   me: () => request('GET', '/auth/me'),
   logout: () => request('POST', '/auth/logout', undefined, { timeoutMs: 3000, silent401: true }),
   myCharacter: () => request('GET', '/characters/me'),
@@ -169,6 +189,12 @@ export const api = {
   farmPlant: (pos, tile, cropId) => request('POST', '/farm/plant', { ...pos, tile_x: tile.x, tile_y: tile.y, crop_id: cropId }),
   farmWater: (pos, tile) => request('POST', '/farm/water', { ...pos, tile_x: tile.x, tile_y: tile.y }),
   farmHarvest: (pos, tile) => request('POST', '/farm/harvest', { ...pos, tile_x: tile.x, tile_y: tile.y }),
+  // Khu vườn: server quyết hàng nhập, đột biến và tác dụng của dụng cụ
+  garden: () => request('GET', '/garden'),
+  gardenBuy: (pos, itemCode, quantity) => request('POST', '/garden/buy', { ...pos, item_code: itemCode, quantity }),
+  gardenSell: (pos, items) => request('POST', '/garden/sell', { ...pos, items }),
+  gardenExpand: (pos) => request('POST', '/garden/expand', pos),
+  gardenUse: (pos, tile, gear) => request('POST', '/garden/use', { ...pos, tile_x: tile.x, tile_y: tile.y, gear }),
   shopBuy: (pos, shopId, itemCode, quantity, deliver = false) =>
     request('POST', '/shop/buy', { ...pos, shop_id: shopId, item_code: itemCode, quantity, deliver }),
   shopSell: (pos, shopId, items) => request('POST', '/shop/sell-many', { ...pos, shop_id: shopId, items }),

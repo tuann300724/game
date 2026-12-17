@@ -526,17 +526,69 @@ export function tulipHead(p, cx, bottom, crop) {
 
 export function pumpkinBody(p, cx, cy, rx, ry, crop) {
   const r = ramp(crop.produce);
+  if (crop.id === 'watermelon') {
+    // Dưa hấu: quả tròn sọc đậm ngoằn ngoèo
+    return p.ball(cx, cy, rx, ry, r).area(cx - rx, cy - ry, rx * 2 + 1, ry * 2 + 1, (x, y) => {
+      const u = (x + 0.5 - cx) / rx;
+      const v = (y + 0.5 - cy) / ry;
+      return u * u + v * v < 0.82 && Math.abs(Math.sin(u * 5.6 + Math.sin(y * 0.9) * 0.35)) < 0.36 ? '#2f7f4a' : null;
+    });
+  }
   p.ball(cx - rx * 0.48, cy, rx * 0.54, ry * 0.92, r).ball(cx + rx * 0.48, cy, rx * 0.54, ry * 0.92, { ...r, h: r.l });
   return p.ball(cx, cy + 0.5, rx * 0.48, ry, r);
 }
 
 export function berry(p, cx, cy, crop, big = false) {
   const r = ramp(crop.produce);
+  if (crop.id === 'dragonfruit') {
+    p.ball(cx, cy, 3.4, 3.8, r, false);
+    for (const [x, y] of [[-4, -2], [3, -3], [-3, 2], [3, 1], [0, -5]]) p.area(Math.round(cx + x), Math.round(cy + y), 1, 2, '#8fdc8c');
+    return p.set(Math.round(cx - 1), Math.round(cy - 2), WHITE);
+  }
   if (crop.id !== 'strawberry') return p.ball(cx, cy, big ? 3.2 : 2.6, big ? 3.2 : 2.6, r, false).set(Math.round(cx - 2), Math.round(cy - 2), WHITE);
   return p.stamp(Math.round(cx - 2), Math.round(cy - 2), ['lbbbd', 'hbybd', 'lybbd', '.bbd.', '..d..'], { ...r, y: '#ffe08a' });
 }
 
+/** Bắp ngô: hạt vàng xếp hàng, vỏ xanh ôm hai bên. */
+export function cornCob(p, cx, cy, crop, s = 1) {
+  const r = ramp(crop.produce);
+  const g = ramp(crop.leaf);
+  const [rx, ry] = [4.4 * s, 9.4 * s];
+  p.area(cx - rx, cy - ry, rx * 2 + 1, ry * 2, (x, y) => {
+    const u = (x + 0.5 - cx) / rx;
+    const v = (y + 0.5 - cy) / ry;
+    if (u * u + v ** 4 > 1) return null;
+    return (x + y) % 2 && y % 2 ? r.d : u < -0.3 ? r.h : u > 0.5 ? r.d : y % 2 ? r.b : r.l;
+  });
+  for (const d of [-1, 1]) poly(p, [[cx + d * 1, cy + ry + 2], [cx + d * (rx + 3), cy + ry * 0.2], [cx + d * (rx + 1.5), cy - ry * 0.35], [cx + d * 1.5, cy + ry * 0.5]], d < 0 ? g.b : g.d);
+  return p;
+}
+
+/** Chùm nho. */
+export function grapes(p, cx, top, crop, rows = 4) {
+  const r = ramp(crop.produce);
+  for (let i = 0; i < rows; i++) for (let j = 0; j < rows - i; j++) p.ball(cx + (j - (rows - i - 1) / 2) * 4.6, top + i * 4, 2.8, 2.7, r, false).set(Math.round(cx + (j - (rows - i - 1) / 2) * 4.6 - 1), Math.round(top + i * 4 - 1), r.h);
+  return p;
+}
+
+/** Bông kẹo hồng xốp trên que sọc. */
+export function candyPuff(p, cx, cy, s, crop) {
+  const r = ramp(crop.produce);
+  for (const [x, y, q] of [[0, -3, 5], [-4.5, 0, 4.4], [4.5, 0, 4.4], [0, 2, 5.4]]) p.ball(cx + x * s, cy + y * s, q * s, q * s * 0.95, r, false);
+  return p.area(cx - 3 * s, cy - 5 * s, Math.max(1, Math.round(3 * s)), 1, WHITE).area(cx - 5 * s, cy - 1 * s, 2, 1, WHITE);
+}
+
 const PRODUCE = {
+  corn: (p, crop) => cornCob(p, 12, 11, crop),
+  grape(p, crop) {
+    grapes(p, 12, 8, crop);
+    p.area(11, 1, 2, 5, '#9a6a40');
+    return poly(p, [[13, 5], [17, 1], [22, 3], [19, 7]], ramp(crop.leaf).b);
+  },
+  candy(p, crop) {
+    p.area(11, 14, 3, 9, (x, y) => ((x + y) % 4 < 2 ? '#ff86a8' : WHITE));
+    return candyPuff(p, 12.5, 9, 1.25, crop);
+  },
   root(p, crop) {
     const r = ramp(crop.produce);
     const g = ramp(crop.leaf);
@@ -580,6 +632,16 @@ const PRODUCE = {
   },
   bush(p, crop) {
     const r = ramp(crop.produce);
+    if (crop.id === 'dragonfruit') {
+      p.ball(12, 13.5, 8.4, 8.8, r, false);
+      for (const [x, y, d] of [[3, 9, -1], [2, 15, -1], [19, 9, 1], [20, 15, 1], [8, 2, -1], [14, 2, 1], [11, 0, 1]]) p.area(x, y, 2, 4, '#8fdc8c').set(x + (d < 0 ? 0 : 1), y - 1, '#5fb890');
+      for (const [x, y] of [[8, 10], [14, 9], [10, 15], [15, 15], [12, 19]]) p.area(x, y, 2, 1, r.d);
+      return p.area(7, 8, 2, 3, r.h);
+    }
+    if (crop.id === 'blueberry') {
+      for (const [x, y] of [[8, 14], [16, 13], [12, 18], [12, 9]]) p.ball(x, y, 4.8, 4.6, r).area(x - 1, y - 3, 3, 1, r.d).set(x - 2, y - 1, WHITE);
+      return leafy(p, 12, 4, crop.leaf, 4);
+    }
     if (crop.id !== 'strawberry') {
       p.ball(12, 14, 9, 8, r, false).area(6, 10, 3, 2, WHITE).set(6, 12, WHITE);
       return leafy(p, 12, 6, crop.leaf, 7);
@@ -609,13 +671,16 @@ export function seedPix(crop) {
   p.box(4, 7, 16, 16, paper).area(6, 2, 12, 4, (x, y) => ((x & 1) && y === 2 ? null : x < 10 ? paper.l : paper.b));
   p.area(5, 6, 14, 2, tie.b).area(5, 7, 14, 1, tie.d).area(17, 8, 2, 3, tie.d);
   p.ball(12, 15, 5.4, 5.4, CREAM, false);
-  const r = { ...ramp(crop.produce), g: ramp(crop.leaf).d };
+  const r = { ...ramp(crop.produce), g: ramp(crop.leaf).d, w: '#ff86a8' };
   const marks = {
     root: ['..g.g..', '...g...', '..lbd..', '..lbd..', '..lbd..', '...b...', '...d...'],
     grain: ['...b...', '.l.b.b.', '.lbbbd.', '.l.b.d.', '..lbd..', '...g...', '...g...'],
     pumpkin: ['...g...', '..bgb..', '.lbdbd.', 'lbbdbbd', 'lbbdbbd', '.bbdbd.', '.......'],
     tulip: ['.b.b.b.', '.lbbbd.', '.lbbbd.', '..bbd..', '...g...', '.g.g.g.', '..ggg..'],
     sunflower: ['..b.b..', '.bbbbb.', '..oob..', '.bood..', '.bbbdb.', '..b.b..', '.......'],
+    corn: ['...l...', '..lbd..', '..lbd..', 'g.lbd.g', 'gglbdgg', '.ggbgg.', '..ggg..'],
+    grape: ['...g...', '.bgbgb.', '.lbdbd.', '..bdb..', '..lbd..', '...b...', '.......'],
+    candy: ['..lbb..', '.lhbbb.', '.lbbbd.', '..bbd..', '...w...', '...w...', '...w...'],
     bush: ['..ggg..', '.lbgbd.', '.hlbbd.', '.lbbbd.', '.bbbbd.', '..bdd..', '.......'],
   };
   p.stamp(9, 12, marks[crop.shape] ?? marks[crop.id] ?? marks.bush, r);

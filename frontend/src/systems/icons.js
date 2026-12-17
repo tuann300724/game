@@ -1,5 +1,6 @@
 // Icon vật phẩm cho DOM (túi đồ, cửa hàng, sổ cá). Hình pixel nằm ở itemArt.js.
 import { baitPix, fishPix, medicinePix, producePix, rodPix, seedPix, tacklePix, treasurePix } from './itemArt.js';
+import { gearPix, mutatePix } from './gardenArt.js';
 import { upscale } from './pixelKit.js';
 
 const cache = new Map();
@@ -12,9 +13,18 @@ export function itemPix(itemCode, gameData) {
   if (item?.category === 'fish') return fishPix(item.ref_id, item.color);
   if (item?.category === 'bait') return baitPix(gameData.fish.baits.find((b) => b.id === item.ref_id));
   if (item?.category === 'medicine') return medicinePix(gameData.medicines.medicines.find((m) => m.id === item.ref_id));
+  if (item?.category === 'gear') return gearPix(gameData.garden.gear.find((g) => g.id === item.ref_id));
   const crop = gameData.crops.crops.find((c) => c.id === item?.ref_id);
   if (!crop) return null;
-  return item.category === 'seed' ? seedPix(crop) : producePix(crop);
+  if (item.category === 'seed') return seedPix(crop);
+  // crop_tomato__gold__starry: màu và đột biến thời tiết nằm trong mã món
+  const marks = itemCode.split('__').slice(1);
+  const { colors, weather } = gameData.garden.mutations;
+  const pix = mutatePix(producePix(crop), colors.find((m) => marks.includes(m.id))?.id, weather.find((m) => marks.includes(m.id))?.tint);
+  // Trái bự: mũi tên hồng ở góc, khổng lồ thì vương miện vàng
+  if (marks.includes('giant')) pix.stamp(0, 0, ['o.oo.o', 'oyooyo', 'oyyyyo', 'oooooo'], { y: '#ffd35c', o: '#7a4a1c' });
+  else if (marks.includes('big')) pix.stamp(0, 0, ['..oo..', '.oppo.', 'oppppo', 'oooooo'], { p: '#ff8fb0', o: '#8a3a5c' });
+  return pix;
 }
 
 /** Phóng ×5 rồi để trình duyệt thu về cỡ cần dùng: cạnh đều ở mọi kích thước. */

@@ -13,6 +13,9 @@ from app.schemas.actions import (
     BuyOrder,
     CastRequest,
     EquipRequest,
+    GardenBuy,
+    GardenSell,
+    GearAction,
     PlantAction,
     PositionedAction,
     ReelRequest,
@@ -22,7 +25,7 @@ from app.schemas.actions import (
     TackleAction,
     TileAction,
 )
-from app.services import character_service, clock, contest_service, farming_service, fishing_service, gear_service, shop_service, vitals_service, zone_service
+from app.services import character_service, clock, contest_service, farming_service, fishing_service, garden_service, gear_service, shop_service, vitals_service, zone_service
 from app.services.environment import environment_payload
 from app.services.game_data import get_game_data
 from app.services.inventory_service import list_items
@@ -122,6 +125,32 @@ def equip_gear(body: EquipRequest, user: User = Depends(rate_limit_user("shop"))
 @router.get("/farm")
 def farm(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
     return {"ok": True, **farming_service.get_farm(db, user)}
+
+
+@router.get("/garden")
+def garden(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Quầy vườn: đợt hàng hiện tại, giờ nhập đợt sau, số luống đã mở."""
+    return {"ok": True, **garden_service.view(db, user)}
+
+
+@router.post("/garden/buy")
+def garden_buy(body: GardenBuy, user: User = Depends(rate_limit_user("shop")), db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _with_character(db, user, garden_service.buy(db, user, body.x, body.y, body.item_code, body.quantity))
+
+
+@router.post("/garden/sell")
+def garden_sell(body: GardenSell, user: User = Depends(rate_limit_user("shop")), db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _with_character(db, user, garden_service.sell(db, user, body.x, body.y, body.items))
+
+
+@router.post("/garden/expand")
+def garden_expand(body: PositionedAction, user: User = Depends(rate_limit_user("shop")), db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _with_character(db, user, garden_service.expand(db, user, body.x, body.y))
+
+
+@router.post("/garden/use")
+def garden_use(body: GearAction, user: User = Depends(rate_limit_user("farm_action")), db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _with_character(db, user, garden_service.use_gear(db, user, body.x, body.y, body.tile_x, body.tile_y, body.gear))
 
 
 @router.post("/farm/till")

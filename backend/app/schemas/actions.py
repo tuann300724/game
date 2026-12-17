@@ -38,6 +38,19 @@ class PlantAction(TileAction):
     crop_id: str = Field(min_length=1, max_length=32)
 
 
+class GearAction(TileAction):
+    gear: str = Field(min_length=1, max_length=32)
+
+
+class GardenBuy(PositionedAction):
+    item_code: str = Field(min_length=1, max_length=64)
+    quantity: int = Field(ge=1, le=99)
+
+
+class GardenSell(PositionedAction):
+    items: dict[str, int] = Field(min_length=1, max_length=200)
+
+
 class CastRequest(PositionedAction):
     """Quăng cần: server tự tính điểm rơi từ vị trí, hướng và lực."""
 

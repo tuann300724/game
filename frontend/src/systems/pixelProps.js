@@ -197,7 +197,7 @@ export function hillTexture(scene, w, h) {
 export function fenceTexture(scene, mask) {
   return pixTexture(scene, `pfence_${mask}`, () => {
     const p = new Pix(32, 40);
-    const rail = (x, y, w) => p.area(x, y, w, 4, (_x, iy) => [WOOD.o, WOOD.l, WOOD.b, WOOD.o][iy - y]);
+    const rail = (x, y, w) => p.area(x, y, w, 5, (ix, iy) => [WOOD.o, WOOD.h, WOOD.b, (ix >> 2) % 3 ? WOOD.b : WOOD.d, WOOD.o][iy - y]);
     const post = (x, y, w, h) => p.area(x, y, w, h, (ix) => (ix === x || ix === x + w - 1 ? WOOD.o : ix === x + 1 ? WOOD.l : WOOD.b));
     if (mask & 1) post(14, 0, 5, 24);
     if (mask & 4) post(14, 26, 5, 14);
@@ -205,8 +205,10 @@ export function fenceTexture(scene, mask) {
       if (mask & 8) rail(0, y, 16);
       if (mask & 2) rail(16, y, 16);
     }
-    p.box(12, 14, 9, 24, WOOD);
-    p.area(14, 14, 5, 2, WOOD.h);
+    // Nan rào nhỏ giữa hai cọc cho hàng rào kín và mềm mắt hơn
+    for (const [bit, x] of [[8, 2], [2, 24]]) if (mask & bit) p.box(x, 17, 6, 20, WOOD).area(x + 1, 16, 4, 1, WOOD.o).area(x + 2, 17, 2, 2, WOOD.h);
+    p.box(11, 14, 10, 24, WOOD);
+    p.ball(16, 13, 5, 4, { ...WOOD, b: WOOD.l }); // đầu cọc tròn
     return p;
   });
 }
@@ -262,6 +264,62 @@ const PROPS = {
     const clay = ramp('#eeb396');
     p.box(5, 26, 26, 11, clay).box(3, 24, 30, 5, clay);
     return p.outline('#5c4460').shadow(18, 36, 16, 3);
+  },
+  scarecrow: () => {
+    const p = new Pix(46, 66);
+    const straw = ramp('#f2cf6a');
+    const shirt = ramp('#7fb2e6');
+    p.area(21, 30, 4, 34, (x) => [WOOD.l, WOOD.b, WOOD.b, WOOD.d][x - 21]);
+    p.area(4, 32, 38, 3, WOOD.b);
+    p.area(8, 30, 30, 7, (x, y) => (y === 36 ? shirt.d : (x >> 2) % 3 === 0 ? shirt.l : shirt.b)); // tay áo
+    p.area(14, 30, 18, 20, (x, y) => ((x >> 2) % 3 === 0 || (y >> 2) % 3 === 0 ? shirt.l : x > 28 ? shirt.d : shirt.b));
+    p.area(17, 41, 5, 5, PINK.b).area(17, 41, 5, 1, PINK.h); // miếng vá
+    for (const x of [5, 38]) for (let i = 0; i < 4; i++) p.area(x - 1 + i, 31 + (i & 1), 1, 7, i & 1 ? straw.d : straw.b);
+    for (let i = 0; i < 9; i++) p.area(14 + i * 2, 49, 2, 4 + (i % 3), i & 1 ? straw.d : straw.b);
+    p.ball(23, 21, 9, 8.5, ramp('#ffe3b0'), false);
+    p.area(18, 20, 2, 3, '#4a2a50').area(26, 20, 2, 3, '#4a2a50').area(21, 25, 4, 1, '#b3324c').area(15, 23, 3, 2, '#ffb0b8').area(28, 23, 3, 2, '#ffb0b8');
+    p.area(8, 13, 30, 4, (x, y) => (y === 13 ? straw.h : y === 16 ? straw.d : straw.b)).area(14, 5, 18, 8, (x, y) => ((x < 16 || x > 29) && y < 7 ? null : x < 18 ? straw.h : x > 27 ? straw.d : straw.b));
+    p.area(14, 11, 18, 2, '#ff7f9a').area(28, 7, 4, 4, '#ff9fc0').set(29, 8, '#fff3a0').set(30, 9, '#fff3a0');
+    return p.outline('#5c4460').shadow(23, 63, 11, 2.6);
+  },
+  garden_stall: () => {
+    const p = new Pix(88, 78);
+    for (const x of [7, 77]) p.area(x, 22, 4, 50, (px) => [WOOD.l, WOOD.b, WOOD.b, WOOD.d][px - x]);
+    p.box(5, 46, 78, 27, WOOD);
+    for (const x of [24, 44, 64]) p.area(x, 49, 1, 22, WOOD.d);
+    p.box(2, 42, 84, 6, { ...WOOD, b: WOOD.l });
+    // Khay cây con và nông sản trên mặt quầy
+    for (const [x, c] of [[12, '#ff9a4f'], [20, '#ff6f61'], [60, '#a070e0'], [68, '#ffd95a']]) p.ball(x, 39, 4.4, 4, ramp(c)).area(x - 1, 33, 2, 3, '#6fb863');
+    for (const x of [32, 42, 52]) {
+      p.box(x - 4, 36, 9, 7, ramp('#e58f6a'));
+      p.area(x, 30, 1, 6, '#5fa35c').area(x - 3, 29, 3, 2, '#8fd47a').area(x + 1, 28, 3, 2, '#8fd47a');
+    }
+    // Mái vải sọc
+    p.area(0, 6, 88, 20, (x, y) => {
+      const i = Math.floor(x / 11);
+      const drop = y - 18 - Math.sqrt(Math.max(0, 30 - ((x % 11) - 5) ** 2)) * 1.2;
+      if (drop > 0 || (y < 10 && (x < 10 - y || x > 77 + y))) return null;
+      const c = i % 2 ? ['#ffffff', '#f3e6ef'] : ['#8fd47a', '#74bd68'];
+      return y < 8 ? c[0] : y > 18 ? c[1] : c[0];
+    });
+    p.ball(44, 8, 7, 6, ramp('#ff9cc2')).area(43, 1, 3, 4, '#6fb863'); // bông trang trí
+    return p.outline('#5c4460').shadow(44, 73, 41, 4);
+  },
+  water_barrel: () => {
+    const p = new Pix(30, 36);
+    p.box(4, 9, 22, 24, WOOD);
+    for (const x of [9, 14, 20]) p.area(x, 11, 1, 20, WOOD.d);
+    for (const y of [14, 26]) p.area(4, y, 22, 3, (_x, iy) => [METAL.l, METAL.b, METAL.d][iy - y]);
+    p.ball(15, 9, 11, 4.5, WOOD, false).ball(15, 9, 9, 3.2, ramp('#7fd0ee'), false).area(10, 8, 5, 1, '#ffffff');
+    return p.outline('#5c4460').shadow(15, 33, 13, 2.4);
+  },
+  veggie_crate: () => {
+    const p = new Pix(38, 34);
+    for (const [x, y, c] of [[9, 13, '#ff9a4f'], [17, 11, '#ff6f61'], [26, 13, '#ffc93c'], [13, 8, '#ff6f61'], [22, 7, '#ff9a4f']]) p.ball(x, y, 5, 5, ramp(c)).area(x - 1, y - 7, 2, 3, '#6fb863');
+    p.box(3, 15, 32, 15, WOOD);
+    for (const y of [19, 24]) p.area(4, y, 30, 1, WOOD.d);
+    p.area(7, 16, 2, 13, WOOD.d).area(29, 16, 2, 13, WOOD.d);
+    return p.outline('#5c4460').shadow(19, 30, 17, 2.6);
   },
   stone_bench: () => {
     const p = new Pix(40, 22);

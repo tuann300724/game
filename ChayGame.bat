@@ -27,6 +27,7 @@ if not exist ".venv\Scripts\uvicorn.exe" (
 )
 
 set "HOST=127.0.0.1"
+if /i "%~1"=="online" goto :online
 if /i not "%~1"=="lan" goto :run
 
 rem Che do LAN: cho dien thoai cung Wi-Fi vao choi (xem ChayGame-DienThoai.bat)
@@ -50,6 +51,34 @@ echo   Tren dien thoai (cung Wi-Fi), mo Chrome va go:
 echo.
 echo       http://%LANIP%:8000
 echo ======================================================
+
+goto :run
+
+:online
+rem Che do online: ban be o xa vao choi qua duong ham Cloudflare (xem ChayGame-Online.bat)
+set "CF=cloudflared"
+where cloudflared >nul 2>nul
+if errorlevel 1 set "CF=%ProgramFiles(x86)%\cloudflared\cloudflared.exe"
+if not "%CF%"=="cloudflared" if not exist "%CF%" (
+    echo Chua co cloudflared. Mo PowerShell va chay lenh nay mot lan:
+    echo.
+    echo     winget install Cloudflare.cloudflared
+    echo.
+    echo Xong thi mo lai file nay.
+    pause
+    exit /b 1
+)
+".venv\Scripts\python.exe" -m app.cli init-secret
+set "TRUST_PROXY_HEADERS=true"
+set "DOCS_ENABLED=false"
+echo.
+echo ======================================================
+echo   Cua so thu hai se hien mot dia chi dang
+echo       https://....trycloudflare.com
+echo   Gui dia chi do cho ban be. Dia chi doi moi lan mo.
+echo   Tat may hoac dong cua so la game tat.
+echo ======================================================
+start "Dia chi game" cmd /k ""%CF%" tunnel --url http://localhost:8000"
 
 :run
 echo.

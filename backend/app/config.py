@@ -52,6 +52,17 @@ class Settings(BaseSettings):
     admin_username: str = ""
     admin_password: str = ""
 
+    # Gửi email mã xác minh. Cổng 587/2525 dùng STARTTLS, 465 dùng SSL
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    mail_from: str = ""  # vd. "Dao Keo Bong <game@tenmien.com>"; trống thì dùng smtp_username
+    # Bắt xác minh email khi đăng ký và đăng nhập trên máy lạ. Trống: bật khi production hoặc khi đã có SMTP_HOST
+    email_verification: bool | None = None
+    # Số ngày nhớ một thiết bị đã nhập đúng mã. 0: lần đăng nhập nào cũng hỏi mã
+    trusted_device_days: int = Field(default=30, ge=0, le=365)
+
     # Bật/tắt trang tài liệu API (/docs). Mặc định tắt khi ENVIRONMENT=production.
     docs_enabled: bool | None = None
 
@@ -67,6 +78,12 @@ class Settings(BaseSettings):
     @property
     def show_docs(self) -> bool:
         return self.docs_enabled if self.docs_enabled is not None else self.environment != "production"
+
+    @property
+    def verify_email(self) -> bool:
+        if self.email_verification is not None:
+            return self.email_verification
+        return self.environment == "production" or bool(self.smtp_host)
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -85,6 +102,8 @@ def get_settings() -> Settings:
         raise RuntimeError(f"SECRET_KEY chưa được đặt cho môi trường '{settings.environment}'!")
     if settings.environment == "production" and len(settings.secret_key) < 32:
         raise RuntimeError("SECRET_KEY cho production phải dài ít nhất 32 ký tự.")
+    if settings.environment == "production" and settings.verify_email and not settings.smtp_host:
+        raise RuntimeError("Chưa có SMTP_HOST để gửi mã xác minh. Điền SMTP_* (xem README) hoặc đặt EMAIL_VERIFICATION=false.")
     if settings.secret_key == DEV_SECRET and settings.environment == "development":
         logger.warning("Đang dùng SECRET_KEY mặc định cho dev. Hãy đặt SECRET_KEY trong .env.")
     return settings

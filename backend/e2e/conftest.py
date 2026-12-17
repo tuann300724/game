@@ -56,7 +56,8 @@ def serve(folder: Path, db: str = "e2e.db", **extra: str):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    env = {**os.environ, "DATABASE_URL": f"sqlite:///{(folder / db).as_posix()}", "PYTHONUTF8": "1", **extra}
+    env = {**os.environ, "DATABASE_URL": f"sqlite:///{(folder / db).as_posix()}", "PYTHONUTF8": "1",
+           "EMAIL_VERIFICATION": "false", "SMTP_HOST": "", **extra}
     with open(folder / "server.log", "w", encoding="utf-8") as log:
         proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port)],
                                 cwd=BACKEND, env=env, stdout=log, stderr=log)

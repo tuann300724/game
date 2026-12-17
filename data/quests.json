@@ -13,7 +13,8 @@
     "house_visited": "Ngắm đảo người khác",
     "chat_sent": "Trò chuyện",
     "sea_trip": "Hoàn thành chuyến ra khơi",
-    "treasure_found": "Vớt được báu vật"
+    "treasure_found": "Vớt được báu vật",
+    "mutation_harvested": "Hái được cây đột biến"
   },
   "quests": [
     {"id": "cau_3_ca",        "npc": "bac_can_cau", "title": "Câu 3 con cá",               "event": "fish_caught",    "count": 3,   "filter": {},                                "reward": {"coins": 120, "exp": 30}},

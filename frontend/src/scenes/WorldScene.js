@@ -46,6 +46,7 @@ import { serverNow } from '../systems/serverTime.js';
 import { openStorePanel } from '../ui/storePanel.js';
 import { expGains, showLevelUp } from '../ui/expTracks.js';
 import { openFishBook } from '../ui/fishBook.js';
+import { mutationsOf, openGardenPanel, openPlantPanel } from '../ui/gardenPanel.js';
 import { bagView, openInventoryPanel, openSeedPicker, openShopPanel } from '../ui/gamePanels.js';
 import { createChat } from '../ui/chat.js';
 import { openNewsPanel } from '../ui/newsPanel.js';
@@ -68,7 +69,7 @@ import {
 import { openFishCard, openPondPanel } from '../ui/pondPanel.js';
 import { createJobChip, openJobPanel, secondsLeft } from '../ui/jobPanel.js';
 import { openTeaCounter } from '../ui/teaCounter.js';
-import { closePanel, isPanelOpen } from '../ui/panel.js';
+import { closePanel, confirmPanel, isPanelOpen } from '../ui/panel.js';
 import { toast } from '../ui/toast.js';
 
 // Hộp va chạm quanh bàn chân (tâm hộp = tọa độ lưu trên server)
@@ -761,6 +762,7 @@ export class WorldScene extends Phaser.Scene {
     this.minimap?.update(this.mapOverlayState());
     this.fishing.update(dt);
     this.dayNight.update(delta);
+    if (this.isHome) this.farm.fadeFor(this.pos);
     this.puddles.update(delta, this.env.wetness(), KINDS[this.env.weather().variant]?.rain ?? 0);
     this.city?.update(time, dt, [this.pos, ...[...this.remotes.players.values()].map((r) => r.sprite)]);
     this.pond?.update(dt, { x: this.pos.x, y: this.pos.y, running: moving });
@@ -1096,6 +1098,12 @@ export class WorldScene extends Phaser.Scene {
         return this.runFarm(a.kind, a.tile);
       case 'plant':
         return this.choosePlant(a.tile);
+      case 'care':
+        return this.careFor(a.tile);
+      case 'expand':
+        return this.expandGarden();
+      case 'garden':
+        return this.openGarden();
       case 'fish':
         return toast('Giữ nút để lấy lực, thả ra để quăng cần.', 'info', 2200);
       case 'pond':
@@ -1475,6 +1483,13 @@ export class WorldScene extends Phaser.Scene {
         floatText(this, this.pos.x, this.pos.y - 46, `+${res.harvested.amount} ${res.harvested.name}`);
         audio.harvest();
         sparkle(this, c.x, c.y);
+        const lucky = mutationsOf(this.gameData, res.harvested.mutations);
+        if (lucky.length || res.harvested.size === 'giant') {
+          // Hái được cây đột biến hoặc trái khổng lồ: khoe cho đáng
+          audio.fanfare();
+          toast(`${lucky.map((m) => m.icon).join('') || '🏆'} ${res.harvested.name}! Bán được ${res.harvested.value.toLocaleString('vi-VN')} xu.`, 'success', 4500);
+          this.startClip('cheer', 1400);
+        }
       } else if (kind === 'plant') {
         floatText(this, c.x, c.y - 10, 'Đã gieo!', '#ffffff', '#6fbf73');
       }
@@ -1502,7 +1517,86 @@ export class WorldScene extends Phaser.Scene {
       this.handleActionError(err);
       return;
     }
-    openSeedPicker(this.gameData, this.items, this.character, (cropId) => this.runFarm('plant', tile, cropId));
+    openSeedPicker(this.gameData, this.items, this.character, (cropId) => this.runFarm('plant', tile, cropId), (gear) => this.useGear(tile, gear));
+  }
+
+  /** Cây đang lớn: xem còn bao lâu, có đột biến gì, tưới hoặc dùng dụng cụ. */
+  async careFor(tile) {
+    try {
+      await this.loadInventory();
+    } catch (err) {
+      this.handleActionError(err);
+      return;
+    }
+    const plot = this.farm.get(tile.x, tile.y);
+    if (plot?.state !== 'planted') return;
+    openPlantPanel(this.gameData, plot, { items: () => this.items, water: () => this.runFarm('water', tile), use: (gear) => this.useGear(tile, gear) });
+  }
+
+  async useGear(tile, gear) {
+    if (this.busy) return;
+    this.busy = true;
+    const c = this.tileCenter(tile);
+    this.faceTowards(c.x, c.y);
+    const pos = this.posPayload();
+    try {
+      const res = await api.gardenUse(pos, tile, gear);
+      this.applyResult(res, pos);
+      res.plots.forEach((p) => this.farm.apply(p));
+      this.farm.setDevices(res.devices);
+      sparkle(this, c.x, c.y);
+      audio.success();
+      toast(res.message, 'success', 2600);
+    } catch (err) {
+      this.handleActionError(err);
+    } finally {
+      this.time.delayedCall(450, () => {
+        this.busy = false;
+      });
+    }
+  }
+
+  async expandGarden() {
+    const bed = this.gameData.garden.beds[this.farm.beds];
+    if (!bed || !(await confirmPanel({ title: `🌾 Mở ${bed.name.toLowerCase()}`, text: `Hết ${bed.price.toLocaleString('vi-VN')} xu, bạn có thêm ${bed.to - bed.from + 1} ô đất trồng.`, ok: 'Mở đất', cancel: 'Để sau' }))) return undefined;
+    return this.gardenAct(() => api.gardenExpand(this.posPayload()));
+  }
+
+  /** Gọi một thao tác ở vườn. Trả về kết quả, hoặc undefined nếu server từ chối (đã báo lỗi). */
+  async gardenAct(send) {
+    try {
+      const res = await send();
+      this.applyResult(res, this.posPayload());
+      if (res.beds !== undefined) {
+        this.farm.setBeds(res.beds);
+        audio.levelUp();
+      } else audio.coin();
+      toast(res.message, 'success', 2400);
+      return res;
+    } catch (err) {
+      this.handleActionError(err);
+      return undefined;
+    }
+  }
+
+  async openGarden() {
+    this.player.stop();
+    this.player.setFrame(idleFrame(this.facing));
+    try {
+      await this.loadInventory();
+    } catch (err) {
+      this.handleActionError(err);
+      return;
+    }
+    openGardenPanel(this.gameData, {
+      character: () => this.character,
+      items: () => this.items,
+      weather: () => this.env.weather().variant,
+      garden: () => api.garden(),
+      buy: (code, qty) => this.gardenAct(() => api.gardenBuy(this.posPayload(), code, qty)),
+      sell: (items) => this.gardenAct(() => api.gardenSell(this.posPayload(), items)),
+      expand: () => this.gardenAct(() => api.gardenExpand(this.posPayload())),
+    });
   }
 
   async openBag(tab) {

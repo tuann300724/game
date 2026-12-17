@@ -3,6 +3,7 @@
 import { api, ApiError, clearToken, getToken, request, setToken } from '../api/client.js';
 import { h } from '../ui/dom.js';
 import { toast } from '../ui/toast.js';
+import { createVerifyForm } from '../ui/verifyForm.js';
 
 const PAGE_SIZE = 20;
 const app = document.getElementById('admin-app');
@@ -87,24 +88,33 @@ function renderLogin(message = '') {
     error,
     submit,
     h('a', { class: 'admin-link', href: '/' }, '← Về trò chơi'));
+  const box = h('div', { class: 'admin-center' }, form);
+  const enter = async (res) => {
+    if (!res.user.is_admin) {
+      box.replaceChildren(form);
+      error.textContent = 'Tài khoản này không có quyền quản trị.';
+      return;
+    }
+    setToken(res.access_token); // dùng chung phiên với trò chơi (cùng tên miền)
+    start();
+  };
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     error.textContent = '';
     await busy(submit, async () => {
       try {
         const res = await api.login(username.value.trim(), password.value);
-        if (!res.user.is_admin) {
-          error.textContent = 'Tài khoản này không có quyền quản trị.';
-          return;
-        }
-        setToken(res.access_token); // dùng chung phiên với trò chơi (cùng tên miền)
-        start();
+        if (res.challenge) {
+          const verify = createVerifyForm(res.challenge, { onDone: enter, onBack: () => box.replaceChildren(form) });
+          verify.classList.add('admin-login', 'panel');
+          box.replaceChildren(verify);
+        } else await enter(res);
       } catch (err) {
         error.textContent = err instanceof ApiError ? err.message : 'Không đăng nhập được.';
       }
     });
   });
-  app.replaceChildren(h('div', { class: 'admin-center' }, form));
+  app.replaceChildren(box);
   username.focus();
 }
 

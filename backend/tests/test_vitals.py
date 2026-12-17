@@ -180,7 +180,8 @@ def give(client: TestClient, cid: int, code: str, qty: int = 5) -> None:
 
 def farm_spot() -> dict:
     home = get_game_data().home
-    ty, tx = next((y, r.index("F")) for y, r in enumerate(home.rows) if "F" in r)
+    ty, tx = next((y, r.index("F")) for y, r in enumerate(home.rows)
+                  if "F" in r and get_game_data().garden.bed_at(r.index("F"), y) is None)  # luống có sẵn, không phải luống mua thêm
     return {"x": (tx + 0.5) * home.tile_size, "y": (ty + 0.5) * home.tile_size, "tile_x": tx, "tile_y": ty}
 
 

@@ -1,6 +1,6 @@
 // Vẽ mặt đất pixel cho cả bản đồ: mép các vùng (biển, cát, cỏ, núi, đường) được nội suy giữa tâm các ô
 // rồi thêm nhiễu, nên bờ biển và lối đi cong tự nhiên thay vì vuông theo ô.
-import { Pix, bayer, hash, noise, pack } from './pixelKit.js';
+import { Pix, bayer, hash, noise, pack, ramp } from './pixelKit.js';
 import { BEACH, LAKE_PX, LAND, SEA_PX, shoreField } from './shoreWaves.js';
 
 const SEA = 0;
@@ -14,9 +14,8 @@ const SHALLOW = { s: 0.75, l: 1, e: 1.5 }; // ô lội được thì thấy đá
 const COBBLE = 1;
 const DIRT = 2;
 const PLAZA = 3;
-const SOIL = 4;
 const ASPHALT = 5;
-const OVER = { r: COBBLE, ':': DIRT, p: PLAZA, o: PLAZA, k: PLAZA, F: SOIL, a: ASPHALT, z: ASPHALT, Z: ASPHALT };
+const OVER = { r: COBBLE, ':': DIRT, p: PLAZA, o: PLAZA, k: PLAZA, F: DIRT, a: ASPHALT, z: ASPHALT, Z: ASPHALT };
 
 export const isWater = (ch) => UNDER[ch] === SEA || UNDER[ch] === LAKE;
 
@@ -37,9 +36,10 @@ const STONE_HI = c('#fbf4f4');
 const STONE_GAP = c('#b59fb6');
 const PLAZA_C = { a: c('#f8e8ea'), b: c('#f0d6df'), hi: c('#fff8f5'), lo: c('#dcbccb'), x: c('#b795b0') };
 const ASPHALT_C = { l: c('#a29eb4'), b: c('#9692a9'), d: c('#8a869e'), x: c('#6c6884'), zebra: c('#f6f2fa') };
-const SOIL_C = { l: c('#c9986c'), b: c('#b58259'), d: c('#9a6a48'), x: c('#7c5239') };
+const PLANK = ramp('#cf9560');
+const LOAM = { l: '#bb8761', b: '#ae7a55', d: '#9c6a48', x: '#7a4f38' };
 
-/** Phân lớp từng ô: nền dưới (nước/cát/đá/cỏ) và lớp phủ (đường, quảng trường, luống đất). */
+/** Phân lớp từng ô: nền dưới (nước/cát/đá/cỏ) và lớp phủ (đường, quảng trường). */
 function classify(world) {
   const { width: W, height: H, rows } = world;
   const under = new Int8Array(W * H).fill(-1);
@@ -199,9 +199,6 @@ export function paintGround(world) {
                 // Vạch qua đường nằm dọc theo chiều xe chạy: z cắt đường ngang, Z cắt đường dọc
                 const stripe = ch === 'z' ? y % 16 : ch === 'Z' ? x % 16 : 0;
                 if (!edge && stripe > 2 && stripe < 12) out[p] = ASPHALT_C.zebra;
-              } else if (k === SOIL) {
-                const r = y % 8;
-                out[p] = edge ? SOIL_C.x : r === 0 ? SOIL_C.x : r === 1 || r === 7 ? SOIL_C.d : r === 3 && hash(x >> 1, y, 9) > 0.35 ? SOIL_C.l : SOIL_C.b;
               } else {
                 const a = x & 15;
                 const b = y & 15;
@@ -278,6 +275,7 @@ export function paintGround(world) {
 
   laneMarks(pix, world);
   decorate(pix, kind, world);
+  gardenBeds(pix, rows, s);
   // Nhà dựng trên sàn gỗ (chợ nổi): dưới nhà cũng là ván
   const onDeck = (tx, ty) => {
     let l = tx;
@@ -312,6 +310,49 @@ function laneMarks(pix, world) {
       else pix.area(mid - 1, d, 2, 1, '#ffe9a8');
     }
   }
+}
+
+/** Luống trồng: mỗi dải ô F liền nhau là một bồn đất tơi có khung gỗ thấp, ngăn nhẹ theo từng ô để dễ thấy chỗ cuốc. */
+function gardenBeds(pix, rows, s) {
+  rows.forEach((row, ty) => {
+    for (const run of row.matchAll(/F+/g)) {
+      const x0 = run.index * s;
+      const w = run[0].length * s;
+      const y0 = ty * s;
+      const above = rows[ty - 1]?.[run.index] === 'F';
+      const below = rows[ty + 1]?.[run.index] === 'F';
+      const top = above ? y0 : y0 - 3;
+      const bottom = below ? y0 + s : y0 + s + 2;
+      if (!below) pix.area(x0 - 3, bottom + 5, w + 8, 3, '#c79a66'); // bóng khung đổ xuống lối đi
+      pix.area(x0 - 3, top, w + 6, bottom - top, (x, y) => {
+        const n = noise(x, y, 14, 31) + (bayer(x, y) - 0.5) * 0.1;
+        if (!above && y < top + 6) return y < top + 4 ? LOAM.x : LOAM.d; // khung phía sau đổ bóng lên đất
+        const seam = (x - x0) % s;
+        if (seam === 0 && x > x0 && x < x0 + w && (y >> 1) % 3) return LOAM.d;
+        if (hash(x >> 1, y >> 1, 33) > 0.991) return '#d8b48c';
+        return n > 0.62 ? LOAM.l : n < 0.3 ? LOAM.d : LOAM.b;
+      });
+      // Mầm cỏ lác đác cho đất đỡ trống
+      for (let i = 0; i < run[0].length; i++) {
+        if (hash(run.index + i, ty, 34) < 0.45) continue;
+        const gx = x0 + i * s + 5 + Math.floor(hash(i, ty, 35) * 20);
+        const gy = y0 + 8 + Math.floor(hash(i, ty, 36) * 15);
+        pix.stamp(gx, gy, ['g.g', '.g.'], { g: '#8fc96f' });
+      }
+      // Khung gỗ: thanh sau mảnh, thanh trước dày, hai đầu và cọc ở góc
+      const rail = (y, h) => pix.area(x0 - 4, y, w + 8, h, (x, yy) => {
+        const r = yy - y;
+        if (r === 0 || r === h - 1) return PLANK.o;
+        if ((x - x0) % (s * 2) === s - 1) return PLANK.d;
+        return r === 1 ? PLANK.h : r === h - 2 && h > 4 ? PLANK.d : hash(x >> 3, y, 37) > 0.7 ? PLANK.l : PLANK.b;
+      });
+      if (!above) rail(top - 2, 4);
+      for (const x of [x0 - 5, x0 + w + 1]) pix.area(x, top, 4, bottom - top + 2, (px) => [PLANK.o, PLANK.l, PLANK.b, PLANK.o][px - x]);
+      if (below) continue;
+      rail(bottom, 7);
+      for (const x of [x0 - 7, x0 + w - 1]) for (const y of [top - 4, bottom - 3]) pix.box(x, y, 8, 11, PLANK).area(x + 2, y + 1, 4, 2, PLANK.h);
+    }
+  });
 }
 
 const TUFT = [['l..d.', '.l.d.', '.ldd.'], ['d...l', '.d.l.', '.ddl.'], ['.l.', 'ld.', '.d.']];

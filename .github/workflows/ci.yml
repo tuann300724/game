@@ -31,6 +31,40 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest
 
+  # Lên web dùng PostgreSQL: chạy migration và bộ test API trên đúng loại database đó
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: game
+          POSTGRES_PASSWORD: game
+          POSTGRES_DB: game
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U game" --health-interval 5s --health-timeout 3s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Migration lên, kiểm tra khớp model, lùi một bước rồi lên lại
+        env:
+          DATABASE_URL: postgresql+psycopg://game:game@localhost:5432/game
+        run: alembic upgrade head && alembic check && alembic downgrade -1 && alembic upgrade head
+      - name: Tạo database riêng cho test
+        run: PGPASSWORD=game psql -h localhost -U game -d game -c "CREATE DATABASE game_test"
+      - run: python -m pytest
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://game:game@localhost:5432/game_test
+
   # Mô phỏng cá bơi (không ra khỏi nước, không giật), bản đồ khoảng cách cho sóng vỗ bờ, nốt của nhạc nền, gió và thời tiết
   frontend:
     runs-on: ubuntu-latest
