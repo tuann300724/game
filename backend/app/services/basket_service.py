@@ -53,12 +53,20 @@ def _count(basket: ShoppingBasket) -> int:
     return sum(i["qty"] for i in basket.items.values())
 
 
+def _held(basket: ShoppingBasket) -> str | None:
+    """Giỏ cầm trên tay. Ở salon là chọn dịch vụ làm tóc nên không cầm gì."""
+    shops = get_game_data().shops
+    if any(s.id == basket.shop_id and s.salon for s in shops.shops):
+        return None
+    return shops.basket.held(_count(basket))
+
+
 def held_state(db: Session, character_id: int) -> tuple[str | None, datetime | None]:
     """Vật đang cầm trên tay (theo số món trong giỏ còn hạn) và lúc giỏ hết hạn."""
     basket = _basket(db, character_id)
     if basket is None or basket.expires_at <= clock.utcnow():
         return None, None
-    return get_game_data().shops.basket.held(_count(basket)), basket.expires_at
+    return _held(basket), basket.expires_at
 
 
 def _sync_held(db: Session, character_id: int) -> None:
@@ -89,7 +97,7 @@ def _basket_out(basket: ShoppingBasket | None) -> dict[str, Any] | None:
         "items": [{"code": c, "name": item_name(c), "quantity": i["qty"], "price": i["price"]} for c, i in basket.items.items()],
         "count": _count(basket),
         "total": sum(i["qty"] * i["price"] for i in basket.items.values()),
-        "held": get_game_data().shops.basket.held(_count(basket)),
+        "held": _held(basket),
         "expires_at": basket.expires_at.isoformat() + "Z",
         "weight": get_game_data().carry.measure(goods)[0],
         "delivery_fee": storage_service.delivery_fee(goods) if goods else None,
@@ -182,6 +190,8 @@ def set_item(db: Session, user: User, shop_id: str, x: float, y: float, code: st
                 raise GameError("ONE_PER_WEAR", "Mỗi món đồ mặc chỉ cần một cái.", 422)
             if code in wardrobe_service.owned_codes(db, character.id):
                 raise GameError("ALREADY_OWNED", "Món này đã có trong tủ đồ của bạn.", 409)
+            if shop.salon:  # mỗi lần làm một kiểu và một màu: chọn cái mới thì thay cái cũ
+                items = {c: v for c, v in items.items() if c == code or c.split(":")[0] != code.split(":")[0]}
         if reason := locked_reason(db, character, code):
             raise GameError("SKILL_TOO_LOW", reason, 409)
         left = remaining(entry, sold_today(db, shop, now))
@@ -223,14 +233,14 @@ def checkout(db: Session, user: User, shop_id: str, x: float, y: float, deliver:
     data = get_game_data()
     basket = _basket(db, character.id)
     if basket is None or basket.shop_id != shop.id:
-        raise GameError("EMPTY_BASKET", "Giỏ của bạn đang trống.", 409)
+        raise GameError("EMPTY_BASKET", "Bạn chưa chọn kiểu hay màu tóc nào." if shop.salon else "Giỏ của bạn đang trống.", 409)
     items, count, expired = basket.items, _count(basket), basket.expires_at <= now
     discard(db, character.id)
     db.expunge(basket)
     if expired:
         db.commit()
         _sync_held(db, character.id)
-        raise GameError("BASKET_EXPIRED", "Giỏ đã hết hạn, bạn chọn lại giúp nhé.", 409)
+        raise GameError("BASKET_EXPIRED", "Hết giờ giữ giá rồi, bạn chọn lại giúp nhé." if shop.salon else "Giỏ đã hết hạn, bạn chọn lại giúp nhé.", 409)
     total = sum(i["qty"] * i["price"] for i in items.values())
     goods = _goods(items)
     if deliver:
@@ -266,7 +276,7 @@ def checkout(db: Session, user: User, shop_id: str, x: float, y: float, deliver:
         from app.websocket.hub import hub
 
         hub.update_look(character)
-        message = f"Tóc mới xinh quá! Hết {total} xu, lần sau ghé đổi lại kiểu này không mất xu."
+        message = f"Tóc mới xinh quá! Hết {total} xu, lần sau muốn đổi lại thì không mất xu."
     return {"message": message, "total": total, "inventory": inventory, "wardrobe": wardrobe}
 
 

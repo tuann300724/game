@@ -33,7 +33,7 @@ class House(Base):
     lighting: Mapped[str] = mapped_column(String(32), nullable=False)
     lights_on: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     # private | friends | public
-    access: Mapped[str] = mapped_column(String(16), nullable=False, default="private")
+    access: Mapped[str] = mapped_column(String(16), nullable=False, default="friends")
     beauty_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)

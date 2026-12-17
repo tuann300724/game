@@ -1754,7 +1754,7 @@ class GameData:
             item.weight = self.carry.weights_kg[code]
         self.wear: dict[str, ChoiceOption] = {
             f"{slot}:{o.id}": o for slot in WEAR_SLOTS for o in self.character.wear_options(slot)
-        } | {f"{DYE_PREFIX}{d.id}": ChoiceOption(id=d.id, name=f"Nhuộm {d.name}", icon="🎨") for d in self.character.all_dyes}
+        } | {f"{DYE_PREFIX}{d.id}": ChoiceOption(id=d.id, name=f"Nhuộm màu {d.name[0].lower()}{d.name[1:]}", icon="🎨") for d in self.character.all_dyes}
         self.maps: dict[str, WorldConfig] = {m.map_id: m for m in (self.world, self.home, self.city)}
         self._cross_check()
         self.raw = raw

@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.models import Character, CurrencyTransaction, FurnitureInventory, House, PlacedFurniture
 from app.services.game_data import get_game_data
 from app.services.house_rules import LayoutError, Spec, validate_layout
+from app.websocket.hub import hub
 from tests.conftest import FakeClock, place
 
 T = 32
@@ -225,22 +226,117 @@ def test_placement_rules() -> None:
     assert err.value.code == "FURNITURE_LIMIT"
 
 
-def test_house_is_private(client: TestClient, clock: FakeClock) -> None:
-    """Nhà nằm trên đảo riêng: dù đặt quyền gì, người khác cũng không vào/lưu bút được."""
-    a, _ = _own_house(client, clock, "chu_nha_b")
-    house_id = client.get("/api/v1/houses/me", headers=a).json()["house"]["id"]
+def befriend(client: TestClient, a: dict[str, str], b: dict[str, str], b_name: str) -> None:
+    assert client.post("/api/v1/friends/requests", headers=a, json={"name": b_name}).status_code == 200
+    request_id = client.get("/api/v1/friends", headers=b).json()["incoming"][0]["request_id"]
+    assert client.post(f"/api/v1/friends/requests/{request_id}/accept", headers=b).status_code == 200
+
+
+def test_who_can_visit(client: TestClient, clock: FakeClock) -> None:
+    """Mặc định chỉ bạn bè vào được; chủ nhà đổi được quyền; kết bạn chưa được đồng ý thì chưa tính."""
+    a, a_id = _own_house(client, clock, "chu_nha_b")
+    house = client.get("/api/v1/houses/me", headers=a).json()["house"]
+    assert house["access"] == "friends"
     b, _ = make_player(client, "ban_than")
-    assert client.get(f"/api/v1/houses/{house_id}", headers=a).status_code == 200
-    for access in ("friends", "public"):
+    c, _ = make_player(client, "nguoi_la")
+
+    def codes() -> list[int]:
+        clock.advance(10)
+        return [client.get(f"/api/v1/houses/{house['id']}", headers=h).status_code for h in (a, b, c)]
+
+    def open_to(access: str) -> None:
         clock.advance(1)
         assert client.put("/api/v1/houses/me/access", headers=a, json={"access": access}).status_code == 200
-        view = client.get(f"/api/v1/houses/{house_id}", headers=b)
-        assert view.status_code == 403 and view.json()["error_code"] == "HOUSE_PRIVATE"
-    blocked = client.post(f"/api/v1/houses/{house_id}/guestbook", headers=b, json={"message": "Chào!"})
-    assert blocked.status_code == 403
+
+    assert codes() == [200, 403, 403]
+    assert client.post("/api/v1/friends/requests", headers=b, json={"name": "chu nha b"}).status_code == 200
+    assert codes() == [200, 403, 403]
+    request_id = client.get("/api/v1/friends", headers=a).json()["incoming"][0]["request_id"]
+    client.post(f"/api/v1/friends/requests/{request_id}/accept", headers=a)
+    assert codes() == [200, 200, 403]
+    friend = client.get("/api/v1/friends", headers=b).json()["friends"][0]
+    assert friend["house"] == {"id": house["id"], "can_visit": True} and friend["online"] is False
+    for h, ok in ((b, True), (c, False)):
+        assert client.get(f"/api/v1/profiles/{a_id}", headers=h).json()["profile"]["house"]["can_visit"] is ok
+
+    open_to("public")
+    assert codes() == [200, 200, 200]
+    open_to("private")
+    assert codes() == [200, 403, 403]
+    for call in (client.get(f"/api/v1/houses/{house['id']}/guestbook", headers=b),
+                 client.post(f"/api/v1/houses/{house['id']}/guestbook", headers=b, json={"message": "Chào!"}),
+                 client.put(f"/api/v1/houses/{house['id']}/like", headers=b)):
+        assert call.status_code == 403 and call.json()["error_code"] == "HOUSE_PRIVATE"
+    assert client.get("/api/v1/friends", headers=b).json()["friends"][0]["house"]["can_visit"] is False
+
+    open_to("friends")
+    client.delete(f"/api/v1/friends/{a_id}", headers=b)
+    assert codes() == [200, 403, 403]
+
+
+def test_guest_likes_and_signs_but_cannot_edit(client: TestClient, clock: FakeClock) -> None:
+    a, _ = _own_house(client, clock, "chu_nha_c")
+    b, _ = make_player(client, "khach_quy")
+    befriend(client, b, a, "chu nha c")
+    house_id = client.get("/api/v1/houses/me", headers=a).json()["house"]["id"]
+    assert client.put(f"/api/v1/houses/{house_id}/like", headers=b).json()["likes"] == 1
+    bad = get_game_data().realtime.chat.banned_words[0]
+    signed = client.post(f"/api/v1/houses/{house_id}/guestbook", headers=b, json={"message": f"Nhà {bad} xinh"}).json()
+    assert signed["entries"][0]["author"] == "khach quy" and bad not in signed["entries"][0]["message"].split()
     # API sửa luôn chỉ áp dụng cho nhà của chính mình
+    clock.advance(5)
     edit = client.put("/api/v1/houses/me/interior", headers=b, json={"ops": []})
     assert edit.status_code == 200 and edit.json()["house"]["id"] != house_id
+
+
+def _until(ws, kind: str) -> dict:
+    for _ in range(40):
+        if (msg := ws.receive_json()).get("type") == kind:
+            return msg
+    raise AssertionError(f"Không nhận được gói {kind}")
+
+
+def test_visit_realtime(client: TestClient, clock: FakeClock, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Chủ và khách thấy nhau theo tầng, chat chung cả nhà, khách lên lầu được, đóng cửa thì khách về chỗ cũ."""
+    monkeypatch.setattr(hub, "session_factory", client.session_factory)
+    a, a_id = _own_house(client, clock, "chu_nha_d")
+    b, b_id = make_player(client, "khach_choi")
+    befriend(client, b, a, "chu nha d")
+    place(client, b_id, "hub", 1040, 688)
+    house_id = client.get("/api/v1/houses/me", headers=a).json()["house"]["id"]
+    room = f"house:{house_id}"
+    with client.websocket_connect("/ws") as wa, client.websocket_connect("/ws") as wb:
+        for ws, h in ((wa, a), (wb, b)):
+            ws.send_json({"type": "auth", "token": h["Authorization"].split()[1]})
+            _until(ws, "welcome")
+            ws.send_json({"type": "scene", "scene": room, "x": 208, "y": 432})
+            assert _until(ws, "room")["room"] == room
+        client.get(f"/api/v1/houses/{house_id}", headers=b)
+        assert _until(wa, "visitor")["name"] == "khach choi"
+        owner, guest = hub.peers[a_id], hub.peers[b_id]
+        client.portal.call(hub.tick)
+        assert guest.visible == {a_id} and owner.visible == {b_id}
+
+        up = client.post("/api/v1/houses/me/floor", headers=b, json={"floor": 1})
+        assert up.status_code == 200 and (guest.house_floor, guest.x) == (1, up.json()["x"]) and owner.house_floor == 0
+        client.portal.call(hub.tick)
+        assert guest.visible == owner.visible == set()
+        wb.send_json({"type": "chat", "text": "Nhà đẹp quá!"})
+        assert _until(wa, "chat")["text"] == "Nhà đẹp quá!" and room not in hub.history
+        # Khách không dùng được kho và thiết bị của chủ nhà
+        assert client.post("/api/v1/houses/me/fixtures/bep_nau/use", headers=b, json={}).json()["error_code"] == "NOT_AT_HOME"
+
+        clock.advance(5)
+        client.put("/api/v1/houses/me/interior", headers=a, json={"ops": [], "lights_on": False})
+        assert _until(wb, "house_changed")["house_id"] == house_id
+
+        clock.advance(5)
+        client.put("/api/v1/houses/me/access", headers=a, json={"access": "private"})
+        _until(wb, "house_closed")
+        assert (guest.scene, guest.x, guest.y) == ("island", 1040, 688) and owner.scene == room
+        wb.send_json({"type": "scene", "scene": room, "x": 208, "y": 432})
+        _until(wb, "house_closed")
+        assert guest.scene == "island"
 
 
 @pytest.mark.usefixtures("empty_house")
@@ -296,7 +392,7 @@ def test_access_validation(client: TestClient, clock: FakeClock, bad: dict) -> N
     a, _ = _own_house(client, clock, "kiem_tra")
     assert client.put("/api/v1/houses/me/access", headers=a, json=bad).status_code == 422
     with client.session_factory() as s:
-        assert s.scalars(select(House)).one().access == "private"
+        assert s.scalars(select(House)).one().access == "friends"
 
 
 @pytest.mark.usefixtures("empty_house")

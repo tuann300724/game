@@ -1,7 +1,7 @@
 """Nghiệp vụ nhà ở: nhà tặng sẵn trên đảo riêng, nâng cấp, kho nội thất, trang trí trong/ngoài, bố cục, lưu bút, thích.
 
 Mỗi người chơi có đúng một căn nhà, đặt ở lô cố định (home_lot) trên đảo riêng của mình.
-Đảo riêng hoàn toàn riêng tư: chỉ chủ nhà vào được (người khác chỉ "ngắm đảo" từ Sảnh chính, xem islands_service).
+Trong nhà: chủ nhà chọn ai vào được (riêng tư / chỉ bạn bè / công khai). Ngoài đảo vẫn chỉ mình chủ đảo lên được.
 
 Mọi thay đổi trong một lần "Lưu" được tính toán và kiểm tra hoàn toàn trong bộ nhớ trước,
 chỉ khi hợp lệ mới ghi xuống database trong cùng một transaction; lỗi ở bất kỳ bước nào → rollback toàn bộ.
@@ -32,6 +32,7 @@ from app.models import (
     User,
 )
 from app.services import character_service, clock
+from app.services.chat_filter import filter_text
 from app.services.errors import GameError
 from app.services.game_data import HOME_MAP, HUB_MAP, GameData, HouseTemplate, get_game_data
 from app.services.house_rules import LayoutError, Spec, compute_beauty, fit_legacy, fit_to_template, room_of, validate_layout
@@ -86,7 +87,7 @@ def ensure_house(db: Session, character: Character) -> House:
             owner_id=character.id, template_id=gift.id, lot_index=None,
             wall_color=d.wall_color.lower(), roof_color=d.roof_color.lower(), fence_style=d.fence_style,
             mailbox_style=d.mailbox_style, sign_text="", floor_style=d.floor_style, wallpaper=d.wallpaper,
-            lighting=d.lighting, lights_on=True, access="private",
+            lighting=d.lighting, lights_on=True, access=d.access,
         )
         db.add(house)
         db.flush()
@@ -166,8 +167,10 @@ def are_friends(db: Session, a: int, b: int) -> bool:
 
 
 def can_view(db: Session, viewer_id: int, house: House) -> bool:
-    """Nhà nằm trên đảo riêng → chỉ chủ nhà vào được."""
-    return house.owner_id == viewer_id
+    """Ai vào được nhà: chủ nhà luôn được, người khác tùy quyền chủ nhà chọn."""
+    if house.owner_id == viewer_id or house.access == "public":
+        return True
+    return house.access == "friends" and are_friends(db, viewer_id, house.owner_id)
 
 
 def _require_view(db: Session, viewer_id: int, house_id: int) -> House:
@@ -175,8 +178,24 @@ def _require_view(db: Session, viewer_id: int, house_id: int) -> House:
     if house is None:
         raise GameError("HOUSE_NOT_FOUND", "Không tìm thấy căn nhà này.", 404)
     if not can_view(db, viewer_id, house):
-        raise GameError("HOUSE_PRIVATE", "Nhà nằm trên đảo riêng của chủ nhà, chỉ chủ nhà vào được.", 403)
+        why = "Nhà này chỉ mở cửa cho bạn bè của chủ nhà." if house.access == "friends" else "Chủ nhà đang đóng cửa, chưa đón khách."
+        raise GameError("HOUSE_PRIVATE", why, 403)
     return house
+
+
+def _evict_guests(db: Session, house: House) -> None:
+    """Quyền vào nhà vừa đổi (gọi sau commit): khách không còn được phép thì mời ra ngoài."""
+    from app.websocket.hub import hub
+
+    hub.evict([cid for cid in hub.guests_in(house.id) if not can_view(db, cid, house)], house.id)
+
+
+def _notify_guests(house: House) -> None:
+    """Nhà vừa đổi nội thất (gọi sau commit): khách đang ở trong tải lại để thấy."""
+    from app.websocket.hub import hub
+
+    if guests := hub.guests_in(house.id):
+        hub.push({"type": "house_changed", "house_id": house.id}, set(guests))
 
 
 def _is_custom_exterior(house: House) -> bool:
@@ -403,6 +422,7 @@ def upgrade_house(db: Session, user: User, x: float, y: float, template_id: str)
     kept, stored = _fit(db, house, target)
     _apply_fit(db, house, target, kept, stored)
     db.commit()
+    _notify_guests(house)
     return {
         "message": f"Đã nâng cấp lên {target.name} (trả {cost} xu)."
                    + (f" {len(stored)} món không vừa đã được cất vào kho." if stored else ""),
@@ -463,10 +483,10 @@ _visits: set[tuple[int, int, str]] = set()
 _visits_lock = threading.Lock()
 
 
-def _first_visit_today(character_id: int, house_id: int) -> bool:
-    """Mỗi căn nhà chỉ tính "thăm nhà" một lần mỗi ngày cho mỗi người (mở đi mở lại không cày được nhiệm vụ)."""
+def _first_visit_today(character_id: int, owner_id: int) -> bool:
+    """Ngắm đảo hay thăm nhà của cùng một người chỉ tính một lần mỗi ngày (mở đi mở lại không cày được nhiệm vụ)."""
     day = clock.utcnow().date().isoformat()
-    key = (character_id, house_id, day)
+    key = (character_id, owner_id, day)
     with _visits_lock:
         if key in _visits:
             return False
@@ -480,9 +500,12 @@ def view_house(db: Session, user: User, house_id: int) -> dict[str, Any]:
     character = character_service.get_character(db, user)
     house = _require_view(db, character.id, house_id)
     notices: list[dict[str, Any]] = []
-    if house.owner_id != character.id and _first_visit_today(character.id, house.id):
+    if house.owner_id != character.id and _first_visit_today(character.id, house.owner_id):
+        from app.websocket.hub import hub
+
         notices = record(db, character.id, "house_visited", 1, tags={"house": str(house.id)})
         db.commit()
+        hub.push({"type": "visitor", "name": character.name}, {house.owner_id})
     return {"house": house_view(db, house, character.id), "notifications": notices}
 
 
@@ -608,6 +631,7 @@ def save_interior(db: Session, user: User, ops: list[dict[str, Any]], settings: 
         recompute_beauty(db, house, list(specs.values()))
         notices = record_max(db, character.id, "beauty_max", house.beauty_score)
         db.commit()
+        _notify_guests(house)
     except Exception:
         db.rollback()
         raise
@@ -708,6 +732,7 @@ def set_access(db: Session, user: User, access: str) -> dict[str, Any]:
     house = _require_house(db, character.id, lock=True)
     house.access = access
     db.commit()
+    _evict_guests(db, house)
     name = next(a.name for a in _data().housing.access_levels if a.id == access)
     return {"message": f"Nhà của bạn giờ ở chế độ: {name}.", "access": access}
 
@@ -787,6 +812,7 @@ def load_layout(db: Session, user: User, slot: int) -> dict[str, Any]:
         sync_containers(db, house.id)
         recompute_beauty(db, house)
         db.commit()
+        _notify_guests(house)
     except Exception:
         db.rollback()
         raise
@@ -823,6 +849,8 @@ def post_guestbook(db: Session, user: User, house_id: int, message: str) -> dict
     max_len = _data().housing.rules.guestbook_max_length
     if not 1 <= len(clean) <= max_len:
         raise GameError("MESSAGE_LENGTH", f"Lời nhắn dài từ 1 đến {max_len} ký tự.", 422)
+    chat = _data().realtime.chat
+    clean = filter_text(clean, chat.banned_words, chat.replacement)[0][:max_len]
     cooldowns.hit("guestbook", character.id)
     db.add(GuestbookEntry(house_id=house.id, author_id=character.id, message=clean, created_at=clock.utcnow()))
     db.commit()
@@ -857,16 +885,30 @@ def set_like(db: Session, user: User, house_id: int, liked: bool) -> dict[str, A
 
 
 # ---------------- Bạn bè (tối giản, phục vụ quyền "chỉ bạn bè") ----------------
+def visit_info(db: Session, viewer_id: int, owner_id: int) -> dict[str, Any] | None:
+    """Nhà của một người và mình có vào được không (None nếu người đó chưa có nhà)."""
+    house = _owned_house(db, owner_id)
+    return {"id": house.id, "can_visit": can_view(db, viewer_id, house)} if house else None
+
+
 def friends(db: Session, user: User) -> dict[str, Any]:
+    from app.websocket.hub import hub
+
     me = character_service.get_character(db, user)
-    rows = db.scalars(select(Friendship).where(or_(Friendship.requester_id == me.id, Friendship.addressee_id == me.id)))
-    names = {c.id: c.name for c in db.scalars(select(Character))}
+    rows = list(db.scalars(select(Friendship).where(or_(Friendship.requester_id == me.id, Friendship.addressee_id == me.id))))
+    ids = {i for f in rows for i in (f.requester_id, f.addressee_id)}
+    names = {c.id: c.name for c in db.scalars(select(Character).where(Character.id.in_(ids)))}
+    houses = {h.owner_id: h for h in db.scalars(select(House).where(House.owner_id.in_(ids)).order_by(House.id.desc()))}
     out: dict[str, list[dict[str, Any]]] = {"friends": [], "incoming": [], "outgoing": []}
     for f in rows:
         other = f.addressee_id if f.requester_id == me.id else f.requester_id
         entry = {"request_id": f.id, "character_id": other, "name": names.get(other, "?")}
         if f.status == "accepted":
-            out["friends"].append(entry)
+            house = houses.get(other)
+            out["friends"].append(entry | {
+                "online": other in hub.peers,
+                "house": {"id": house.id, "can_visit": house.access != "private"} if house else None,
+            })
         elif f.addressee_id == me.id:
             out["incoming"].append(entry)
         else:
@@ -913,4 +955,7 @@ def remove_friend(db: Session, user: User, character_id: int) -> dict[str, Any]:
         (Friendship.requester_id == character_id) & (Friendship.addressee_id == me.id),
     )))
     db.commit()
+    for owner_id in (me.id, character_id):
+        if house := _owned_house(db, owner_id):
+            _evict_guests(db, house)
     return {"message": "Đã xóa khỏi danh sách bạn bè."}

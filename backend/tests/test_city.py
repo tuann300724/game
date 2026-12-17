@@ -211,7 +211,11 @@ def test_salon_saves_to_wardrobe_and_applies(traveler: Traveler, clock: FakeCloc
     traveler.coins(1000)
     tried = traveler.call("POST", f"{API}/shops/salon/try-on", {**traveler.pos, "item_codes": ["hair_style:wavy", "hair_color:silver"]}).json()
     assert (tried["slots"]["hair_style"], tried["hair_color"]) == ("wavy", "#c4cad8") and traveler.owned() == set()
-    traveler.basket("salon", "hair_style:wavy")
+    traveler.basket("salon", "hair_style:bob")
+    traveler.basket("salon", "hair_style:wavy")  # chọn kiểu khác thì thay kiểu trước, và không cầm giỏ trên tay
+    picked = traveler.basket("salon", "hair_color:rose").json()["basket"]
+    assert [(i["code"], i["name"]) for i in picked["items"]] == [("hair_style:wavy", "Xoăn dài"), ("hair_color:rose", "Nhuộm màu hồng khói")]
+    assert picked["held"] is None
     total = traveler.basket("salon", "hair_color:silver").json()["basket"]["total"]
     ch = traveler.checkout("salon").json()["character"]
     assert (ch["hair_style"], ch["hair_color"], ch["coins"]) == ("wavy", "#c4cad8", 1000 - total)

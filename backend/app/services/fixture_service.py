@@ -12,7 +12,7 @@ from app.services.character_service import get_character
 from app.services.errors import GameError
 from app.services.game_data import HOME_MAP, HouseTemplate, get_game_data
 from app.services.house_rules import CELL_PX
-from app.services.house_service import _require_house, _template
+from app.services.house_service import _require_house, _require_view, _template
 from app.services.inventory_service import remove_item
 
 
@@ -32,11 +32,22 @@ def _landing(template: HouseTemplate, floor: int, origin: int) -> tuple[float, f
     return (stairs.x + 0.5) * CELL_PX, (stairs.y + template.fixture_size("stairs")[1] + 0.5) * CELL_PX
 
 
+def _standing_in(db: Session, character: Character) -> tuple[House, Any]:
+    """Căn nhà đang đứng bên trong (nhà mình hoặc nhà đang ghé thăm) và peer realtime."""
+    from app.websocket.hub import hub
+
+    peer = hub.peers.get(character.id)
+    if peer and peer.scene.startswith("house:"):
+        house = _require_view(db, character.id, int(peer.scene.split(":", 1)[1]))
+        return house, peer
+    house = _require_house(db, character.id)
+    return house, _inside(character, house)
+
+
 def change_floor(db: Session, user: User, floor: int) -> dict[str, Any]:
     character = get_character(db, user)
-    house = _require_house(db, character.id)
+    house, peer = _standing_in(db, character)
     template = _template(house.template_id)
-    peer = _inside(character, house)
     if not 0 <= floor < len(template.floors) or len(template.floors) == 1:
         raise GameError("BAD_FLOOR", "Nhà không có tầng này.", 409)
     origin = peer.house_floor if peer else 0

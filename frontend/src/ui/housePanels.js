@@ -75,6 +75,19 @@ export function openLotPanel(gameData, lot, character, hasHouse, onBuy) {
 export function openHouseMenu(gameData, lot, actions) {
   const house = lot.house;
   const tpl = gameData.housing.templates.find((t) => t.id === house.template_id);
+  const levels = gameData.housing.access_levels;
+  const access = levels.map((a) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(a.id === house.access) }, a.name));
+  const mark = (id) => access.forEach((b, i) => {
+    b.classList.toggle('active', levels[i].id === id);
+    b.setAttribute('aria-pressed', String(levels[i].id === id));
+  });
+  access.forEach((b, i) => b.addEventListener('click', async () => {
+    audio.click();
+    access.forEach((x) => { x.disabled = true; });
+    if (await actions.setAccess(levels[i].id)) mark(levels[i].id);
+    access.forEach((x) => { x.disabled = false; });
+  }));
+  mark(house.access);
   openPanel({
     title: `🏠 ${house.sign_text || tpl.name}`,
     content: h(
@@ -98,7 +111,10 @@ export function openHouseMenu(gameData, lot, actions) {
           actions.upgrade();
         }),
       ),
-      h('p', { class: 'hint' }, '🏝️ Nhà nằm trên đảo riêng — chỉ mình bạn vào được. Bạn bè ở Sảnh chính có thể đứng gần bạn và bấm “Ngắm đảo” để xem đảo (chỉ xem).'),
+      h('div', { class: 'section-title' }, 'Ai được vào nhà?'),
+      h('div', { class: 'chip-row', role: 'group', 'aria-label': 'Ai được vào nhà' }, access),
+      btn('👥 Bạn bè', '', () => actions.friends()),
+      h('p', { class: 'hint' }, '🏠 Khách chỉ xem, ngồi nghỉ, trò chuyện, thả tim và viết lưu bút; không mở được kho hay dời đồ của bạn.'),
     ),
   });
 }
@@ -363,8 +379,9 @@ export function placementName(p) {
 /**
  * Bạn bè: danh sách, lời mời, thêm bạn theo tên.
  * @param {(id: number, back: () => void) => void} [onProfile] mở trang cá nhân của một người
+ * @param {(houseId: number) => void} [onVisit] sang thăm nhà
  */
-export async function openFriendsPanel(onProfile) {
+export async function openFriendsPanel(onProfile, onVisit) {
   const panel = openPanel({ title: '👥 Bạn bè', content: h('p', { class: 'empty' }, 'Đang tải…') });
   const render = async () => {
     let data;
@@ -383,7 +400,7 @@ export async function openFriendsPanel(onProfile) {
         toast(err.message, 'error');
       }
     });
-    const row = (f, extra) => h('div', { class: 'friend-row' }, profileLink(f.character_id, f.name, onProfile, () => openFriendsPanel(onProfile)), extra);
+    const row = (f, ...extra) => h('div', { class: 'friend-row' }, profileLink(f.character_id, f.name, onProfile, () => openFriendsPanel(onProfile, onVisit)), ...extra);
     panel.setContent(h('div', {},
       h('div', { class: 'filter-row' }, name, add),
       data.incoming.length ? h('div', { class: 'section-title' }, 'Lời mời đang chờ') : null,
@@ -393,7 +410,12 @@ export async function openFriendsPanel(onProfile) {
       }))),
       h('div', { class: 'section-title' }, `Bạn bè (${data.friends.length})`),
       data.friends.length ? null : h('p', { class: 'empty' }, 'Chưa có bạn nào. Mời hàng xóm làm quen nhé!'),
-      ...data.friends.map((f) => row(f, btn('Xóa', 'btn-small', async () => {
+      ...data.friends.map((f) => row(f,
+        h('span', { class: 'friend-state' }, f.online ? '🟢 Online' : '⚪ Vắng'),
+        f.house?.can_visit
+          ? btn('🏠 Thăm nhà', 'btn-primary btn-small', () => onVisit(f.house.id))
+          : h('span', { class: 'friend-state' }, '🔒 Đóng cửa'),
+        btn('Xóa', 'btn-small', async () => {
         await api.removeFriend(f.character_id);
         render();
       }))),

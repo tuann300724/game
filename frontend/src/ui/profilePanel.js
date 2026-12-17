@@ -175,7 +175,7 @@ let draft = null; // bản đang sửa dở; lỡ đóng cửa sổ thì lần c
 
 /**
  * Mở trang cá nhân.
- * @param {{gameData: object, myId: number, canViewIsland: (id: number) => boolean, viewIsland: (player: {id: number, name: string}) => void}} ctx
+ * @param {{gameData: object, myId: number, canViewIsland: (id: number) => boolean, viewIsland: (player: {id: number, name: string}) => void, visitHouse: (houseId: number) => void}} ctx
  * @param {number} [id] nhân vật cần xem, bỏ trống là trang của mình
  * @param {() => void} [back] mở lại danh sách vừa rời đi
  */
@@ -233,7 +233,10 @@ export function openProfilePanel(ctx, id = ctx.myId, back = null) {
     const island = ctx.canViewIsland(id)
       ? button('🏝️ Ngắm đảo', '', () => ctx.viewIsland({ id, name: p.character.name }))
       : h('span', { class: 'pf-tip' }, '🏝️ Đứng cạnh nhau ở Sảnh chính để ngắm đảo.');
-    return [friend, island];
+    const home = p.house?.can_visit
+      ? button('🏠 Thăm nhà', '', () => ctx.visitHouse(p.house.id))
+      : h('span', { class: 'pf-tip' }, state === 'friend' ? '🔒 Nhà đang đóng cửa.' : '🔒 Nhà chưa mở cửa cho bạn.');
+    return [friend, home, island];
   };
 
   const render = (p, asGuest = false) => {

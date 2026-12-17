@@ -16,6 +16,20 @@ import { lookWith, ownedOptions, wearCard, wearOptions, wearThumb } from './ward
 const fmt = new Intl.NumberFormat('vi-VN');
 const DIRS = ['down', 'left', 'up', 'right'];
 const GENDERS = { female: 'Đồ nữ', male: 'Đồ nam', unisex: 'Nam nữ đều mặc' };
+const HAIR_GENDERS = [{ id: 'male', name: 'Tóc nam' }, { id: 'female', name: 'Tóc nữ' }];
+// Lời ở quầy: salon là làm dịch vụ nên không có giỏ, kệ hàng hay mặc thử
+const SHOP_WORDS = {
+  loading: 'Đang bày hàng…', failed: 'Chưa xem được kệ hàng, thử lại sau nhé.', tabs: 'Quầy hàng', none: 'Hôm nay quầy này chưa bày hàng, mai ghé lại nhé.',
+  picked: '🧺 Giỏ của bạn', empty: 'Giỏ đang trống.', add: 'Bỏ vào giỏ', remove: 'Bỏ ra', removeLabel: 'Bỏ ra khỏi giỏ', clear: 'Trả hết lại kệ', pay: 'Thanh toán',
+  leave: 'Rời tiệm là hủy giỏ.', expired: 'Giỏ đã hết hạn, hàng được trả lại kệ.',
+  tryHint: 'Bấm "Thử" để mặc thử, không mất xu.', untry: 'Cởi ra', untryLabel: 'Cởi', trying: 'Nhân vật mặc thử',
+};
+const SALON_WORDS = {
+  loading: 'Đang lấy bảng giá…', failed: 'Chưa xem được bảng giá, thử lại sau nhé.', tabs: 'Dịch vụ làm tóc', none: 'Chưa có kiểu nào ở mục này.',
+  picked: '💇 Bạn đã chọn', empty: 'Chưa chọn kiểu hay màu tóc nào.', add: 'Chọn', remove: 'Bỏ chọn', removeLabel: 'Bỏ chọn', clear: 'Bỏ chọn hết', pay: 'Làm tóc',
+  leave: 'Rời tiệm là phải chọn lại.', expired: 'Hết giờ giữ giá rồi, bạn chọn lại giúp nhé.',
+  tryHint: 'Bấm "Thử" để xem trước kiểu tóc, không mất xu.', untry: 'Thôi thử', untryLabel: 'Thôi thử', trying: 'Nhân vật với kiểu tóc đang thử',
+};
 const RARITIES = { rare: 'Hiếm', epic: 'Rất hiếm', legendary: 'Huyền thoại' };
 const GEAR = [['insulation', 'Giữ ấm', ''], ['waterproof', 'Chống nước', '%'], ['breathability', 'Thoáng mát', '']];
 
@@ -28,14 +42,19 @@ const GEAR = [['insulation', 'Giữ ấm', ''], ['waterproof', 'Chống nước'
 export function openStorePanel(gameData, shop, ctx) {
   const palette = gameData.character;
   let data = null;
-  let tab = shop.categories[0].id;
+  const words = shop.salon ? SALON_WORDS : SHOP_WORDS;
+  // Salon: mục cắt tóc tách thành nam, nữ; mở sẵn mục hợp với nhân vật
+  const tabs = shop.salon
+    ? [...HAIR_GENDERS, ...shop.categories.filter((c) => c.id !== 'cut'), { id: 'mine', name: 'Tóc của tôi' }]
+    : shop.categories;
+  let tab = shop.salon && ctx.character().gender === 'female' ? 'female' : tabs[0].id;
   let tried = []; // mã các món đang mặc thử
   let fitting = null; // kết quả thử đồ từ server
   let bought = false; // vừa mua quần áo: nhắc về nhà mới thay
   let dir = 0;
   let timer = null;
   let closed = false;
-  const root = h('div', { class: 'store' }, h('p', { class: 'empty' }, 'Đang bày hàng…'));
+  const root = h('div', { class: 'store' }, h('p', { class: 'empty' }, words.loading));
   openPanel({
     title: `${shop.salon ? '✂️' : '🧺'} ${shop.name}`,
     content: root,
@@ -50,6 +69,10 @@ export function openStorePanel(gameData, shop, ctx) {
     const [slot, id] = code.split(':');
     return id ? wearOptions(palette, slot).find((o) => o.id === id) : null;
   };
+  /** Kiểu tóc không ghi giới tính thì hợp cả nam lẫn nữ. */
+  const inTab = (item) => (HAIR_GENDERS.some((g) => g.id === tab)
+    ? item.category === 'cut' && (option(item.code)?.gender ?? tab) === tab
+    : item.category === tab);
   const isOnePiece = (code) => code.startsWith('outfit:') && Boolean(option(code)?.one_piece);
   /** Thêm một món vào danh sách mặc: mỗi chỗ một món, đồ một mảnh và quần thay nhau. */
   const combine = (codes, code) => {
@@ -73,7 +96,7 @@ export function openStorePanel(gameData, shop, ctx) {
       try {
         await load();
       } catch {
-        if (!data) root.replaceChildren(h('p', { class: 'empty' }, 'Chưa xem được kệ hàng, thử lại sau nhé.'));
+        if (!data) root.replaceChildren(h('p', { class: 'empty' }, words.failed));
       }
     } finally {
       root.inert = false;
@@ -135,9 +158,9 @@ export function openStorePanel(gameData, shop, ctx) {
       h('div', { class: 'section-title' }, 'Màu tóc'),
       h('div', { class: 'swatches look-swatches' }, ownedOptions(palette, data.owned, 'hair_color').map((c) => btn('swatch', '', () => change({ hair_color: c.hex }),
         { style: { background: c.hex }, title: c.name, 'aria-label': `Màu tóc: ${c.name}`, 'aria-pressed': String(ch.hair_color === c.hex.toLowerCase()) }))),
-      h('div', { class: 'section-title' }, 'Kiểu tóc'),
-      h('div', { class: 'item-grid' }, ownedOptions(palette, data.owned, 'hair_style').map((o) => wearCard(palette, ch, `hair_style:${o.id}`, o,
-        { on: ch.hair_style === o.id, 'aria-label': `Kiểu tóc: ${o.name}`, onclick: () => change({ hair_style: o.id }) }))));
+      [...HAIR_GENDERS, { id: undefined, name: 'Nam nữ đều hợp' }].map((g) => [g, ownedOptions(palette, data.owned, 'hair_style').filter((o) => o.gender === g.id)])
+        .filter(([, list]) => list.length).flatMap(([g, list]) => [h('div', { class: 'section-title' }, g.name), h('div', { class: 'item-grid' }, list.map((o) => wearCard(palette, ch, `hair_style:${o.id}`, o,
+        { on: ch.hair_style === o.id, 'aria-label': `Kiểu tóc: ${o.name}`, onclick: () => change({ hair_style: o.id }) })))]));
   };
 
   const row = (item) => {
@@ -149,8 +172,8 @@ export function openStorePanel(gameData, shop, ctx) {
     let controls;
     if (wearable && item.owned) controls = h('span', { class: 'store-owned' }, '✓ Đã có');
     else if (wearable) {
-      controls = btn(`btn btn-small${qty ? '' : ' btn-primary'}`, qty ? 'Bỏ ra' : out ? 'Hết hàng' : 'Bỏ vào giỏ', () => setQty(item.code, qty ? 0 : 1),
-        { disabled: !qty && (out || full), 'aria-label': `${qty ? 'Bỏ ra khỏi giỏ' : 'Bỏ vào giỏ'}: ${item.name}` });
+      controls = btn(`btn btn-small${qty ? '' : ' btn-primary'}`, qty ? words.remove : out ? 'Hết hàng' : words.add, () => setQty(item.code, qty ? 0 : 1),
+        { disabled: !qty && (out || full), 'aria-label': `${qty ? words.removeLabel : words.add}: ${item.name}` });
     } else {
       controls = h('div', { class: 'store-qty' },
         btn('btn-qty', '−', () => setQty(item.code, qty - 1), { disabled: !qty, 'aria-label': `Bớt ${item.name}` }),
@@ -162,12 +185,12 @@ export function openStorePanel(gameData, shop, ctx) {
       wearable && gearText(option(item.code)),
       wearable && option(item.code)?.one_piece && 'Đồ một mảnh',
       RARITIES[opt?.rarity],
-      GENDERS[opt?.gender],
+      !shop.salon && GENDERS[opt?.gender],
       opt?.weight_kg && kg(opt.weight_kg),
       item.stock !== null && `Còn ${item.stock} hôm nay`,
       item.locked,
     ].filter(Boolean).join(' · ');
-    return h('div', { class: `shop-row${item.locked ? ' locked' : ''}` },
+    return h('div', { class: `shop-row${item.locked ? ' locked' : ''}${shop.salon ? ' hair-row' : ''}` },
       wearable ? wearThumb(palette, ctx.character(), item.code) : h('img', { src: itemIcon(item.code, gameData), alt: '' }),
       h('div', { class: 'shop-info' },
         h('div', { class: 'shop-name' }, item.name),
@@ -175,14 +198,14 @@ export function openStorePanel(gameData, shop, ctx) {
           item.discount ? [h('s', {}, fmt.format(item.base_price)), h('span', { class: 'store-sale', title: item.discount.name }, `${item.discount.name} −${item.discount.percent}%`)] : null),
         desc ? h('div', { class: 'shop-desc' }, desc) : null),
       wearable && data.shop.fitting_room
-        ? btn('btn btn-small', isTried ? 'Cởi ra' : 'Thử', () => tryOn(isTried ? tried.filter((c) => c !== item.code) : combine(tried, item.code)),
-          { 'aria-pressed': String(isTried), 'aria-label': `${isTried ? 'Cởi' : 'Thử'} ${item.name}` })
+        ? btn('btn btn-small', isTried ? words.untry : 'Thử', () => tryOn(isTried ? tried.filter((c) => c !== item.code) : combine(tried, item.code)),
+          { 'aria-pressed': String(isTried), 'aria-label': `${isTried ? words.untryLabel : 'Thử'} ${item.name}` })
         : null,
       controls);
   };
 
   const fittingBox = () => {
-    const canvas = h('canvas', { class: 'store-avatar', width: 192, height: 224, role: 'img', 'aria-label': fitting ? 'Nhân vật mặc thử' : 'Nhân vật của bạn' });
+    const canvas = h('canvas', { class: 'store-avatar', width: 192, height: 224, role: 'img', 'aria-label': fitting ? words.trying : 'Nhân vật của bạn' });
     const draw = () => {
       const look = lookOf(ctx.character());
       drawChibiPreview(canvas, fitting ? { ...lookWith(look, fitting.slots), hair: fitting.hair_color } : look, DIRS[dir]);
@@ -199,14 +222,14 @@ export function openStorePanel(gameData, shop, ctx) {
           return h('div', { class: b > a ? 'gear-up' : b < a ? 'gear-down' : '' }, `${label}: ${fmt.format(a)}${unit} → ${fmt.format(b)}${unit}`);
         })),
         btn('btn btn-small', 'Thôi thử', () => tryOn([])),
-      ] : data.shop.fitting_room ? h('p', { class: 'shop-desc' }, 'Bấm "Thử" để mặc thử, không mất xu.') : null);
+      ] : data.shop.fitting_room ? h('p', { class: 'shop-desc' }, words.tryHint) : null);
   };
 
   const basketBox = () => {
     const b = data.basket;
     if (!b) {
-      return h('div', { class: 'store-basket' }, h('div', { class: 'section-title' }, '🧺 Giỏ của bạn'),
-        h('p', { class: 'shop-desc' }, bought ? '👕 Đồ mới đã vào túi. Về nhà, mở Túi đồ → Quần áo rồi chạm vào để mặc.' : 'Giỏ đang trống.'));
+      return h('div', { class: 'store-basket' }, h('div', { class: 'section-title' }, words.picked),
+        h('p', { class: 'shop-desc' }, bought ? '👕 Đồ mới đã vào túi. Về nhà, mở Túi đồ → Quần áo rồi chạm vào để mặc.' : words.empty));
     }
     const short = b.total - ctx.character().coins;
     const { load } = vitals.current;
@@ -216,26 +239,26 @@ export function openStorePanel(gameData, shop, ctx) {
     const left = h('span', { class: 'shop-desc' });
     const tick = () => {
       const sec = Math.max(0, Math.ceil((Date.parse(b.expires_at) - serverNow()) / 1000));
-      left.textContent = `Giữ giá thêm ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}. Rời tiệm là hủy giỏ.`;
+      left.textContent = `Giữ giá thêm ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}. ${words.leave}`;
       if (sec) return;
       clearInterval(timer);
-      toast('Giỏ đã hết hạn, hàng được trả lại kệ.', 'info', 2600);
+      toast(words.expired, 'info', 2600);
       act(load);
     };
     timer = setInterval(tick, 1000);
     tick();
     return h('div', { class: 'store-basket' },
-      h('div', { class: 'section-title' }, `🧺 Giỏ của bạn (${b.count}/${data.max_items})`),
+      h('div', { class: 'section-title' }, shop.salon ? words.picked : `${words.picked} (${b.count}/${data.max_items})`),
       h('ul', {}, b.items.map((i) => h('li', {},
         h('span', {}, i.name, i.quantity > 1 ? ` ×${i.quantity}` : ''),
         h('span', {}, fmt.format(i.price * i.quantity)),
-        btn('store-remove', '✕', () => setQty(i.code, 0), { 'aria-label': `Bỏ ${i.name} khỏi giỏ` })))),
+        btn('store-remove', '✕', () => setQty(i.code, 0), { 'aria-label': `${words.removeLabel}: ${i.name}` })))),
       goods ? h('span', { class: `shop-desc${b.weight > free ? ' gear-down' : ''}` }, `Hàng nặng ${kg(b.weight)}, balo còn chứa được ${kg(free)}.`) : null,
       left,
-      btn('btn btn-primary btn-block', short > 0 ? `Thiếu ${fmt.format(short)} xu` : `${shop.salon ? 'Làm tóc' : 'Thanh toán'} · ${fmt.format(b.total)} xu`, () => pay(false), { disabled: short > 0 }),
+      btn('btn btn-primary btn-block', short > 0 ? `Thiếu ${fmt.format(short)} xu` : `${words.pay} · ${fmt.format(b.total)} xu`, () => pay(false), { disabled: short > 0 }),
       goods ? btn('btn btn-small btn-block', `🚚 Gửi về nhà · ${fmt.format(sent)} xu`, () => pay(true), { disabled: sent > ctx.character().coins }) : null,
       goods ? h('span', { class: 'shop-desc' }, `Gồm phí giao ${fmt.format(b.delivery_fee)} xu, hàng vào thẳng tủ kho.`) : null,
-      btn('btn btn-small btn-block', 'Trả hết lại kệ', () => act(async () => {
+      btn('btn btn-small btn-block', words.clear, () => act(async () => {
         data.basket = (await api.cancelBasket()).basket;
         ctx.setBasket(null);
       })));
@@ -243,7 +266,7 @@ export function openStorePanel(gameData, shop, ctx) {
 
   function render() {
     clearInterval(timer);
-    const shown = data.items.filter((i) => i.category === tab);
+    const shown = data.items.filter(inTab);
     const focus = document.activeElement?.getAttribute('aria-label');
     const body = root.parentElement;
     const scroll = body?.scrollTop;
@@ -252,12 +275,12 @@ export function openStorePanel(gameData, shop, ctx) {
         h('div', { class: 'shop-coins' }, h('span', { class: 'coin-icon', 'aria-hidden': 'true' }), `${fmt.format(ctx.character().coins)} xu`),
         fittingBox(), basketBox(), bagBox()),
       h('section', { class: 'store-main' },
-        h('div', { class: 'bag-tabs', role: 'tablist', 'aria-label': 'Quầy hàng' }, [...data.shop.categories, ...(shop.salon ? [{ id: 'mine', name: 'Tóc của tôi' }] : [])].map((c) => btn('bag-tab', c.name, () => {
+        h('div', { class: 'bag-tabs', role: 'tablist', 'aria-label': words.tabs }, tabs.map((c) => btn('bag-tab', c.name, () => {
           tab = c.id;
           render();
         }, { role: 'tab', 'aria-selected': String(tab === c.id) }))),
         data.advice ? h('p', { class: 'store-advice' }, `💬 ${data.advice.text}`) : null,
-        tab === 'mine' ? myHair() : h('div', { class: 'shop-list' }, shown.length ? shown.map(row) : h('p', { class: 'empty' }, 'Hôm nay quầy này chưa bày hàng, mai ghé lại nhé.'))));
+        tab === 'mine' ? myHair() : h('div', { class: 'shop-list' }, shown.length ? shown.map(row) : h('p', { class: 'empty' }, words.none))));
     if (body) body.scrollTop = scroll;
     if (focus) [...root.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === focus)?.focus({ preventScroll: true });
   }

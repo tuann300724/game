@@ -63,7 +63,7 @@ Không có lỗi JavaScript nào trong console khi chơi thử. Game giữ 60 h�
 | Chức năng | Đã có | Còn thiếu |
 |---|---|---|
 | Chặt cây, đào mỏ | Số liệu thể lực (5 và 6) | Toàn bộ gameplay |
-| Thăm nhà người khác | API, giao diện, quyền riêng tư, lưu bút, lượt thích | Server chỉ cho chủ nhà vào (`can_view`) |
+| Thăm nhà người khác | Vào nhà theo quyền riêng tư (mặc định bạn bè), thấy nhau, chat, lưu bút, lượt thích | Lên đảo ngoài trời của bạn, danh sách nhà công khai để khám phá |
 | Mua lô đất | Giao diện cũ | Không dùng nữa, nên gỡ |
 | NPC | 3 NPC, nhiệm vụ ngày, câu chào | Tình cảm, hội thoại, cốt truyện |
 | Lò Rèn, Bưu Điện, Thư Viện, Thú Cưng | Tòa nhà, chủ quán | Chức năng đúng với tên gọi |
@@ -264,9 +264,9 @@ Phase 0 ──► Phase 1 ──► Phase 2 ──► Phase 5 ──► Phase 6
 
 **Mục tiêu:** chơi cùng bạn có ý nghĩa. Làm được ngay sau Phase 0.
 
-- [ ] **P4-1** Mở thăm nhà: sửa `can_view` theo quyền riêng tư, thêm lối vào từ danh sách bạn. **Cần quyết định Q2.**
-- [ ] **P4-2** Bật lại sổ lưu bút và lượt thích (đã có sẵn).
-- [ ] **P4-3** Trạng thái online trong danh sách bạn.
+- [x] **P4-1** Mở thăm nhà: sửa `can_view` theo quyền riêng tư, thêm lối vào từ danh sách bạn. **Cần quyết định Q2.** *(xong 17/12/2026)*
+- [x] **P4-2** Bật lại sổ lưu bút và lượt thích (đã có sẵn). *(xong 17/12/2026)*
+- [x] **P4-3** Trạng thái online trong danh sách bạn. *(xong 17/12/2026)*
 - [ ] **P4-4** Bưu Điện: gửi thư, kèm quà sau khi có giới hạn chống lạm dụng.
 - [ ] **P4-5** Chat riêng, dùng chung bộ lọc từ.
 - [ ] **P4-6** Công cụ kiểm duyệt: báo cáo, chặn người chơi.

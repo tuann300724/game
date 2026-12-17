@@ -20,7 +20,7 @@
     "floor_style": "go_sang",
     "wallpaper": "kem_tron",
     "lighting": "am_ap",
-    "access": "private"
+    "access": "friends"
   },
   "starting_furniture": [
     {"furniture_id": "hom_go", "floor": 0, "layer": "floor", "x": 0, "y": 8},

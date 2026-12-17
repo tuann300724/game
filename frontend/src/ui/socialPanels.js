@@ -28,7 +28,7 @@ const QUEST_HINTS = {
   ban_nong_san: 'Mang nông sản tới Tạp Hóa Làng ở Làng Bông Gòn để bán.',
   kiem_300_xu: 'Bán cá tại Tiệm Cá hoặc bán nông sản tại Tạp Hóa Làng để kiếm xu.',
   mua_noi_that: 'Ghé Xưởng Mộc ở Làng Bông Gòn để mua 1 món nội thất cho nhà.',
-  tham_nha: 'Đứng gần cư dân khác tại Quảng trường Sảnh Chính và bấm "Ngắm đảo".',
+  tham_nha: 'Mở danh sách bạn bè rồi bấm "Thăm nhà", hoặc đứng gần cư dân khác ở Sảnh Chính và bấm "Ngắm đảo".',
   tro_chuyen: 'Mở khung chat góc dưới trái và gửi 3 lời chào tới mọi người trong khu.',
 };
 

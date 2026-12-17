@@ -11,7 +11,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Achievement, Character, CharacterProfile, CollectionEntry, Friendship, House, PondFish, QuestProgress, User
-from app.services import character_service
+from app.services import character_service, house_service
 from app.services.chat_filter import clean_text, filter_text
 from app.services.errors import GameError
 from app.services.game_data import get_game_data
@@ -126,6 +126,7 @@ def _view(db: Session, character: Character, viewer_id: int, own: bool) -> dict[
                          for a in data.achievements.achievements if a.id in unlocked],
         } if shown("achievements") else None,
         "relation": _relation(db, viewer_id, character.id),
+        "house": house_service.visit_info(db, viewer_id, character.id),
     }
     if own:
         out["exp"] = {"value": character.exp, "to_next": data.leveling.exp_to_next(character.level)}
