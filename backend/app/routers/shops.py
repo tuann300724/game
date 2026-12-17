@@ -11,7 +11,7 @@ from app.database import get_db
 from app.models import User
 from app.routers.deps import rate_limit_user
 from app.schemas.actions import PositionedAction
-from app.services import basket_service, character_service, clock
+from app.services import basket_service, character_service, clock, shop_service
 
 router = APIRouter(prefix="/shops", tags=["Cửa hàng"])
 
@@ -43,6 +43,12 @@ def list_shops(_: User = Depends(rate_limit_user("basket"))) -> dict[str, Any]:
 @router.delete("/basket")
 def cancel_basket(user: User = Depends(rate_limit_user("basket")), db: Session = Depends(get_db)) -> dict[str, Any]:
     return {"ok": True, **basket_service.cancel(db, user)}
+
+
+@router.get("/{shop_id}/shelf")
+def view_shelf(shop_id: str, user: User = Depends(rate_limit_user("basket")), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Tiệm đồ câu và nhà hàng: hàng bày hôm nay và giá thu mua cá đang có."""
+    return {"ok": True, **shop_service.shelf(db, user, shop_id)}
 
 
 @router.get("/{shop_id}")

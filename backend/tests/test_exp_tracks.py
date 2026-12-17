@@ -168,7 +168,7 @@ def test_old_player_keeps_levels_and_sees_what_is_next(player) -> None:
     assert (ch["level"], ch["exp"], fishing["level"], fishing["exp"]) == (12, 34, 5, 56)
     assert {b["id"]: b["percent"] for b in fishing["benefits"]} == {"stamina_less": 12, "bite_faster": 8}
     assert {b["id"]: b["percent"] for b in fishing["next_benefits"]} == {"stamina_less": 14.4, "bite_faster": 9.6}
-    assert fishing["next_unlock"] == {"level": 6, "names": ["Cần Bạc Lấp Lánh"]}
+    assert fishing["next_unlock"] == {"level": 6, "names": ["Cần Carbon", "Mồi Cá Nhỏ", "Mồi Giả Lông Vũ"]}
     assert farming["name"] == "Trồng cây & hoa" and farming["next_benefits"] is None and farming["next_unlock"] is None
     assert [b["percent"] for b in ch["total"]["benefits"]] == [11]
     profile = client.get("/api/v1/profiles/me", headers=headers).json()["profile"]

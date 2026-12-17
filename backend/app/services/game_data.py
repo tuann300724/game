@@ -17,6 +17,18 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, PrivateAttr, ValidationError, field_validator, model_validator
 
 from app.config import get_settings
+from app.services.angling_config import (
+    ContestConfig,
+    DifficultyRules,
+    FishArea,
+    FreshnessRules,
+    PityRules,
+    RodCraft,
+    TackleDef,
+    TensionRules,
+    TreasureDef,
+    Water,
+)
 from app.services.sea_config import SeaConfig, ZonesConfig
 from app.services.vitals_config import (
     ClimateConfig,
@@ -408,7 +420,8 @@ class EnvironmentConfig(BaseModel):
 
 
 # ---------- fish.json ----------
-Rarity = Literal["common", "rare", "legendary"]
+Rarity = Literal["common", "rare", "epic", "legendary"]
+RareTier = Literal["rare", "epic", "legendary"]
 
 
 class FishingRules(BaseModel):
@@ -416,6 +429,12 @@ class FishingRules(BaseModel):
     min_reel_seconds: float = Field(ge=0)
     max_reel_seconds: float = Field(gt=0)
     weather_bonus: float = Field(ge=1)
+    season_bonus: float = Field(ge=1)
+    off_season_mult: float = Field(gt=0, le=1)
+    bait_match_mult: float = Field(ge=1)
+    treasure_chance: float = Field(ge=0, lt=1)
+    pity: PityRules
+    price_by_size: tuple[float, float]  # hệ số giá của con nhỏ nhất và con to nhất trong loài
 
 
 class RarityDef(BaseModel):
@@ -443,6 +462,8 @@ class MinigamePhysics(BaseModel):
 
 class FishingLocation(BaseModel):
     name: str
+    water: Water
+    depth: float = Field(gt=0)  # mét nước ở đây
     tiles: list[str] = Field(default_factory=list)  # trống: bản đồ tự khai báo ô nào là địa điểm này (fish_locations)
     minigame: MinigameParams
 
@@ -459,6 +480,13 @@ class RodDef(BaseModel):
     durability: int = Field(ge=1)  # số lần quăng tới khi gãy
     repair_cost: int = Field(ge=0)  # sửa từ 0 tới đầy; sửa dở trả theo phần đã mòn
     line_color: str
+    water: list[Water] = Field(min_length=1)  # hợp nước ngọt / nước mặn
+    pull_kg: float = Field(gt=0)
+    sensitivity: float = Field(ge=0, le=1)
+    max_depth: float = Field(gt=0)
+    reel_speed: float = Field(gt=0)
+    desc: str = ""
+    craft: RodCraft | None = None  # chỉ chế tạo, không tiệm nào bán
 
     def repair_price(self, durability: int) -> int:
         return math.ceil(self.repair_cost * (self.durability - durability) / self.durability)
@@ -473,7 +501,7 @@ class CastingRules(BaseModel):
     far_rare_mult: float = Field(ge=1)
     low_durability: float = Field(gt=0, lt=1)  # còn dưới mức này thì cảnh báo
     bait_fill_to: int = Field(ge=1)  # nút "Mua đầy" mua cho tới khi có từng này
-    max_bonus: dict[Literal["rare", "legendary"], float]  # trần của cần × mồi × quăng xa
+    max_bonus: dict[RareTier, float]  # trần của cần × mồi × quăng xa
 
 
 class BaitDef(BaseModel):
@@ -482,9 +510,10 @@ class BaitDef(BaseModel):
     price: int = Field(ge=0)
     required_fishing_level: int = Field(ge=1)
     bite_faster: float = Field(ge=0, lt=1)
-    rarity_bonus: dict[Literal["rare", "legendary"], float]
+    rarity_bonus: dict[RareTier, float]
     color: str
     glow: bool = False
+    desc: str = ""
 
     @property
     def item_code(self) -> str:
@@ -506,11 +535,19 @@ class FishDef(BaseModel):
     locations: list[str] = Field(min_length=1)
     hours: list[tuple[float, float]] = Field(min_length=1)
     weather: list[Literal["sunny", "rain"]]
+    depth: tuple[float, float]  # mét; cần với tới depth[0] mới câu được
+    seasons: list[Season] = Field(default_factory=list)  # mùa hay gặp hơn; trống = quanh năm như nhau
+    baits: list[str] = Field(min_length=1)  # mồi ưa thích
+    difficulty: float = Field(ge=1, le=10)
     price: int = Field(ge=0)
     exp: int = Field(ge=0)
-    size: tuple[float, float]
-    min_rod_level: int = Field(ge=1)
+    size: tuple[float, float]  # dài (cm)
+    kg: tuple[float, float]
     color: str
+    desc: str
+    needs_fog: bool = False  # chỉ xuất hiện khi khu đang có sương mù
+    drop: str | None = None  # vật phẩm rơi kèm
+    min_rod_level: int = 1  # tính từ depth: cần thấp nhất với tới loài này
 
 
 class FishConfig(BaseModel):
@@ -518,6 +555,12 @@ class FishConfig(BaseModel):
     minigame_physics: MinigamePhysics
     rarities: dict[Rarity, RarityDef]
     locations: dict[str, FishingLocation]
+    difficulty: DifficultyRules
+    tension: TensionRules
+    freshness: FreshnessRules
+    areas: list[FishArea]
+    treasures: list[TreasureDef]
+    tackle: list[TackleDef]
     casting: CastingRules
     free_help: FreeHelp
     baits: list[BaitDef] = Field(min_length=1)
@@ -543,9 +586,25 @@ class FishConfig(BaseModel):
             for start, end in f.hours:
                 if not (0 <= start <= 24 and 0 <= end <= 24):
                     raise ValueError(f"Cá {f.id}: giờ không hợp lệ")
-            if f.min_rod_level > len(self.rods):
-                raise ValueError(f"Cá {f.id}: min_rod_level vượt số cấp cần câu")
+            reach = [r.level for r in self.rods if r.max_depth >= f.depth[0]]
+            if not reach or f.depth[0] > f.depth[1]:
+                raise ValueError(f"Cá {f.id}: độ sâu không hợp lệ hoặc không cần nào với tới")
+            f.min_rod_level = min(reach)
+            if bad := [loc for loc in f.locations if self.locations[loc].depth < f.depth[0]]:
+                raise ValueError(f"Cá {f.id}: sống sâu hơn đáy của {bad}")
+            if not (0 < f.kg[0] < f.kg[1]) or not (0 < f.size[0] < f.size[1]):
+                raise ValueError(f"Cá {f.id}: khoảng cân nặng hoặc chiều dài không hợp lệ")
+            if bad := set(f.baits) - set(self.baits_by_id()):
+                raise ValueError(f"Cá {f.id}: mồi không tồn tại {sorted(bad)}")
+        if bad := {loc for a in self.areas for loc in a.locations} ^ set(self.locations):
+            raise ValueError(f"areas phải chia đủ mọi địa điểm câu: {sorted(bad)}")
         return self
+
+    def tackle_by_id(self) -> dict[str, TackleDef]:
+        return {t.id: t for t in self.tackle}
+
+    def treasure_by_id(self) -> dict[str, TreasureDef]:
+        return {t.id: t for t in self.treasures}
 
     def rod(self, level: int) -> RodDef:
         return self.rods[max(1, min(level, len(self.rods))) - 1]
@@ -819,6 +878,7 @@ class CatalogEntry(BaseModel):
     category: str
     price: int | None = Field(default=None, ge=1)  # trống = giá mua gốc của vật phẩm
     daily_stock: int | None = Field(default=None, ge=1)  # trống = không giới hạn; chung cho cả server, đầy lại mỗi ngày
+    rotating: bool = False  # hàng luân phiên: mỗi ngày tiệm chỉ bày daily_items món trong số này
 
 
 class SeasonDiscount(BaseModel):
@@ -829,11 +889,23 @@ class SeasonDiscount(BaseModel):
     codes: list[str] = Field(default_factory=list)
 
 
+class WantedRules(BaseModel):
+    """Nhà hàng: mỗi ngày chỉ mua vài loài nhưng trả giá cao."""
+
+    species: int = Field(ge=1)
+    mult: float = Field(ge=1)
+    min_freshness: float = Field(ge=0, le=1)
+
+
 class ShopDef(BaseModel):
     id: str = Field(max_length=32)
     name: str
     building: str
-    buys_categories: list[Literal["fish", "crop"]] = Field(default_factory=list)
+    buys_categories: list[Literal["fish", "crop", "treasure"]] = Field(default_factory=list)
+    buy_mult: dict[Water, float] = Field(default_factory=dict)  # hệ số thu mua cá nước ngọt / mặn
+    price_swing: float = Field(default=0, ge=0, lt=0.5)  # giá bán và thu mua lên xuống tối đa chừng này mỗi ngày
+    wanted: WantedRules | None = None
+    services: bool = False  # quán vẫn phục vụ ăn uống như trước, thu mua ở nút riêng
     # Khung cửa hàng chung (giỏ hàng, thử đồ)
     categories: list[ShopCategory] = Field(default_factory=list)
     catalog: list[CatalogEntry] = Field(default_factory=list)
@@ -843,7 +915,8 @@ class ShopDef(BaseModel):
     daily_items: int | None = Field(default=None, ge=1)  # mỗi ngày bày luân phiên chừng này món
     salon: bool = False  # làm tóc: thanh toán xong đổi kiểu/màu tóc ngay
     # Tiệm có giao diện riêng từ các giai đoạn trước
-    sells_rods: bool = False
+    sells_rods: bool = False  # bảng đồ câu: cần, mồi, phụ kiện lấy từ catalog
+    repairs_rods: bool = False
     sells_bags: bool = False  # nâng cấp balo
     sells_furniture: bool = False
     sells_medicine: bool = False
@@ -928,6 +1001,7 @@ class FurnitureDef(BaseModel):
     min_level: int = Field(ge=1)
     rooms: list[RoomType] | None = None  # đồ chuyên dụng: chỉ đặt ở các loại phòng này
     outdoor: bool = False  # để được ngoài ban công
+    found_only: bool = False  # chỉ vớt được khi câu cá, Xưởng Mộc không bán
 
     @model_validator(mode="after")
     def _check(self) -> "FurnitureDef":
@@ -1485,8 +1559,14 @@ class DeliveryRules(BaseModel):
     fee_per_kg: float = Field(ge=0)
 
 
+class BigFishStack(BaseModel):
+    from_kg: float = Field(gt=0)
+    stack: int = Field(ge=1)
+
+
 class CarryConfig(BaseModel):
     stack_size: int = Field(ge=1)
+    big_fish_stacks: list[BigFishStack] = Field(default_factory=list)  # cá to chiếm nhiều ô hơn
     load: LoadRules
     backpacks: list[Backpack] = Field(min_length=1)
     delivery: DeliveryRules
@@ -1506,17 +1586,25 @@ class CarryConfig(BaseModel):
     def backpack(self, level: int) -> Backpack:
         return self.backpacks[min(max(level, 1), len(self.backpacks)) - 1]
 
+    def stack_of(self, code: str) -> int:
+        """Một ô chứa được bao nhiêu món này."""
+        if not code.startswith(("fish_", BIG_FISH)):
+            return self.stack_size
+        kg = self.weights_kg.get(code, 0)
+        return min([self.stack_size, *(s.stack for s in self.big_fish_stacks if kg >= s.from_kg)])
+
     def measure(self, contents: dict[str, int]) -> tuple[float, int]:
-        """(tổng kg, số ô đã dùng). Mỗi ô chứa tối đa stack_size món cùng loại."""
+        """(tổng kg, số ô đã dùng). Mỗi ô chứa tối đa stack_of món cùng loại."""
         kg = sum(self.weights_kg.get(code, 0) * qty for code, qty in contents.items())
-        return round(kg, 3), sum(math.ceil(qty / self.stack_size) for qty in contents.values())
+        return round(kg, 3), sum(math.ceil(qty / self.stack_of(code)) for code, qty in contents.items())
 
     def room_for(self, contents: dict[str, int], code: str, max_kg: float, max_slots: int) -> int:
         """Còn nhận thêm được bao nhiêu món này, theo cả khối lượng lẫn số ô."""
         kg, slots = self.measure(contents)
         have = contents.get(code, 0)
-        spare = -have % self.stack_size
-        by_slot = spare + max(0, max_slots - slots) * self.stack_size
+        stack = self.stack_of(code)
+        spare = -have % stack
+        by_slot = spare + max(0, max_slots - slots) * stack
         return max(0, min(by_slot, math.floor((max_kg - kg) / self.weights_kg[code] + 1e-6)))
 
 
@@ -1663,12 +1751,13 @@ class CityLifeConfig(BaseModel):
 class ItemDef(BaseModel):
     code: str
     name: str
-    category: Literal["fish", "crop", "seed", "medicine", "bait"]
+    category: Literal["fish", "crop", "seed", "medicine", "bait", "treasure"]
     ref_id: str
     sell_price: int
     buy_price: int | None
     color: str
     weight: float = 0  # kg, từ items.json
+    stack: int = 50  # số món mỗi ô
 
 
 def _build_items(fish: FishConfig, crops: CropsConfig, medicines: MedicinesConfig, pond: PondConfig) -> dict[str, ItemDef]:
@@ -1686,6 +1775,10 @@ def _build_items(fish: FishConfig, crops: CropsConfig, medicines: MedicinesConfi
     for b in fish.baits:
         items[b.item_code] = ItemDef(code=b.item_code, name=b.name, category="bait", ref_id=b.id,
                                      sell_price=0, buy_price=b.price, color=b.color)
+    for t in fish.treasures:
+        if t.kind == "item":
+            items[f"treasure_{t.id}"] = ItemDef(code=f"treasure_{t.id}", name=t.name, category="treasure", ref_id=t.id,
+                                                sell_price=t.price, buy_price=None, color=t.color)
     for m in medicines.medicines:
         items[f"med_{m.id}"] = ItemDef(code=f"med_{m.id}", name=m.name, category="medicine", ref_id=m.id,
                                        sell_price=0, buy_price=m.price, color=m.color)
@@ -1696,7 +1789,7 @@ _FILES = (
     "character", "actions", "leveling", "world", "home_island", "environment", "skills", "fish", "crops", "shops",
     "furniture", "housing", "house_templates", "realtime", "npcs", "quests", "achievements",
     "stamina_costs", "vitals", "climate", "illnesses", "medicines", "items",
-    "city", "city_life", "clothing", "travel", "pond", "jobs", "profile", "zone_maps", "zones", "sea",
+    "city", "city_life", "clothing", "travel", "pond", "jobs", "profile", "zone_maps", "zones", "sea", "rods", "contests",
 )
 
 
@@ -1734,7 +1827,12 @@ class GameData:
             self.islands = IslandsConfig.model_validate(raw["home_island"].get("rules", {}))
             self.environment = EnvironmentConfig.model_validate(raw["environment"])
             self.skills = SkillsConfig.model_validate(raw["skills"])
+            # rods.json tách riêng cho dễ chỉnh, nhưng trong code cần câu vẫn là một phần của số liệu câu cá
+            raw["fish"] |= {"rods": raw["rods"]["rods"], "tackle": raw["rods"]["tackle"]}
             self.fish = FishConfig.model_validate(raw["fish"])
+            for f in raw["fish"]["fish"]:
+                f["min_rod_level"] = self.fish.fish_by_id()[f["id"]].min_rod_level
+            self.contests = ContestConfig.model_validate(raw["contests"])
             self.crops = CropsConfig.model_validate(raw["crops"])
             self.shops = ShopsConfig.model_validate(raw["shops"])
             self.furniture = FurnitureConfig.model_validate(raw["furniture"])
@@ -1771,6 +1869,7 @@ class GameData:
             self.carry.weights_kg[f"{BIG_FISH}{f.id}"] = self.carry.weights_kg[f"fish_{f.id}"]
         for code, item in self.items.items():
             item.weight = self.carry.weights_kg[code]
+            item.stack = self.carry.stack_of(code)
         self.wear: dict[str, ChoiceOption] = {
             f"{slot}:{o.id}": o for slot in WEAR_SLOTS for o in self.character.wear_options(slot)
         } | {f"{DYE_PREFIX}{d.id}": ChoiceOption(id=d.id, name=f"Nhuộm màu {d.name[0].lower()}{d.name[1:]}", icon="🎨") for d in self.character.all_dyes}
@@ -1858,12 +1957,17 @@ class GameData:
             if not any(m.building_door(shop.building) for m in self.maps.values()):
                 raise GameDataError(f"Cửa hàng {shop.id}: không có tòa nhà '{shop.building}' trên bản đồ nào")
             for e in shop.catalog:
+                if e.code.startswith(("rod:", "tackle:")):
+                    if not shop.sells_rods or self.gear_of(e.code) is None:
+                        raise GameDataError(f"Cửa hàng {shop.id}: không có món '{e.code}' hoặc tiệm không bán đồ câu")
+                    continue
                 item = self.items.get(e.code)
                 if item is None and e.code not in self.wear:
                     raise GameDataError(f"Cửa hàng {shop.id}: không có món '{e.code}'")
                 if e.price is None and (item is None or item.buy_price is None):
                     raise GameDataError(f"Cửa hàng {shop.id}: món '{e.code}' thiếu giá")
         self._check_zones()
+        self._check_angling()
         for town in (HUB_MAP, CITY_MAP, HARBOR_MAP):
             if not any(s.sells_medicine and self.shop_map(s) == town for s in self.shops.shops):
                 raise GameDataError(f"shops.json: bản đồ '{town}' cần một tiệm bán thuốc (sells_medicine)")
@@ -1926,6 +2030,32 @@ class GameData:
             if z.min_rod_level > len(self.fish.rods) or z.min_boat_tier > max(b.tier for b in self.sea.boats):
                 raise GameDataError(f"zones.json: {z.id} đòi cần câu hoặc thuyền không tồn tại")
 
+    def gear_of(self, code: str) -> RodDef | TackleDef | None:
+        """Cần hoặc phụ kiện theo mã trên kệ: rod:3, tackle:line_1. Cần chỉ chế tạo thì không bán."""
+        kind, _, key = code.partition(":")
+        if kind == "tackle":
+            return self.fish.tackle_by_id().get(key)
+        rod = next((r for r in self.fish.rods if str(r.level) == key), None) if kind == "rod" else None
+        return rod if rod and rod.craft is None else None
+
+    def _check_angling(self) -> None:
+        """Phần thưởng, nguyên liệu, báu vật phải trỏ tới món có thật; cá nào cũng câu được ở mọi mùa."""
+        known = set(self.items)
+        for rod in self.fish.rods:
+            if rod.craft and (set(rod.craft.items) - known or not any(s.id == rod.craft.shop for s in self.shops.shops)):
+                raise GameDataError(f"rods.json: {rod.name} cần nguyên liệu hoặc tiệm không tồn tại")
+        if bad := [f.id for f in self.fish.fish if f.drop and f.drop not in known]:
+            raise GameDataError(f"fish.json: vật rơi kèm không tồn tại: {bad}")
+        furniture = self.furniture.by_id()
+        if bad := [i for t in self.fish.treasures for i in t.furniture if i not in furniture]:
+            raise GameDataError(f"fish.json: nội thất vớt được không tồn tại: {bad}")
+        areas = {a.id for a in self.fish.areas}
+        for t in self.contests.themes:
+            if set(t.areas) - areas or set(t.locations) - set(self.fish.locations):
+                raise GameDataError(f"contests.json: chủ đề {t.id} có khu hoặc địa điểm lạ")
+        if bad := {c for p in self.contests.prizes for c in p.items} - known:
+            raise GameDataError(f"contests.json: phần thưởng không tồn tại: {sorted(bad)}")
+
     def fishing_location(self, world: WorldConfig, tile: str | None) -> str | None:
         """Địa điểm câu của một ô nước trên bản đồ này."""
         if world.fish_locations:
@@ -1958,8 +2088,13 @@ class GameData:
             "fish": {
                 "reach_px": self.fish.config.reach_px,
                 "rarities": self.raw["fish"]["rarities"],
-                "locations": {k: {"name": v.name, "tiles": v.tiles} for k, v in self.fish.locations.items()},
+                "locations": {k: {"name": v.name, "tiles": v.tiles, "water": v.water, "depth": v.depth} for k, v in self.fish.locations.items()},
+                "areas": self.raw["fish"]["areas"],
+                "treasures": self.raw["fish"]["treasures"],
+                "freshness": self.raw["fish"]["freshness"],
                 "rods": self.raw["fish"]["rods"],
+                "tackle": self.raw["fish"]["tackle"],
+                "tackle_kinds": self.raw["rods"]["tackle_kinds"],
                 "baits": self.raw["fish"]["baits"],
                 "casting": self.raw["fish"]["casting"],
                 "free_help": self.raw["fish"]["free_help"],

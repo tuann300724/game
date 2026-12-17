@@ -342,7 +342,7 @@ export function openFurnitureShop(gameData, ctx) {
     const ch = ctx.character();
     const storage = ctx.storage();
     coins.replaceChildren(h('span', { class: 'coin-icon', 'aria-hidden': 'true' }), `${fmt.format(ch.coins)} xu`);
-    const items = fc.items.filter((f) =>
+    const items = fc.items.filter((f) => !f.found_only &&
       (filter.category === 'all' || f.category === filter.category) &&
       (filter.style === 'all' || f.style === filter.style) &&
       (filter.rarity === 'all' || f.rarity === filter.rarity) &&

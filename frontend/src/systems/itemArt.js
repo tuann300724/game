@@ -1,5 +1,5 @@
 // Hình vật phẩm pixel 24×24: cá (mỗi loài một dáng), nông sản, túi hạt giống, thuốc, cần câu.
-// Cá mới trong data/fish.json chưa có hình riêng thì dùng dáng cá thường với màu của loài đó.
+// Kèm mồi, phụ kiện câu và báu vật vớt được. Cá mới trong data/fish.json chưa có hình riêng thì dùng dáng cá thường với màu của loài đó.
 import { Pix, mix, ramp } from './pixelKit.js';
 
 export const ITEM = 24;
@@ -335,6 +335,150 @@ const FISH = {
   },
 };
 
+/** Rùa nhìn nghiêng: mai tròn, đầu bên phải. mark(x, y) trả màu hoa văn trên mai. */
+function turtle(p, shell, skin, mark) {
+  const s = ramp(skin);
+  const k = { ...s, h: s.l };
+  p.ball(20, 11.5, 3.2, 3, k, false);
+  for (const [x, y] of [[6, 18], [16, 18], [4, 12]]) p.ball(x, y, 3, 2.4, k, false);
+  p.ball(11, 11.5, 8.4, 6.8, ramp(shell), false);
+  p.area(3, 5, 16, 10, (x, y) => (Math.hypot((x + 0.5 - 11) / 7.6, (y + 0.5 - 11) / 6) < 1 ? mark(x, y) : null));
+  p.area(4, 15, 15, 2, (x, y) => (p.get(x, y) ? mix(shell, '#fffbe8', 0.65) : null));
+  return eye(p, 20, 10, null);
+}
+
+/** Thân lươn uốn chữ S, đầu bên phải. */
+const eelAt = (t, thin, grow) => [3 + t * 16, 12 + Math.sin(t * 6.6 + 0.4) * 5.6 * (1 - t * 0.35), thin + t * grow];
+function eel(p, c, thin, grow, dot, belly) {
+  const r = ramp(c);
+  tube(p, (t) => eelAt(t, thin, grow), (x, y, t, v) => (v > 0.4 ? belly : (x * 5 + y * 3) % 11 === 0 ? dot : v < -0.4 ? r.d : r.b));
+  return eye(p, 19, Math.round(eelAt(1, 0, 0)[1]) - 2, null);
+}
+
+// Giai đoạn 8B: cá đầm, ven bờ và khơi xa
+Object.assign(FISH, {
+  koi_ngu_sac: (p) => {
+    const spots = [['#ff7d55', 18, 8, 2.8], ['#4b4f78', 13, 10, 2.2], ['#ffc93c', 9, 9, 2.2], ['#7fb4f0', 9, 14, 1.8], ['#ff8fc0', 14, 14, 1.8]];
+    fish(p, '#fff4ea', { fin: '#ffcf8a', rx: 9, ry: 5, tail: 'veil', ts: 0.9, belly: WHITE, pat: (x, y) => spots.find(([, cx, cy, r]) => Math.hypot(x - cx, y - cy) < r)?.[0] });
+    return barbels(p, 21, 14, '#e8a080');
+  },
+  tre_dam: (p, c) => {
+    fish(p, c, { fin: '#645850', rx: 9.5, ry: 4.2, tail: 'round', ts: 0.8, belly: '#d8ccc0', dorsal: [[5, 10], [6, 6], [14, 6], [15, 9]], anal: [[5, 14], [6, 18], [13, 17]], eyeAt: [18, 10] });
+    for (const [x, y] of [[21, 9], [22, 8], [22, 14], [22, 15], [20, 16], [20, 17]]) p.set(x, y, '#4f443c');
+    return p;
+  },
+  luon_dam: (p, c) => eel(p, c, 1.1, 2, '#7d5f28', '#f0d9a0'),
+  chinh_dam: (p, c) => {
+    for (let i = 1; i < 14; i++) {
+      const [x, y, r] = eelAt(i / 15, 1.9, 1.9);
+      p.area(x - 1, y - r - 2, 2, 3, i % 2 ? '#a9bbab' : '#8b9e92'); // vây dọc sống lưng
+    }
+    return eel(p, c, 1.9, 1.9, '#c9b860', '#e6eede');
+  },
+  ech_ao: (p, c) => {
+    const r = ramp(c);
+    for (const x of [4, 20]) p.ball(x, 17, 3.6, 4.6, { ...r, h: r.l }, false).area(x - 3, 21, 6, 2, r.d);
+    p.ball(12, 14.5, 8, 7, r, false).area(7, 16, 10, 5, (x, y) => (Math.hypot((x + 0.5 - 12) / 5, (y + 0.5 - 17.5) / 3.6) < 1 ? '#f4f8d8' : null));
+    for (const x of [7.5, 16.5]) p.ball(x, 6.5, 3, 3, r, false);
+    p.area(8, 13, 8, 1, '#4f7a3a').set(7, 12, '#4f7a3a').set(16, 12, '#4f7a3a');
+    p.area(6, 12, 2, 1, '#ff9fb0').area(16, 13, 2, 1, '#ff9fb0');
+    return eye(eye(p, 7, 5, null), 15, 5, null);
+  },
+  rua_dam: (p, c) => turtle(p, c, '#c9d89a', (x, y) => ((x + (y % 6 < 3 ? 0 : 3)) % 6 === 0 || y % 3 === 0 ? '#66803f' : null)),
+  tom_dat: (p, c) => {
+    const r = ramp(c);
+    tube(p, (t) => [18 - t * 14 + Math.sin(t * 3) * 2, 9 + t * 8 - Math.sin(t * 3.1) * 3, 3.4 - t * 1.6], (x, y, t, v) => (Math.floor(t * 16) % 3 === 0 ? r.d : v < -0.2 ? r.l : r.b));
+    for (let i = 0; i < 5; i++) p.area(9 + i * 2, 14 + (i > 2 ? -1 : 0), 1, 4, r.d);
+    poly(p, [[6, 17], [1, 15], [1, 20], [5, 20]], r.d);
+    p.area(20, 5, 3, 1, r.d).area(19, 3, 4, 1, r.d).area(20, 10, 3, 1, r.d);
+    return eye(p, 18, 7, null);
+  },
+  oc_dam: (p, c) => {
+    const r = ramp(c);
+    p.area(3, 17, 18, 4, '#f0dcb8').area(19, 13, 3, 6, '#f0dcb8').area(19, 10, 1, 3, '#d8bf94').area(21, 10, 1, 3, '#d8bf94').set(19, 9, INK).set(21, 9, INK).set(21, 16, '#ff9fb0');
+    return p.area(2, 4, 17, 15, (x, y) => {
+      const [u, v] = [x + 0.5 - 10.5, y + 0.5 - 11.5];
+      const d = Math.hypot(u, v);
+      if (d > 7.6) return null;
+      const swirl = (d + (Math.atan2(v, u) / Math.PI) * 1.8 + 8) % 3.6;
+      return swirl < 0.9 ? r.o : u + v < -3 ? r.h : swirl < 2 ? r.l : r.b;
+    });
+  },
+  bong_sen: (p, c) => {
+    fish(p, c, { fin: '#ff9fbd', cy: 14, rx: 7.5, ry: 3.8, tail: 'round', ts: 0.8, belly: WHITE, dorsal: [[7, 12], [8, 8], [10, 10], [12, 7], [15, 11]], anal: [[8, 16], [7, 19], [12, 17]], eyeAt: [16, 11] });
+    // Búp sen đội đầu
+    return p.stamp(15, 4, ['..p..', '.php.', 'phhpp', '.ggg.'], { p: '#ff8fb0', h: '#ffd0de', g: '#7fc08c' });
+  },
+  rua_vang: (p, c) => {
+    turtle(p, c, '#f6e3a8', (x, y) => ((x + y) % 5 === 0 || (x - y + 40) % 5 === 0 ? '#b98a2a' : x + y < 17 ? '#fff0b0' : null));
+    p.area(8, 2, 6, 1, '#ff8fa0').area(10, 1, 2, 3, '#ffd35c');
+    return twinkle(twinkle(p, 3, 5), 21, 5);
+  },
+  bac_ma: (p, c) => fish(p, c, { fin: '#8fb0c0', rx: 9, ry: 4.6, belly: WHITE, dorsal: [[10, 8], [11, 4], [14, 8]], anal: [[10, 15], [9, 19], [13, 16]], pat: (x, y, t, v) => (v < -0.35 ? '#6fa08f' : v < -0.1 && x % 3 === 0 ? '#58786c' : t > 0.35 && v < 0.5 ? '#f2fbff' : null) }),
+  muc_ong: (p, c) => {
+    const r = ramp(c);
+    for (const [x, len] of [[8, 5], [10, 7], [12, 6], [14, 7], [16, 5]]) for (let i = 0; i < len; i++) p.area(x + (i & 2 ? 1 : 0), 16 + i, 1, 1, i & 1 ? r.d : '#f0b8c4');
+    poly(p, [[12.5, 1], [5, 8], [9, 9], [16, 9], [20, 8]], '#f0b8c4');
+    p.area(8, 1, 10, 16, (x, y) => (Math.abs(x + 0.5 - 12.5) > Math.min(4, (y - 0.4) * 0.9) ? null : (x * 3 + y * 5) % 13 === 0 ? '#e08fa4' : x < 11 ? r.h : x > 14 ? r.d : r.b));
+    return eye(eye(p, 9, 12, null), 14, 12, null);
+  },
+  tom_hum: (p, c) => {
+    const r = ramp(c);
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 4; i++) p.area(12 + s * (i + 3) - (s < 0 ? 1 : 0), 8 - i, 2, 2, r.d);
+      p.ball(12 + s * 8, 4.5, 3, 3.6, r, false).area(12 + s * 8 - 1, 1, 1, 3, '#ffe2c8');
+      for (const y of [11, 13, 15]) p.area(s < 0 ? 5 : 16, y, 3, 1, r.d);
+      p.area(12 + s * 2 - (s < 0 ? 1 : 0), 4, 1, 4, r.d);
+    }
+    p.ball(12, 11, 4.6, 4.8, r, false);
+    p.area(9, 14, 6, 6, (x, y) => (y % 2 ? r.d : x < 11 ? r.l : r.b));
+    poly(p, [[8, 19], [5, 23], [12, 22], [19, 23], [16, 19]], (x) => (x % 3 === 0 ? r.d : r.b));
+    return p.area(9, 8, 2, 2, INK).area(13, 8, 2, 2, INK).set(9, 8, WHITE).set(13, 8, WHITE).area(11, 12, 2, 1, '#ffb9a0');
+  },
+  map_con: (p, c) => {
+    poly(p, [[11, 9], [12, 2], [16, 9]], ramp(c).d);
+    fish(p, c, { fin: '#75879c', rx: 10, ry: 4.6, ts: 1.2, belly: WHITE, dorsal: null, anal: [[11, 15], [8, 21], [14, 16]], eyeAt: [18, 10], pat: (x, y, t, v) => ([15, 17].includes(x) && Math.abs(v) < 0.35 && t < 0.5 ? '#67798e' : null) });
+    return p.area(18, 14, 4, 1, '#5f6f84').set(19, 15, WHITE).set(21, 15, WHITE);
+  },
+  muc_khong_lo: (p, c) => {
+    const r = ramp(c);
+    for (const [x, dx] of [[3, -1], [6, -1], [9, 0], [12, 0], [15, 0], [18, 1], [21, 1]]) {
+      for (let i = 0; i < 9; i++) p.area(x + Math.round(Math.sin(i * 0.8 + x) * 1.1 + (dx * i) / 6), 14 + i, 2, 1, i % 3 === 1 ? '#ffd0dc' : i & 1 ? r.d : r.b);
+    }
+    poly(p, [[12, 0], [2, 6], [7, 9], [17, 9], [22, 6]], r.d);
+    p.ball(12, 9.5, 8, 8, r, false);
+    for (const [x, y] of [[8, 4], [15, 3], [12, 6], [17, 7]]) p.area(x, y, 2, 1, r.h);
+    for (const x of [8.5, 15.5]) p.ball(x, 11.5, 2.4, 2.4, ramp('#fff3b0'), false).area(x - 0.5, 11, 2, 2, INK);
+    return p.area(11, 15, 2, 1, '#7a3350');
+  },
+  sua_sang: (p, c) => {
+    const r = ramp(c);
+    for (const [x, len] of [[5, 7], [8, 10], [11, 8], [14, 10], [17, 7]]) for (let i = 0; i < len; i++) p.area(x + Math.round(Math.sin(i * 0.9 + x)), 12 + i, 1 + (i < 3 ? 1 : 0), 1, i % 3 === 2 ? '#f4c8ff' : r.b);
+    p.area(2, 2, 20, 12, (x, y) => {
+      const [u, v] = [(x + 0.5 - 12) / 9.4, (y + 0.5 - 12) / 9.4];
+      return u * u + v * v > 1 || y > 12 ? null : y === 12 ? '#f4c8ff' : u + v < -0.75 ? WHITE : (x + y) % 6 === 0 ? '#d8f6ff' : r.b;
+    });
+    return twinkle(twinkle(eye(eye(p, 8, 8), 14, 8), 4, 4, '#b9f4ff'), 20, 5, '#f4c8ff');
+  },
+  ca_trang: (p, c) => fish(p, c, { fin: '#ffd7a0', cx: 12, rx: 8, ry: 7.2, tail: 'fork', ts: 1.1, belly: '#ffe0cc', dorsal: [[7, 7], [6, 1], [13, 4], [15, 7]], anal: [[7, 17], [6, 23], [13, 20]], eyeAt: [16, 9], pat: (x, y, t, v) => (t < 0.5 && Math.abs(v) < 0.8 && x % 4 === 1 && y % 4 === 1 ? '#fff6ea' : null) }),
+  rua_bien: (p, c) => {
+    turtle(p, c, '#b8d8c8', (x, y) => ((x + (y % 6 < 3 ? 0 : 2)) % 5 === 0 || y % 4 === 0 ? '#4f7f6a' : null));
+    poly(p, [[14, 15], [21, 21], [17, 22], [10, 17]], '#8fb8a4'); // chân chèo dài
+    for (const [x, y] of [[6, 5], [7, 4], [14, 4]]) p.ball(x, y, 1.4, 1.4, ramp('#ff9fa8'), false); // san hô bám mai
+    return p;
+  },
+  thuy_quai: (p, c) => {
+    const r = ramp(c);
+    for (const [x, y, s] of [[3.5, 18, 3], [8.5, 17, 4.2]]) p.ball(x, y, s, s, r, false).area(x - 1, y - s - 1, 2, 2, '#ff9fc8');
+    p.area(12, 8, 5, 13, (x, y) => (x > 14 ? '#dfe4ff' : x < 13 ? r.d : r.b)); // cổ dài
+    p.area(11, 9, 1, 2, '#ff9fc8').area(11, 13, 1, 2, '#ff9fc8');
+    p.ball(16, 6.5, 5, 4.2, r, false).ball(19.5, 8, 3.2, 2.4, { ...r, b: r.l, d: r.b }, false);
+    p.area(12, 1, 2, 3, '#ff9fc8').area(16, 0, 2, 3, '#ff9fc8').set(22, 7, r.d).area(18, 10, 3, 1, r.d);
+    p.area(0, 20, 24, 4, (x, y) => (y === 20 ? ((x >> 1) % 2 ? WHITE : '#a8dcf4') : '#8cc8ec')); // ngâm mình trong sóng
+    return twinkle(eye(p, 16, 5), 5, 5, '#ffd9f0');
+  },
+});
+
 /** @returns {Pix} hình cá 24×24; chưa câu được thì chỉ hiện bóng và dấu hỏi. */
 export function fishPix(id, color, silhouette = false) {
   const p = new Pix(ITEM, ITEM);
@@ -526,6 +670,30 @@ const BAITS = {
     poly(p, [[12, 2], [20, 10], [12, 22], [4, 10]], (x, y) => (y < 9 ? (x < 12 ? r.h : r.l) : x < 10 ? r.l : x < 14 ? r.b : r.d));
     return p.area(8, 7, 2, 2, WHITE);
   },
+  cricket: (p, r) => {
+    p.ball(10, 13, 6.4, 3.6, r, false).ball(17.5, 12, 3, 3, r, false).area(5, 11, 8, 1, r.h).area(6, 13, 7, 1, r.d);
+    for (const [x0, y0, x1, y1] of [[7, 15, 2, 8], [2, 8, 1, 18], [12, 16, 11, 20], [16, 15, 18, 20], [18, 9, 22, 4], [17, 9, 18, 3]]) for (let i = 0; i <= 10; i++) p.set(Math.round(x0 + ((x1 - x0) * i) / 10), Math.round(y0 + ((y1 - y0) * i) / 10), r.d);
+    return p.area(18, 11, 1, 2, INK);
+  },
+  lotus_seed: (p, r) => {
+    for (const [x, y] of [[8, 9], [16, 10], [11.5, 16.5]]) p.ball(x, y, 4.6, 4, r, false).area(x - 1, y - 4, 2, 2, '#6f8f3c');
+    return p;
+  },
+  squid_strip: (p, r) => {
+    for (const [y, k] of [[7, 0], [12, 2], [17, 4]]) tube(p, (t) => [3 + t * 17, y + Math.sin(t * 6 + k) * 1.8, 1.9], (x, yy, t, v) => (v < -0.2 ? r.h : t > 0.85 ? '#e08fa4' : r.b));
+    return p;
+  },
+  minnow: (p) => fish(p, '#b8d8f0', { fin: '#7fa8cc', rx: 8, ry: 3, ts: 0.8, belly: WHITE, dorsal: [[10, 10], [11, 7], [13, 10]], anal: null, side: false, pat: (x, y, t, v) => (v < -0.3 ? '#6f9cc8' : null) }),
+  lure: (p, r) => {
+    for (const [c, dy] of [['#ff6f8f', -3], ['#ffd35c', 0], ['#7fc4f5', 3]]) poly(p, [[10, 11], [1, 9 + dy * 1.7], [3, 12 + dy * 1.7], [10, 14]], c); // lông vũ
+    p.ball(14, 12, 6, 4, r, false).area(11, 10, 6, 1, r.h).area(13, 15, 2, 4, '#9aa3b8').area(10, 19, 4, 1, '#9aa3b8').set(9, 18, '#9aa3b8');
+    return eye(p, 16, 10, null);
+  },
+  moonlight: (p, r) => p.area(3, 3, 18, 18, (x, y) => {
+    const d = Math.hypot(x + 0.5 - 12, y + 0.5 - 12);
+    if (d > 8.6 || Math.hypot(x + 0.5 - 16, y + 0.5 - 9) < 6.6) return null;
+    return d > 7.4 ? r.d : x + y < 18 ? WHITE : r.b;
+  }),
 };
 /** Mồi câu, theo id trong data/fish.json; mồi lạ dùng dáng viên bột. */
 export function baitPix(bait) {
@@ -539,7 +707,9 @@ export const RODS = {
   1: { shaft: ['#8fbf62'], grip: '#9c6b49', reel: '#d9b382', bob: '#ff6f8f' },
   2: { shaft: ['#d08a50'], grip: '#6e472b', reel: '#f2c14a', bob: '#ff6b8b' },
   3: { shaft: ['#a8c0e6'], grip: '#4c5b7c', reel: '#7ec8e3', bob: '#5fb4e0' },
-  4: { shaft: ['#ff8fab', '#ffd166', '#8ecae6', '#c77dff'], grip: '#8a6fd0', reel: '#ffd94f', bob: '#d97dff' },
+  4: { shaft: ['#4fa8d8', '#7fd0ea', '#4fa8d8'], grip: '#35506e', reel: '#f2f6fa', bob: '#4fa8d8' },
+  5: { shaft: ['#c9d4e4', '#f4f8ff', '#aebcd4'], grip: '#24385e', reel: '#f2c14a', bob: '#ff6f6f' },
+  6: { shaft: ['#8f9cf0', '#9fe0f0', '#ffd9f0', '#ffe08a'], grip: '#5a4aa0', reel: '#ffd35c', bob: '#b79cf2' },
 };
 /** Thân cần chéo từ trái dưới lên phải trên; line: kèm dây và phao. */
 export function rodPix(level, { line = true, size = ITEM } = {}) {
@@ -559,7 +729,89 @@ export function rodPix(level, { line = true, size = ITEM } = {}) {
   if (line) {
     p.area(size - 3, 3, 1, 10, '#a79bb8');
     p.area(size - 5, 13, 5, 3, t.bob).area(size - 5, 16, 5, 2, WHITE).area(size - 4, 12, 3, 1, t.bob).area(size - 4, 18, 3, 1, '#d9cde8');
-    if (level >= 3) for (const [x, y] of [[6, 6], [12, 3]]) spark(p, x, y, level === 4 ? '#ffc93c' : '#8fd0f5');
+    if (level >= 4) for (const [x, y] of level > 5 ? [[5, 4], [11, 3], [4, 10]] : [[6, 6], [12, 3]].slice(0, level - 3)) spark(p, x, y, level > 5 ? '#ffc93c' : '#8fd0f5');
   }
   return p;
+}
+
+/* ------------------------------ Phụ kiện câu và báu vật ------------------------------ */
+const TACKLE = {
+  line(p, r) {
+    p.box(4, 2, 16, 4, ramp('#c98f62')).box(4, 18, 16, 4, ramp('#c98f62'));
+    p.area(6, 6, 12, 12, (x, y) => (y % 2 ? r.d : x < 9 ? r.h : x > 14 ? r.b : r.l));
+    return p.area(18, 12, 3, 1, r.b).area(20, 13, 1, 6, r.b);
+  },
+  float(p, r) {
+    p.area(11, 1, 2, 6, '#ff6f8f').area(11, 18, 2, 5, '#8a7a96');
+    p.ball(12, 12, 5, 6.4, r, false).area(8, 12, 8, 2, '#ff6f8f');
+    return p;
+  },
+  net(p, r) {
+    p.area(1, 1, 16, 14, (x, y) => {
+      const d = Math.hypot((x + 0.5 - 8.5) / 7.2, (y + 0.5 - 8) / 6.4);
+      return d > 1 ? null : d > 0.78 ? r.b : (x + y) % 3 === 0 || (x - y + 30) % 3 === 0 ? '#fffaf0' : '#cfe8f4';
+    });
+    for (let i = 0; i < 9; i++) p.area(13 + i, 12 + i, 2, 2, i % 3 ? r.b : r.d);
+    return p;
+  },
+  cooler(p, r, level) {
+    p.area(8, 1, 8, 1, '#6a5f7c').area(7, 2, 2, 4, '#6a5f7c').area(15, 2, 2, 4, '#6a5f7c');
+    p.box(2, 5, 20, 5, ramp('#ffffff')).box(3, 10, 18, 12, r);
+    return level > 1 ? p.stamp(9, 12, ['..w..w', 'w.ww.w', '.wwww.', 'wwwwww', '.wwww.', 'w.ww.w'], { w: '#5fb4e0' }) : p.area(5, 14, 14, 2, WHITE);
+  },
+};
+/** Dây câu, phao, lưới, thùng đá theo data/rods.json → tackle. */
+export function tacklePix(tackle) {
+  const p = (TACKLE[tackle.kind] ?? TACKLE.line)(new Pix(ITEM, ITEM), ramp(tackle.color), tackle.level).outline('#5b3f58');
+  if (tackle.level > 2 || tackle.id === 'float_2') spark(p, 4, 5, '#ffd35c');
+  return p;
+}
+
+const TREASURES = {
+  old_chest(p, r) {
+    const gold = ramp('#f2c14a');
+    p.box(2, 10, 20, 12, r).area(2, 3, 20, 8, (x, y) => (Math.hypot((x + 0.5 - 12) / 10, (y + 0.5 - 11) / 8) < 1 ? (y < 5 ? r.l : r.b) : null));
+    for (const x of [5, 17]) p.area(x, 4, 2, 18, gold.b).area(x, 4, 1, 18, gold.l);
+    return p.area(2, 10, 20, 2, gold.d).box(10, 9, 4, 6, gold).area(11, 12, 2, 2, INK);
+  },
+  bottle(p, r) {
+    p.area(4, 6, 16, 16, (x, y) => {
+      const [u, v] = [(x - y * -1 - 26) / 1.4, (x - y + 0) / 1.4];
+      return Math.abs(v + 1) < 4.4 && Math.abs(u) < 7.6 ? (v < -2.6 ? WHITE : v > 2 ? r.d : r.b) : null;
+    });
+    for (let i = 0; i < 5; i++) p.area(16 + i, 6 - i, 3, 3, i > 2 ? '#b98a5a' : r.l);
+    return p.area(8, 12, 7, 6, (x, y) => (Math.abs(x - y + 1.5) < 3.4 ? ((x + y) % 4 === 0 ? '#b99a6a' : '#fff0cc') : null));
+  },
+  coral(p, r) {
+    for (const [x, y, w, hgt] of [[11, 6, 3, 16], [5, 8, 2, 7], [5, 13, 7, 2], [18, 5, 2, 8], [13, 11, 7, 2], [8, 3, 2, 6], [8, 8, 4, 2], [15, 2, 2, 6], [14, 7, 2, 2], [2, 6, 2, 4], [3, 9, 3, 2]]) p.area(x, y, w, hgt, (px) => (px === x ? r.l : r.b));
+    p.ball(12.5, 22, 7, 2, ramp('#d8c8b0'), false);
+    for (const [x, y] of [[5, 7], [18, 4], [8, 2], [15, 1], [2, 5]]) p.area(x, y, 2, 1, WHITE);
+    return p;
+  },
+  pearl(p, r) {
+    const s = ramp('#f0b8c8');
+    poly(p, [[12, 12], [2, 5], [6, 2], [12, 1], [18, 2], [22, 5]], (x) => (x % 3 === 0 ? s.d : s.l));
+    p.area(1, 14, 22, 8, (x, y) => (Math.hypot((x + 0.5 - 12) / 11, (y + 0.5 - 14) / 8) < 1 ? (x % 4 === 0 ? s.d : s.b) : null));
+    return p.ball(12, 13, 4.6, 4.6, { ...r, h: WHITE }, false).area(10, 10, 2, 2, WHITE);
+  },
+  antique(p, r) {
+    p.ball(12, 14, 8, 7.4, r, false).area(8, 2, 8, 6, (x) => (x < 10 ? r.l : x > 13 ? r.d : r.b)).area(6, 1, 12, 2, r.l).area(8, 21, 8, 2, r.d);
+    p.area(4, 12, 16, 1, WHITE).area(4, 16, 16, 1, WHITE);
+    for (let x = 5; x < 20; x += 3) p.area(x, 14, 2, 1, '#4f78a8');
+    return p.ball(5, 19, 2, 1.6, ramp('#7fc08c'), false).area(17, 8, 1, 4, '#5f6f84').set(16, 10, '#5f6f84');
+  },
+  dragon_scale(p, r) {
+    p.area(3, 1, 18, 22, (x, y) => {
+      const half = y < 9 ? 8.2 - Math.max(0, 4 - y) * 1.2 : 8.2 * (1 - ((y - 9) / 13) ** 1.8);
+      const u = x + 0.5 - 12;
+      if (Math.abs(u) > half) return null;
+      return Math.abs(Math.abs(u) - half * 0.55) < 0.8 ? '#ffe9b0' : u < -half * 0.4 ? r.h : u > half * 0.4 ? r.d : (y >> 1) % 3 ? r.b : r.l;
+    });
+    return p;
+  },
+};
+/** Vật vớt được từ đáy nước, theo id trong data/fish.json → treasures. */
+export function treasurePix(treasure) {
+  const p = (TREASURES[treasure.id] ?? TREASURES.old_chest)(new Pix(ITEM, ITEM), ramp(treasure.color)).outline('#4b3350');
+  return treasure.id === 'antique' ? p : spark(p, 4, 4, '#ffd35c');
 }

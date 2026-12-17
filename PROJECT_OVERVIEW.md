@@ -306,16 +306,22 @@ Mọi mục dưới đây là ✅ trừ khi ghi khác.
 
 ### 5.3 Câu cá
 
-- 45 loài: 19 thường, 17 hiếm, 9 huyền thoại. Lọc theo địa điểm, giờ, thời tiết và cấp cần.
-- Minigame tất định 60 Hz: client gửi nhịp bấm, **server chạy lại cả ván** để biết thắng thua.
-- Túi đầy thì cá được thả.
+- 64 loài: 27 thường, 21 hiếm, 5 rất hiếm, 11 huyền thoại. Lọc theo điểm câu, giờ, sương và độ sâu cần với tới; mùa, thời tiết, đúng mồi làm dễ gặp hơn.
+- Minigame tất định 60 Hz: client gửi nhịp bấm, **server chạy lại cả ván** để biết thắng thua. Cá lớn có pha vùng mạnh: giữ cần lúc đó thì dây căng và có thể đứt.
+- Cá có cân nặng và độ tươi riêng, ảnh hưởng giá và chỗ trong túi. Túi không chứa nổi thì cá được thả.
+- Thỉnh thoảng vớt được báu vật: rương xu, chai thư, san hô, ngọc trai, nội thất cổ.
+- Sổ cá chia 4 khu, có kỷ lục cá nhân và kỷ lục đảo. Giải câu cá nặng nhất chốt mỗi tuần.
 
-| Cần câu | Giá (xu) | Cấp câu cần |
-|---|---|---|
-| Tre | 0 | – |
-| Gỗ Thông | 800 | 3 |
-| Bạc Lấp Lánh | 3.000 | 6 |
-| Cầu Vồng | 10.000 | 10 |
+| Cần câu | Giá (xu) | Cấp câu cần | Nước | Lực kéo | Sâu | Bán ở |
+|---|---|---|---|---|---|---|
+| Tre | 0 | – | cả hai | 4 kg | 5 m | có sẵn |
+| Sợi Thủy Tinh | 800 | 3 | ngọt | 9 kg | 15 m | Tiệm Cá, Chợ Nổi |
+| Carbon | 3.000 | 6 | cả hai | 18 kg | 30 m | Tiệm Cá, Chợ Nổi, Cảng |
+| Biển Sóng Xanh | 10.000 | 10 | mặn | 35 kg | 60 m | Cảng |
+| Thủy Thủ Bạc | 26.000 | 13 | cả hai | 60 kg | 120 m | Cảng |
+| Rồng Nước | chế: 20.000 + vật liệu | 15 | cả hai | 120 kg | 300 m | chế ở Cảng |
+
+Cần gãy thì sửa lại được, không bao giờ mất.
 
 ### 5.4 Trồng cây & hoa
 
@@ -382,16 +388,16 @@ Vì được tặng nhà hai tầng, lựa chọn nâng cấp thực tế duy nh
 
 ### 5.9 Nhiệm vụ và thành tựu
 
-Mỗi NPC giao 2 việc/ngày, chọn từ 12 mẫu, làm mới lúc 0h. Phải gặp NPC để nhận việc và nhận thưởng.
+Mỗi NPC giao 2 việc/ngày, chọn từ 20 mẫu, làm mới lúc 0h. Phải gặp NPC để nhận việc và nhận thưởng.
 
 | Nhóm nhiệm vụ | Nội dung |
 |---|---|
-| Câu cá | 3 cá bất kỳ; 2 cá hồ; 2 cá biển; 1 cá hiếm |
+| Câu cá | Cá bất kỳ, cá hồ, cá biển, cá hiếm; cá đầm, ếch, ao sen; gần bờ, biển xa; ra khơi; vớt báu vật |
 | Làm nông | Gieo 4 hạt; thu 5 nông sản; thu 3 cà rốt |
 | Kinh tế | Bán 5 nông sản; kiếm 300 xu; mua 1 nội thất |
 | Xã hội | Ngắm 1 đảo; gửi 3 tin nhắn |
 
-10 thành tựu: Cần thủ tập sự, Ngư dân lão luyện, Truyền thuyết mặt hồ, Nhà sưu tầm, Bàn tay xanh, Phú ông, Có nhà có cửa, Kiến trúc sư tí hon, Người thân thiện, Người được việc.
+18 thành tựu, gồm 4 thành tựu đủ bộ cá từng khu, Tay săn báu vật, Con cá để đời, Cần thủ tập sự, Ngư dân lão luyện, Truyền thuyết mặt hồ, Nhà sưu tầm, Bàn tay xanh, Phú ông, Có nhà có cửa, Kiến trúc sư tí hon, Người thân thiện, Người được việc.
 
 5 bảng xếp hạng: xu, Tổng, Câu cá, Trồng cây & hoa, độ đẹp nhà.
 
@@ -548,7 +554,7 @@ gamesimulator online/
 | Mua lô đất | Mã cũ: giao diện `openLotPanel` còn, server luôn trả `HOUSE_INCLUDED` và không có lô |
 | Lò Rèn, Thú Cưng, Bưu Điện, Thư Viện | Có tòa nhà, chức năng rất nhỏ (mục 5.6) |
 | Biểu cảm sức khỏe | Lẫn trong thanh biểu cảm người chơi |
-| README | Có chỗ lỗi thời: ghi câu cá "sắp tới", màu tóc cơ bản miễn phí, nội suy 120 ms, cấu trúc thư mục giai đoạn 1 |
+| README | Có chỗ lỗi thời: màu tóc cơ bản miễn phí, nội suy 120 ms, cấu trúc thư mục giai đoạn 1 |
 
 ### 9.3 ❌ Chưa có
 

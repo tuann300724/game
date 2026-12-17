@@ -11,6 +11,12 @@
     {"id": "nguoi_than_thien","name": "Người thân thiện",     "description": "Gửi 20 tin nhắn trò chuyện.",          "icon": "💬", "stat": "chat_sent",        "threshold": 20,    "reward": {"coins": 100}},
     {"id": "nguoi_duoc_viec", "name": "Người được việc",      "description": "Hoàn thành 10 nhiệm vụ hằng ngày.",    "icon": "📜", "stat": "quests_claimed",   "threshold": 10,    "reward": {"coins": 700}},
     {"id": "nguoi_pho_thi",   "name": "Người của phố thị",    "description": "Làm xong 20 lượt việc ở Thành phố Mây Xanh.", "icon": "🏙️", "stat": "job_done",         "threshold": 20,    "reward": {"coins": 400}},
-    {"id": "thuy_thu",        "name": "Thủy thủ ánh trăng",  "description": "Hoàn thành 5 chuyến ra khơi.",         "icon": "⛵", "stat": "sea_trip",         "threshold": 5,     "reward": {"coins": 600}}
+    {"id": "thuy_thu",        "name": "Thủy thủ ánh trăng",  "description": "Hoàn thành 5 chuyến ra khơi.",         "icon": "⛵", "stat": "sea_trip",         "threshold": 5,     "reward": {"coins": 600}},
+    {"id": "bo_village", "name": "Bạn của hồ và bờ", "description": "Sưu tầm đủ loài ở hồ và bờ biển làng.", "icon": "🏝️", "stat": "set_village", "threshold": 1, "reward": {"coins": 1500}},
+    {"id": "bo_marsh", "name": "Người giữ đầm", "description": "Sưu tầm đủ loài ở Đầm Sương Lam.", "icon": "🪷", "stat": "set_marsh", "threshold": 1, "reward": {"coins": 2500}},
+    {"id": "bo_coast", "name": "Chúa tể vịnh trăng", "description": "Sưu tầm đủ loài gần bờ và Vịnh Ánh Trăng.", "icon": "🌊", "stat": "set_coast", "threshold": 1, "reward": {"coins": 2500}},
+    {"id": "bo_deep", "name": "Kẻ chinh phục biển sâu", "description": "Sưu tầm đủ loài Biển Xa và Quần Đảo Sương Đá.", "icon": "🌌", "stat": "set_deep", "threshold": 1, "reward": {"coins": 4000}},
+    {"id": "tay_san_bau_vat", "name": "Tay săn báu vật", "description": "Vớt được 10 báu vật.", "icon": "💎", "stat": "treasure_found", "threshold": 10, "reward": {"coins": 800}},
+    {"id": "ca_khung", "name": "Con cá để đời", "description": "Câu được một con cá nặng từ 15 kg.", "icon": "🐋", "stat": "heaviest_fish_kg", "threshold": 15, "reward": {"coins": 1000}}
   ]
 }

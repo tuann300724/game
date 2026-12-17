@@ -25,7 +25,7 @@ from app.services.stock_service import base_price, item_name, on_shelf, remainin
 
 def _catalog_shop(shop_id: str) -> ShopDef:
     shop = get_shop(shop_id)
-    if not shop.catalog:
+    if not shop.catalog or shop.sells_rods:  # tiệm đồ câu có bảng riêng, mua từng món
         raise GameError("NO_CATALOG", f"{shop.name} chưa bán hàng theo giỏ.", 409)
     return shop
 

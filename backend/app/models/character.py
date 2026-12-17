@@ -61,6 +61,8 @@ class Character(Base):
     # Ngày (lịch trong game) nhận cứu trợ gần nhất ở Tiệm Cá
     free_bait_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
     free_repair_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Số cá liên tiếp chưa gặp loài hiếm (data/fish.json → config.pity)
+    fish_pity: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     rod_level: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)

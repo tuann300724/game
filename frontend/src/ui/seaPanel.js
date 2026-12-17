@@ -87,7 +87,7 @@ export function openSeaPanel(gameData, ctx) {
 
   const holdBox = () => {
     const { items } = data.hold;
-    const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+    const total = items.reduce((sum, i) => sum + i.value, 0);
     const claim = (how) => act(async () => {
       const res = await api.claimHold(ctx.pos(), how);
       ctx.onResult(res);

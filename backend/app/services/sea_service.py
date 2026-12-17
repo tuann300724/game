@@ -13,7 +13,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, object_session
 
 from app.models import Boat, BoatTrip, Character, FishingSession, User, ZoneUnlock
-from app.services import clock
+from app.services import catch_service, clock
 from app.services.environment import WeatherTimeline
 from app.services.errors import GameError
 from app.services.game_data import get_game_data
@@ -89,12 +89,23 @@ def _waiting_hold(db: Session, character_id: int) -> BoatTrip | None:
     return last if last and last.hold else None
 
 
+def _hold_kg(trip: BoatTrip) -> float:
+    return round(max(0.0, get_game_data().carry.measure(trip.hold)[0] + catch_service.extra_kg(object_session(trip), trip.character_id, "hold")), 2)
+
+
 def _hold_out(trip: BoatTrip) -> dict[str, Any]:
     data = get_game_data()
     box = data.sea.ice_box(trip.ice_box)
+    fish = catch_service.units(object_session(trip), trip.character_id, "hold")
+
+    def value(code: str) -> int:
+        """Giá cả nhóm: từng con theo cân nặng và độ tươi, con không có dòng riêng tính giá gốc."""
+        known = fish.get(code, [])[:trip.hold[code]]
+        return sum(u["value"] for u in known) + data.items[code].sell_price * (trip.hold[code] - len(known))
+
     return {
-        "items": [{"item_code": c, "quantity": trip.hold[c], "price": data.items[c].sell_price} for c in sorted(trip.hold, key=sort_key)],
-        "weight": data.carry.measure(trip.hold)[0],
+        "items": [{"item_code": c, "quantity": trip.hold[c], "value": value(c)} for c in sorted(trip.hold, key=sort_key)],
+        "weight": _hold_kg(trip),
         "max_weight": box.hold_kg if box else 0,
     }
 
@@ -388,12 +399,10 @@ def require_fishing(db: Session, character: Character, now: datetime) -> BoatTri
     return trip
 
 
-def hold_room(trip: BoatTrip, item_code: str) -> int:
-    """Thùng đá còn chứa thêm được bao nhiêu con này."""
-    data = get_game_data()
-    box = data.sea.ice_box(trip.ice_box)
-    left = (box.hold_kg if box else 0) - data.carry.measure(trip.hold)[0]
-    return max(0, math.floor(left / data.carry.weights_kg[item_code] + 1e-6))
+def hold_room(trip: BoatTrip, kg: float) -> bool:
+    """Thùng đá còn chỗ cho con cá nặng chừng này không."""
+    box = get_game_data().sea.ice_box(trip.ice_box)
+    return _hold_kg(trip) + kg <= (box.hold_kg if box else 0) + 1e-6
 
 
 def stow(trip: BoatTrip, item_code: str) -> dict[str, Any]:
@@ -409,15 +418,17 @@ def claim_hold(db: Session, user: User, x: float, y: float, how: str) -> dict[st
     from app.services.progress_service import record
 
     data = get_game_data()
-    character, _ = _at_boat_house(db, user, x, y)
+    character, now = _at_boat_house(db, user, x, y)
     trip = _waiting_hold(db, character.id)
     if trip is None:
         raise GameError("HOLD_EMPTY", "Không còn cá nào chờ nhận ở cảng.", 409)
     goods, left, inventory, notices = dict(trip.hold), {}, [], []
+    worth = _hold_out(trip)["items"]
     if how == "sell":
         total = 0
         for code, qty in goods.items():
-            price = data.items[code].sell_price * qty
+            price = next(i["value"] for i in worth if i["item_code"] == code)
+            catch_service.take(db, character.id, code, qty, "hold")
             change_coins(db, character, price, "shop_sell", ref=f"{code}x{qty}")
             notices += record(db, character.id, "item_sold", qty, tags={"category": "fish", "item": code})
             total += price
@@ -427,13 +438,22 @@ def claim_hold(db: Session, user: User, x: float, y: float, how: str) -> dict[st
         fee = storage_service.delivery_fee(goods)
         change_coins(db, character, -fee, "delivery_fee", ref=f"trip:{trip.id}")
         storage_service.deliver(db, character, goods)
+        for code, qty in goods.items():
+            catch_service.take(db, character.id, code, qty, "hold")
         message = f"🚚 Cá đã về kho ở nhà, phí giao {fee} xu."
     else:
         taken = 0
         for code, qty in goods.items():
             fit = min(qty, bag_room(db, character.id, code))
+            # Túi tính theo khối lượng thật: bớt dần tới khi nhóm cá này vừa
+            heavy = [u["kg"] for u in catch_service.units(db, character.id, "hold").get(code, [])]
+            while fit and bag_load(db, character.id).weight + sum(heavy[:fit]) + data.carry.weights_kg[code] * max(0, fit - len(heavy)) \
+                    > data.carry.backpack(character.bag_level).max_kg + 1e-6:
+                fit -= 1
             if fit:
-                inventory.append({"item_code": code, "quantity": add_item(db, character.id, code, fit)})
+                quantity = add_item(db, character.id, code, fit)
+                catch_service.move_to_bag(db, character.id, code, fit, now)
+                inventory.append({"item_code": code, "quantity": quantity})
                 taken += fit
             if qty > fit:
                 left[code] = qty - fit

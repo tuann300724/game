@@ -159,10 +159,10 @@ def fishing_coins_per_second() -> float:
     """Câu cá bằng cần tre ở hồ, chơi giỏi: tiền bán trung bình mỗi giây (đã trừ mồi giun và phí sửa cần)."""
     cfg = get_game_data().fish
     fish, rod, worm = cfg.fish_by_id(), cfg.rods[0], cfg.baits_by_id()["worm"]
-    worth = []
+    worth = []  # cá vừa câu bán ngay: tươi ×1,2 và cỡ trung bình ×0,975
     for hour in (3, 8, 13, 20):
         probs = fishing_service.fish_probabilities(cfg, "lake", hour, "sunny", 1, worm, 0.7)
-        worth.append(sum(fish[k].price * p for k, p in probs.items()))
+        worth.append(sum(fish[k].price * 1.17 * p for k, p in probs.items()))
     game = cfg.locations["lake"].minigame
     reel = (1 - cfg.minigame_physics.start_progress) / game.progress_gain + 2  # thêm 2 giây bắt nhịp
     cycle = 1.5 + sum(rod.bite_seconds) / 2 * (1 - worm.bite_faster) + reel

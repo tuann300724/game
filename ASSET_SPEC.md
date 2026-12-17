@@ -88,3 +88,63 @@ Muốn thay bằng ảnh PNG sau này thì vẽ đúng tên và kích thước d
 | `fish_<id>` (18 loài mới) | 24×24 | – | Biểu tượng cá |
 
 Ô nền vẽ liền mạch, không có file tileset: `=` cầu gỗ, `d` nước đục, `s` nước nông, `l` ao sen, `q` bến thuyền, `~` biển nông/sâu tự chuyển màu theo khoảng cách tới bờ, sóng vỗ bằng shader. NPC (Lão Ngư Sương, chủ tiệm mới) ghép từ bộ phận nhân vật 48×56 có sẵn.
+
+# Hình cá, đồ câu và báu vật (Giai đoạn 8B)
+
+Đã vẽ đủ bằng code, **không cần tự tạo ảnh nào**. Code ở `frontend/src/systems/itemArt.js` (cá, mồi, cần, phụ kiện, báu vật) và `furnitureArt.js` (nội thất cổ).
+
+Muốn thay bằng PNG thì vẽ đúng tên và kích thước dưới đây: nền trong suốt, viền tối 1px, sáng từ trên trái, cá quay đầu sang phải. Một hình dùng cho cả biểu tượng túi đồ lẫn con cá cầm trên tay. Game **chưa** tự nạp các file này, cần thêm bước nạp.
+
+| Tên | Kích thước (px) | Dùng cho |
+|---|---|---|
+| `fish_koi_ngu_sac` | 24×24 | Cá Koi Ngũ Sắc |
+| `fish_tre_dam` | 24×24 | Cá Trê Đầm |
+| `fish_luon_dam` | 24×24 | Lươn Đầm |
+| `fish_chinh_dam` | 24×24 | Cá Chình Đầm |
+| `fish_ech_ao` | 24×24 | Ếch Ao Mập |
+| `fish_rua_dam` | 24×24 | Rùa Đầm |
+| `fish_tom_dat` | 24×24 | Tôm Đất |
+| `fish_oc_dam` | 24×24 | Ốc Đầm |
+| `fish_bong_sen` | 24×24 | Cá Bống Sen |
+| `fish_rua_vang` | 24×24 | Rùa Vàng Cổ |
+| `fish_bac_ma` | 24×24 | Cá Bạc Má |
+| `fish_muc_ong` | 24×24 | Mực Ống |
+| `fish_tom_hum` | 24×24 | Tôm Hùm Đá |
+| `fish_map_con` | 24×24 | Cá Mập Vây Nhỏ |
+| `fish_muc_khong_lo` | 24×24 | Mực Khổng Lồ |
+| `fish_sua_sang` | 24×24 | Sứa Phát Sáng |
+| `fish_ca_trang` | 24×24 | Cá Trăng Đỏ |
+| `fish_rua_bien` | 24×24 | Rùa Biển Cổ |
+| `fish_thuy_quai` | 24×24 | Bé Sóng Ngầm Mộng Mơ |
+| `bait_cricket` | 24×24 | Dế Đầm |
+| `bait_lotus_seed` | 24×24 | Hạt Sen Ủ |
+| `bait_squid_strip` | 24×24 | Mực Cắt Sợi |
+| `bait_minnow` | 24×24 | Mồi Cá Nhỏ |
+| `bait_lure` | 24×24 | Mồi Giả Lông Vũ |
+| `bait_moonlight` | 24×24 | Mồi Ánh Trăng |
+| `rod_1` | 24×24 | Cần Tre (cần lúc câu vẽ bằng code theo màu ở `RODS`) |
+| `rod_2` | 24×24 | Cần Sợi Thủy Tinh (cần lúc câu vẽ bằng code theo màu ở `RODS`) |
+| `rod_3` | 24×24 | Cần Carbon (cần lúc câu vẽ bằng code theo màu ở `RODS`) |
+| `rod_4` | 24×24 | Cần Biển Sóng Xanh (cần lúc câu vẽ bằng code theo màu ở `RODS`) |
+| `rod_5` | 24×24 | Cần Thủy Thủ Bạc (cần lúc câu vẽ bằng code theo màu ở `RODS`) |
+| `rod_6` | 24×24 | Cần Rồng Nước (cần lúc câu vẽ bằng code theo màu ở `RODS`) |
+| `tackle_line_1` | 24×24 | Dây Cước Bện |
+| `tackle_line_2` | 24×24 | Dây Chịu Lực |
+| `tackle_line_3` | 24×24 | Dây Tơ Rồng |
+| `tackle_float_1` | 24×24 | Phao Lông Ngỗng |
+| `tackle_float_2` | 24×24 | Phao Dạ Quang |
+| `tackle_net_1` | 24×24 | Lưới Nhỏ |
+| `tackle_cooler_1` | 24×24 | Thùng Đá Đeo Vai |
+| `tackle_cooler_2` | 24×24 | Thùng Đá Tuyết |
+| `treasure_old_chest` | 24×24 | Rương Cũ |
+| `treasure_bottle` | 24×24 | Chai Thư |
+| `treasure_coral` | 24×24 | San Hô Hồng |
+| `treasure_pearl` | 24×24 | Ngọc Trai |
+| `treasure_antique` | 24×24 | Đồ Cổ Chìm |
+| `treasure_dragon_scale` | 24×24 | Vảy Rồng Nước |
+| `furn_binh_gom_co` | 32×44 | Bình gốm cổ |
+| `furn_mo_neo_co` | 32×44 | Mỏ neo cổ |
+| `furn_den_vo_oc` | 32×42 | Đèn vỏ ốc |
+| `furn_be_ca_canh` | 64×56 | Bể cá cảnh |
+
+Áo phao (`life_vest`) theo quy cách ảnh quần áo ở đầu file. Động tác giơ cá khoe dùng lại khung "Nhảy mừng" 48×56, con cá là hình riêng đặt trên đầu nên không cần khung mới.

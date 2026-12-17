@@ -158,6 +158,10 @@ export const api = {
   fishingCollection: () => request('GET', '/fishing/collection'),
   buyRod: (pos, level) => request('POST', '/fishing/rods/buy', { ...pos, level }),
   repairRod: (pos, level) => request('POST', '/fishing/rods/repair', { ...pos, level }),
+  craftRod: (pos, level) => request('POST', '/fishing/rods/craft', { ...pos, level }),
+  buyTackle: (pos, tackle) => request('POST', '/fishing/tackle/buy', { ...pos, tackle }),
+  contest: () => request('GET', '/fishing/contest'),
+  joinContest: () => request('POST', '/fishing/contest/join', {}),
   freeBait: (pos) => request('POST', '/fishing/bait/free', pos),
   equipGear: (gear) => request('POST', '/fishing/equip', gear),
   farm: () => request('GET', '/farm'),
@@ -170,6 +174,7 @@ export const api = {
   shopSell: (pos, shopId, items) => request('POST', '/shop/sell-many', { ...pos, shop_id: shopId, items }),
 
   // Giai đoạn 6B — cửa hàng theo giỏ và tủ đồ. Giá, tồn kho, quyền sở hữu do server quyết
+  shelf: (shopId) => request('GET', `/shops/${shopId}/shelf`),
   shop: (shopId) => request('GET', `/shops/${shopId}`),
   setBasket: (pos, shopId, itemCode, quantity) => request('PUT', `/shops/${shopId}/basket`, { ...pos, item_code: itemCode, quantity }),
   cancelBasket: () => request('DELETE', '/shops/basket'),

@@ -302,7 +302,7 @@ export class ShopScene extends Phaser.Scene {
         h('div', { class: 'npc-speech' }, speech),
         h('div', { class: 'bld-actions' },
           button('btn-primary', this.room.offer, () => this.trade()),
-          this.sell ? button('', '🥕 Bán nông sản', () => this.sell()) : null,
+          this.sell ? button('', this.shop.services ? '🐟 Bán cá cho bếp' : '🥕 Bán nông sản', () => this.sell()) : null,
           button('', '💭 Trò chuyện', () => {
             speech.textContent = this.nextLine();
           }),

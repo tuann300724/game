@@ -130,6 +130,10 @@
     "sea": {
       "capacity": 20,
       "refill_per_second": 2.0
+    },
+    "contest": {
+      "capacity": 10,
+      "refill_per_second": 0.5
     }
   },
   "login_protection": {

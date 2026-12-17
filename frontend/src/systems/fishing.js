@@ -4,7 +4,7 @@ import { api } from '../api/client.js';
 import { playFishingMinigame } from '../ui/fishingMinigame.js';
 import { toast } from '../ui/toast.js';
 import { audio } from './audio.js';
-import { ensureChibiTexture, ensureFishingTexture, fishFrame, fishGrip, idleFrame } from './chibi.js';
+import { ensureChibiTexture, ensureEmoteAnim, ensureFishingTexture, fishFrame, fishGrip, idleFrame } from './chibi.js';
 import { dust, floatText, itemTexture } from './effects.js';
 import { cells, clamp, lerp, linePoints, restAngle, rodBehind, rodPoints, spring } from './fishingRig.js';
 import { RODS } from './itemArt.js';
@@ -21,6 +21,8 @@ const SKIN = { fill: 0xffe2cf, line: 0xb96a5c };
 const CATCH = {
   common: { power: 1, seconds: 0.75 },
   rare: { power: 1.45, seconds: 0.85, halo: 0x7ec8ff },
+  epic: { power: 1.75, seconds: 0.95, halo: 0xc79bff },
+  treasure: { power: 1.3, seconds: 0.95, halo: 0xffe08a },
   legendary: { power: 2, seconds: 1.05, halo: 0xffe08a },
 };
 // Ảnh phao, từ trên xuống: ăng-ten, thân, rồi dây móc và mồi (chỉ thấy khi phao ở trên không)
@@ -104,7 +106,7 @@ export class FishingController {
     this.kit = this.hooks.gear();
     this.low = this.kit.durability < this.kit.rod.durability * scene.gameData.fish.casting.low_durability;
     this.broke = false;
-    this.broke = false;
+    this.trophy = false; // đang giơ cá lên khoe: cất cần đi
     this.pos = { x: pos.x, y: pos.y };
     this.pose = 'back';
     const { shaft, grip } = RODS[this.kit.rod.level] ?? RODS[1];
@@ -416,8 +418,9 @@ export class FishingController {
     const { toggles } = await playFishingMinigame(this.session.minigame, (sim, holding) => {
       // Chỉ đọc trạng thái ván chơi để vẽ, không đụng vào mô phỏng
       this.danger = clamp01((0.3 - sim.progress) / 0.25);
-      this.tension = clamp01(0.35 + sim.progress * 0.35 + (holding ? 0.25 : 0) + (sim.inside ? 0 : 0.15));
-      this.shake = 0.4 + this.danger + (holding ? 0.3 : 0);
+      this.tension = clamp01(Math.max(0.35 + sim.progress * 0.35 + (holding ? 0.25 : 0) + (sim.inside ? 0 : 0.15), sim.tension));
+      this.danger = Math.max(this.danger, clamp01((sim.tension - 0.55) / 0.35)); // dây đỏ dần trước khi đứt
+      this.shake = 0.4 + this.danger + (holding ? 0.3 : 0) + (sim.surging ? 0.9 : 0);
       const now = performance.now();
       if (now > foamAt) {
         foamAt = now + 130;
@@ -426,7 +429,7 @@ export class FishingController {
         fx.spray(p.x, p.y, { count: 2, speed: 35 + this.tension * 35 });
         if (this.tension > 0.6) audio.strain(this.danger || this.tension - 0.5);
       }
-    });
+    }, this.session.hint);
     if (turn !== this.turn || this.state !== 'playing') return;
     this.state = 'reeling';
     let res;
@@ -440,7 +443,7 @@ export class FishingController {
       return;
     }
     if (turn !== this.turn) return;
-    await (res.caught ? this.playCatch(res) : this.playMiss());
+    await (res.caught ? this.playCatch(res) : this.playMiss(res.reason === 'snapped'));
     if (turn !== this.turn) return;
     if (this.broke) await this.playBreak();
     if (turn !== this.turn) return;
@@ -448,12 +451,13 @@ export class FishingController {
     this.hooks.onResult(res);
   }
 
-  /** Khoảnh khắc chính: khựng hình → cần bật → nước nổ tung → cá bay về tay. */
+  /** Khoảnh khắc chính: khựng hình → cần bật → nước nổ tung → cá (hoặc báu vật) bay về tay → giơ lên khoe. */
   async playCatch(res) {
     const { scene, fx, dir } = this;
     const turn = this.turn;
-    const { power, seconds, halo } = CATCH[res.fish.rarity];
-    const legendary = res.fish.rarity === 'legendary';
+    const { power, seconds, halo } = CATCH[res.fish?.rarity ?? 'treasure'];
+    const legendary = res.fish?.rarity === 'legendary';
+    const sprite = itemTexture(scene, res.fish ? `fish_${res.fish.id}` : `treasure_${res.treasure.id}`, scene.gameData);
     const at = this.bobberPoint();
     // Lấy đà: cần cong hết cỡ rồi khựng lại
     this.pose = 'back';
@@ -483,7 +487,7 @@ export class FishingController {
       fx.slowMotion(0.5);
     }
     this.snapRod();
-    await fx.leap(itemTexture(scene, `fish_${res.fish.id}`, scene.gameData), at, () => ({ x: this.pos.x - dir * 10, y: this.pos.y - 18 }), {
+    await fx.leap(sprite, at, () => ({ x: this.pos.x - dir * 10, y: this.pos.y - 18 }), {
       height: 48 + power * 10,
       seconds,
       scale: 0.5,
@@ -505,10 +509,44 @@ export class FishingController {
     audio.pop();
     fx.spray(hand.x, hand.y, { count: 6, speed: 50 });
     if (halo) fx.halo(hand.x, hand.y, halo, { size: 2.2, seconds: 0.8 });
-    if (legendary) fx.confetti(this.pos.x, this.pos.y - 40);
-    const held = scene.add.image(hand.x, hand.y, itemTexture(scene, `fish_${res.fish.id}`, scene.gameData)).setScale(0.5).setDepth(9e5 + 5);
+    await this.showOff(res, sprite, hand, { halo, legendary });
+  }
+
+  /** Cất cần, nhảy mừng và giơ con cá qua đầu. Cá càng nặng hình càng to; cá quý thì giơ lâu hơn và rực sáng. */
+  async showOff(res, sprite, hand, { halo, legendary }) {
+    const { scene, fx } = this;
+    const turn = this.turn;
+    const proud = halo || res.first_time || res.new_record || res.island_record;
+    const size = 0.5 + Math.min(0.55, (res.fish?.kg ?? 1) / 22);
+    this.trophy = true;
+    this.mode = 'gone';
+    scene.nameTag?.setVisible(false); // tên nằm đúng chỗ con cá
+    scene.player.play(ensureEmoteAnim(scene, this.hooks.look(), 'cheer'));
+    const held = scene.add.image(hand.x, hand.y, sprite).setScale(0.5).setDepth(9e5 + 5);
     this.objects.push(held);
-    await fx.anim(legendary ? 0.9 : 0.45, (t) => held.setAngle(Math.sin(t * 26) * 10 * (1 - t)).setScale(0.5 + Math.sin(t * Math.PI) * 0.1));
+    const top = this.pos.y - 48 - size * 22;
+    if (legendary) {
+      audio.wonder();
+      fx.confetti(this.pos.x, this.pos.y - 40, 60);
+      // Hào quang xoay sau lưng con cá
+      const rays = scene.add.graphics().setDepth(9e5 + 4).setPosition(this.pos.x, top);
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        rays.fillStyle(i % 2 ? 0xfff3b0 : 0xffd9ee, 0.55).fillTriangle(0, 0, Math.cos(a - 0.13) * 74, Math.sin(a - 0.13) * 74, Math.cos(a + 0.13) * 74, Math.sin(a + 0.13) * 74);
+      }
+      this.objects.push(rays);
+      fx.anim(2, (t) => rays.active && rays.setRotation(reducedMotion() ? 0 : t * 1.6).setAlpha(Math.sin(Math.min(1, t * 1.15) * Math.PI)));
+    }
+    if (halo) fx.halo(this.pos.x, top, halo, { size: legendary ? 3 : 2.4, seconds: 1 });
+    if (res.fish) floatText(scene, this.pos.x, top - 14, `${String(res.fish.kg).replace('.', ',')} kg`, '#fffaf0', '#6a4b7a');
+    await fx.anim(legendary ? 2 : proud ? 1.3 : 0.7, (t) => {
+      if (turn !== this.turn) return;
+      const up = easeOut(Math.min(1, t * (proud ? 5 : 3)));
+      held.setPosition(lerp(hand.x, this.pos.x, up), lerp(hand.y, top, up)).setScale(lerp(0.5, size, up)).setAngle(Math.sin(t * 22) * 7);
+    });
+    this.trophy = false;
+    scene.nameTag?.setVisible(true);
+    if (this.broke && turn === this.turn) held.setVisible(false); // sắp diễn cảnh cần gãy
   }
 
   /** Cần bật thẳng rồi rung tắt dần. */
@@ -523,15 +561,19 @@ export class FishingController {
     });
   }
 
-  /** Hụt: dây đứt bật ngược, nước bắn nhỏ, bóng cá lặn mất. */
-  async playMiss() {
+  /** Hụt: dây bật ngược, nước bắn nhỏ, bóng cá lặn mất. snapped: đứt dây vì cá quá khỏe. */
+  async playMiss(snapped = false) {
     const { fx } = this;
     const turn = this.turn;
     const at = this.bobberPoint();
     const tip = this.rodTip();
     const { angle } = this.rod;
     audio.snap();
-    audio.plunge(0.4);
+    audio.plunge(snapped ? 0.8 : 0.4);
+    if (snapped) {
+      floatText(this.scene, this.pos.x, this.pos.y - 52, 'Đứt dây rồi!', '#ffe1e6', '#b3324c');
+      if (!reducedMotion()) this.scene.cameras.main.shake(140, 0.003);
+    }
     fx.spray(at.x, at.y, { count: 8, speed: 70 });
     fx.ripples(at.x, at.y, 18);
     this.mode = 'gone';
@@ -563,7 +605,7 @@ export class FishingController {
       scene.cameras.main.shake(160, 0.003);
       navigator.vibrate?.([40, 30, 90]);
     }
-    const wood = RODS[this.kit.rod.level].shaft.map(num);
+    const wood = (RODS[this.kit.rod.level] ?? RODS[1]).shaft.map(num);
     for (let i = 0; i < 14; i++) {
       fx.drop(mid.x, mid.y, (Math.random() - 0.5) * 150, -40 - Math.random() * 130, this.pos.y + Math.random() * 8, { tint: wood[i % wood.length], gravity: 380, scale: 0.6 + Math.random() * 0.7 });
     }
@@ -573,7 +615,7 @@ export class FishingController {
       this.split = t;
       this.rod.bend = 0.5 * (1 - Math.min(1, t * 5));
     });
-    if (turn === this.turn) toast(`${this.kit.rod.name} gãy mất rồi! Mang tới Tiệm Cá sửa nhé.`, 'error', 4000);
+    if (turn === this.turn) toast(`${this.kit.rod.name} gãy mất rồi! Mang tới tiệm đồ câu sửa nhé.`, 'error', 4000);
   }
 
   /** Thu cần khi đang chờ (không gửi gì lên server; phiên sẽ bị huỷ ở lần quăng sau). Mồi đã mất thì thôi. */
@@ -605,13 +647,15 @@ export class FishingController {
     this.broken = null;
     this.lure = null;
     this.split = null;
+    if (this.trophy) this.scene.nameTag?.setVisible(true);
+    this.trophy = false;
     this.ray = 0;
     this.scene.cameras?.main?.setFollowOffset(0, 0);
     this.gear?.clear();
     this.aimG?.clear();
     this.rodG?.clear();
     const { player } = this.scene;
-    if (this.state !== 'idle' && player?.scene) player.setTexture(ensureChibiTexture(this.scene, this.hooks.look()), idleFrame(this.facing));
+    if (this.state !== 'idle' && player?.scene) player.stop().setTexture(ensureChibiTexture(this.scene, this.hooks.look()), idleFrame(this.facing));
     this.state = 'idle';
   }
 
@@ -621,7 +665,7 @@ export class FishingController {
   gripPoint(pose = this.pose) {
     const g = fishGrip(pose, this.facing);
     const breath = String(this.scene.player.frame.name).includes('|') ? 1 : 0;
-    return { x: this.pos.x + g.x, y: this.pos.y + g.y + breath };
+    return { x: this.pos.x + g.x, y: this.scene.player.y + g.y + breath };
   }
 
   /** Các điểm dọc cần, từ đuôi cán tới ngọn. */
@@ -677,6 +721,11 @@ export class FishingController {
       this.lure.setVisible(this.mode === 'float').setPosition(p.x, p.y + 5).setScale(0.75 + Math.sin(t * 2.6) * 0.14).setAlpha(0.75 + Math.sin(t * 4.1) * 0.2);
     }
     this.moveShadow(dt);
+    if (this.trophy) {
+      this.gear.clear();
+      this.rodG.clear();
+      return;
+    }
     this.posePlayer();
     this.drawGear(dt);
   }

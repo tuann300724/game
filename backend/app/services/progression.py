@@ -93,10 +93,10 @@ def _unlocks(code: str) -> list[tuple[int, str]]:
     """(cấp cần có, tên món) của mọi thứ mở theo loại kinh nghiệm này."""
     data = get_game_data()
     if code == "fishing":
-        return [(i.required_fishing_level, i.name) for i in (*data.fish.rods, *data.fish.baits)]
+        return [(i.required_fishing_level, i.name) for i in (*data.fish.rods, *data.fish.baits, *data.fish.tackle)]
     if code == "farming":
         return [(c.min_farming_level, f"hạt {c.name}") for c in data.crops.crops]
-    return [(t.required_level, t.name) for t in data.housing.templates] + [(f.min_level, f.name) for f in data.furniture.items]
+    return [(t.required_level, t.name) for t in data.housing.templates] + [(f.min_level, f.name) for f in data.furniture.items if not f.found_only]
 
 
 def track_summary(code: str, level: int, exp: int) -> dict[str, Any]:

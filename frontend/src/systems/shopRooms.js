@@ -168,7 +168,7 @@ export const SHOP_ROOMS = {
   },
   'Nhà Hàng Biển': {
     keeper: { name: 'Bếp Trưởng Sò', gender: 'male', hair: '#4a3a34', shirt: '#fbf8ff', hairStyle: 'curtain', outfit: 'jacket' },
-    lines: ['Hải sản vừa cập bến, tươi roi rói!', 'Đại tiệc hải sản là món tủ của tôi đấy.'],
+    lines: ['Hải sản vừa cập bến, tươi roi rói!', 'Đại tiệc hải sản là món tủ của tôi đấy.', 'Có cá tươi đúng món bếp cần thì tôi trả giá cao!'],
     offer: '🦞 Gọi món',
     floor: wood,
     wall: wall('stripes', '#eef8fb', '#cfe8f2'),
@@ -240,7 +240,7 @@ export const SHOP_ROOMS = {
   'Chợ Nổi Sen Hồng': {
     keeper: { name: 'Dì Sen Hồng', gender: 'female', hair: '#4a3a34', shirt: '#f7a1c4', hairStyle: 'topknot', outfit: 'pinafore' },
     lines: ['Ghé thuyền dì đi con, mồi tươi mới vớt nè!', 'Lội đầm thì nhớ áo mưa, không là lạnh run đó.', 'Cá đầm hay nông sản, mang tới dì mua hết.'],
-    offer: '🪷 Mua đồ đi đầm',
+    offer: '🪷 Bán cá / đồ đi đầm',
     floor: wood,
     wall: wall('planks', '#f6ead4', '#dcc49c'),
     shelf: 'fish',
@@ -248,7 +248,7 @@ export const SHOP_ROOMS = {
   },
   'Tiệm Cần Câu Hải Đăng': {
     keeper: { name: 'Chú Bảy Sóng', gender: 'male', hair: '#7a5238', shirt: '#5fa8d8', hairStyle: 'messy', outfit: 'overalls', headwear: 'cap_black' },
-    lines: ['Ra khơi mà cần yếu là cá kéo cả người đó nha!', 'Mồi tép ngoài biển ăn lắm, mang nhiều vào.', 'Cá biển tươi chú thu đúng giá.'],
+    lines: ['Ra khơi mà cần yếu là cá kéo cả người đó nha!', 'Mồi tép ngoài biển ăn lắm, mang nhiều vào.', 'Cá biển tươi chú thu giá cao hơn trong làng.', 'Nghe nói vảy rồng nước chế được cây cần huyền thoại đó.'],
     offer: '🎣 Bán cá / cần câu & mồi',
     floor: tile('#e4f3f8', '#cbe6f0'),
     wall: wall('stripes', '#eaf7fb', '#d3ebf4'),

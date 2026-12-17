@@ -32,8 +32,14 @@ export function createSim(seed, p) {
     hasActed: false,
     idleTicks: 0,
     slack: false,
+    tension: 0, // căng dây 0..1, đầy là đứt; chỉ có khi cá lớn (p.hold_surge > 0)
+    surging: false, // cá đang vùng mạnh
+    phaseLeft: 0,
     result: null,
   };
+  const tense = p.hold_surge > 0;
+  const surgeRng = mulberry32((seed ^ 0x5bd1e995) >>> 0);
+  if (tense) s.phaseLeft = p.calm_min + surgeRng() * (p.calm_max - p.calm_min);
   s.step = (holding) => {
     if (s.result) return s.result;
     if (holding) s.hasActed = true;
@@ -62,13 +68,31 @@ export function createSim(seed, p) {
     s.inside = s.zonePos <= s.fishPos && s.fishPos <= s.zonePos + p.zone_size;
     s.idleTicks = holding ? 0 : s.idleTicks + 1;
     s.slack = s.idleTicks > p.slack_seconds * TICK_HZ; // dây chùng: không tính tiến độ
+    let gain = p.progress_gain;
+    let loss = p.progress_loss;
+    if (tense && s.hasActed) {
+      s.phaseLeft -= DT;
+      if (s.phaseLeft <= 0) {
+        s.surging = !s.surging;
+        const lo = s.surging ? p.surge_min : p.calm_min;
+        const hi = s.surging ? p.surge_max : p.calm_max;
+        s.phaseLeft = lo + surgeRng() * (hi - lo);
+      }
+      if (holding) s.tension += (s.surging ? p.hold_surge : p.hold_calm) * DT;
+      else s.tension = Math.max(0, s.tension - p.release_drop * DT);
+      if (s.surging) {
+        gain *= p.surge_gain_mult;
+        loss *= p.surge_loss_mult;
+      }
+    }
     if (!s.hasActed) {
       s.progress -= 0.03 * DT;
     } else {
-      s.progress += (s.inside && !s.slack ? p.progress_gain : -p.progress_loss) * DT;
+      s.progress += (s.inside && !s.slack ? gain : -loss) * DT;
     }
     s.tick += 1;
-    if (s.progress >= 1) s.result = 'win';
+    if (s.tension >= 1) s.result = 'snap';
+    else if (s.progress >= 1) s.result = 'win';
     else if (s.progress <= 0 || s.tick >= p.limit_ticks) s.result = 'lose';
     return s.result;
   };

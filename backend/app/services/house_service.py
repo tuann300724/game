@@ -440,6 +440,8 @@ def buy_furniture(db: Session, user: User, x: float, y: float, furniture_id: str
     fdef = data.furniture.by_id().get(furniture_id)
     if fdef is None:
         raise GameError("UNKNOWN_FURNITURE", "Món đồ không tồn tại.", 422)
+    if fdef.found_only:
+        raise GameError("NOT_FOR_SALE", f"{fdef.name} không bán, chỉ vớt được khi câu cá thôi.", 409)
     if not 1 <= qty <= 99:
         raise GameError("INVALID_QUANTITY", "Số lượng mỗi lần từ 1 đến 99.", 422)
     ctx = begin_action(db, user, x, y, cooldown="shop", map_id=HUB_MAP)

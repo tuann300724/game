@@ -4608,3 +4608,83 @@ body.has-joystick.chat-open .chat-wrap {
   .trip-bar { top: max(6px, env(safe-area-inset-top)); }
   body:has(.trip-bar) #toasts { top: calc(max(6px, env(safe-area-inset-top)) + 96px); }
 }
+
+/* ---------- Giai đoạn 8B: đồ câu, căng dây, sổ cá, giải đấu ---------- */
+.tabs-wide { flex-wrap: wrap; border-radius: 22px; }
+.tabs-wide .tab { flex: 1 0 auto; min-height: 44px; padding: 8px 12px; }
+.gear-card .store-thumb { width: 56px; height: 56px; }
+.gear-card.legend { border-color: #e7c25a; background: linear-gradient(180deg, #fffaf0, #fff); }
+.gear-foot .btn { min-height: 44px; }
+.gear-stock { font-size: 12px; font-weight: 800; color: #1f7a45; }
+.gear-stock.out { color: #b3324c; }
+.gear-today { padding: 1px 8px; border-radius: 999px; background: #fff0c9; color: #86590e; font-size: 11px; font-weight: 800; }
+.craft-box { display: grid; gap: 8px; margin-top: 8px; padding: 10px; border: 2px dashed #e7c25a; border-radius: 12px; }
+.craft-box .btn { min-height: 44px; justify-self: start; }
+.craft-needs { display: flex; flex-wrap: wrap; gap: 6px; }
+.craft-needs > span { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 10px; background: #fdeaec; color: #b3324c; font-size: 12px; font-weight: 700; }
+.craft-needs > span.ok { background: #e4f7ea; color: #1f7a45; }
+.craft-needs img { width: 22px; height: 22px; }
+.gear-tackle { display: flex; flex-wrap: wrap; gap: 6px; }
+.gear-tackle > span { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 12px; background: #fff; border: 2px solid #f4d3e0; font-size: 13px; font-weight: 700; }
+.gear-tackle img { width: 26px; height: 26px; }
+.sell-note { margin: 0 0 8px; padding: 8px 12px; border-radius: 12px; background: #fff4d6; color: var(--ink); }
+.shop-desc .warn { color: #b3324c; }
+.item-fresh { font-size: 11px; font-weight: 800; color: #1f7a45; line-height: 1.2; }
+.item-fresh.stale { color: #a5541c; }
+
+.fm-size { margin: -6px 0 8px; font-size: 13px; font-weight: 800; color: #3d6f9c; }
+.fm-size.big { color: #b3324c; }
+.fm-tension { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; font-weight: 800; color: var(--ink-soft); }
+.fm-tension-bar { flex: 1; height: 14px; border: 3px solid #fff; border-radius: 999px; background: #f1e6fa; overflow: hidden; }
+.fm-tension-fill { width: 0; height: 100%; background: #7fd8b9; }
+.fm-surge .fm-tension-fill { background: #f0b429; }
+.fm-danger .fm-tension-fill { background: #e5484d; }
+.fm-surge .fm-track { box-shadow: 0 0 0 4px #f0b429; }
+.fm-danger .fm-track { box-shadow: 0 0 0 4px #e5484d; }
+
+.badge-treasure, .badge-island { background: #8a5fd0; }
+.badge-contest { background: #2f7f9c; }
+.catch-badges { flex-wrap: wrap; justify-content: center; }
+.catch-card.legendary { border-color: #f2c14a; box-shadow: 0 0 0 5px rgba(255, 224, 138, 0.55), var(--shadow); }
+.catch-desc { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-soft); }
+.catch-letter { margin: 0; padding: 10px 14px; border-radius: 12px; background: #fdf3dc; color: #5d4526; font-style: italic; line-height: 1.5; }
+.catch-actions .btn { min-height: 44px; }
+
+.fish-book .bag-tab { min-height: 44px; }
+.fish-book .fish-card { align-content: start; gap: 4px; }
+.fish-record { font-size: 11px; font-weight: 800; color: #86590e; }
+.fish-record.me { color: #1f7a45; }
+.fish-desc { margin: 0; font-size: 12px; line-height: 1.35; color: var(--ink); }
+.fish-baits { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: var(--ink-soft); }
+.fish-card .fish-baits img { width: 22px; height: 22px; }
+
+.contest { display: grid; gap: 10px; }
+.contest-head { display: flex; gap: 12px; align-items: center; }
+.contest-head h3 { margin: 0; font-size: 18px; color: var(--ink); }
+.contest-head p { margin: 2px 0 0; }
+.contest-icon { font-size: 40px; }
+.contest-join { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-radius: 14px; background: #fff4d6; }
+.contest-join p { flex: 1 1 200px; margin: 0; }
+.contest-join .btn { min-height: 44px; }
+.contest-me { margin: 0; padding: 10px 14px; border-radius: 14px; background: #e4f7ea; font-weight: 800; color: #1f5f3a; }
+.contest-prizes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.contest-prize { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 10px; border-radius: 12px; background: #fff; border: 2px solid #f4d3e0; font-size: 13px; }
+.contest-prize span { display: inline-flex; align-items: center; gap: 2px; }
+.contest-prize img { width: 22px; height: 22px; }
+.contest .lb-name small { color: var(--ink-soft); }
+/* Màn hình ngang thấp (điện thoại xoay ngang): thẻ bắt cá gọn lại, dài quá thì cuộn */
+.catch-card { max-height: calc(100dvh - 16px); overflow-y: auto; }
+@media (max-height: 480px) {
+  .catch-card { width: min(460px, 92vw); padding: 10px 16px; gap: 4px; }
+  .catch-card .catch-fish { width: 72px; height: 72px; }
+  .catch-card .catch-name { font-size: 18px; }
+}
+.gear-card > img, .gear-card > canvas { align-self: start; }
+.contest .empty { padding: 10px 0; }
+@media (max-width: 520px) {
+  .tabs-wide .tab { padding: 6px 9px; font-size: 13px; }
+  .fish-book .bag-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .fish-book .bag-tab { justify-content: center; padding: 4px 6px; font-size: 12px; gap: 4px; line-height: 1.2; }
+  .fish-book .fish-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .fish-book .fish-card { padding: 8px 6px; }
+}

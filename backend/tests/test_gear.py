@@ -103,7 +103,7 @@ def test_landing_never_exceeds_range() -> None:
                 far = abs(x - 1040) + abs(y - 688)
                 assert last < far <= rod.range_tiles * T + 1e-6
                 last = far
-    assert [r.range_tiles for r in data.fish.rods] == [3, 4.5, 6, 8]
+    assert [r.range_tiles for r in data.fish.rods] == [3, 4.5, 6, 8, 8, 8]
     # Quá rìa bản đồ thì phao dừng ở rìa (vẫn là biển), không rơi ra hư không
     spot = fs.landing_spot(data.home, 80, 432, "left", 1, 8)
     assert spot[0] == 0 and fs.location_at(data.home, data.fish, *spot) == "sea"
@@ -198,11 +198,11 @@ def test_switches_to_cheapest_bait_left(angler: Angler) -> None:
 def test_gear_bonus_is_capped() -> None:
     cfg = get_game_data().fish
     baits = cfg.baits_by_id()
-    assert fs.rarity_bonus(cfg, 1, baits["worm"], 0.5) == {"rare": 1, "legendary": 1}
+    assert fs.rarity_bonus(cfg, 1, baits["worm"], 0.5) == {"rare": 1, "epic": 1, "legendary": 1}
     assert fs.rarity_bonus(cfg, 1, baits["worm"], 0.7)["rare"] == 1
     assert fs.rarity_bonus(cfg, 1, baits["worm"], 0.71)["rare"] == pytest.approx(1.2)
-    assert fs.rarity_bonus(cfg, 1, baits["shrimp"], 0) == {"rare": 1.6, "legendary": 1.3}
-    assert fs.rarity_bonus(cfg, 4, baits["sparkle"], 1) == {"rare": 4, "legendary": 6}
+    assert fs.rarity_bonus(cfg, 1, baits["shrimp"], 0) == {"rare": 1.6, "epic": 1.4, "legendary": 1.3}
+    assert fs.rarity_bonus(cfg, 4, baits["sparkle"], 1) == {"rare": 4, "epic": 5, "legendary": 6}
 
 
 def test_bite_is_faster_with_bait_and_perfect_cast(angler: Angler, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -217,15 +217,16 @@ def test_bite_is_faster_with_bait_and_perfect_cast(angler: Angler, monkeypatch: 
 
 def test_session_keeps_gear_used_at_cast(angler: Angler, monkeypatch: pytest.MonkeyPatch) -> None:
     angler.set(skill=10, rod=(4, 130), rod_level=4, baits={"sparkle": 3, "worm": 3})
-    body = angler.cast(bait="sparkle", power=0.3).json()
-    assert angler.post("/fishing/equip", {"rod_level": 1, "bait": "worm"}).status_code == 200
     seen = {}
 
-    def spy(cfg, location, hour, weather, rod_level, bait=None, power=0, spot_mult=1):
+    def spy(cfg, location, hour, weather, rod_level, bait=None, power=0, *_):
         seen.update(rod=rod_level, bait=bait.id, power=power)
         return {"ro_phi_hong": 1.0}
 
+    monkeypatch.setattr(fs, "roll_treasure", lambda *a: None)
     monkeypatch.setattr(fs, "fish_probabilities", spy)
+    body = angler.cast(bait="sparkle", power=0.3).json()
+    assert angler.post("/fishing/equip", {"rod_level": 1, "bait": "worm"}).status_code == 200
     monkeypatch.setattr(fs, "simulate", lambda *a: ("win", 0))
     res = angler.post("/fishing/reel", {"session_id": body["session_id"], "toggles": []}, wait=body["bite_in_seconds"] + 2)
     assert res.json()["caught"] is True, res.text
@@ -298,7 +299,7 @@ def test_never_stuck(angler: Angler) -> None:
 
 
 def test_new_player_gets_worms_and_bamboo(angler: Angler) -> None:
-    assert angler.gear() == {"rod_level": 1, "bait": "worm", "baits": {"worm": 20}, "free_bait": False,
+    assert angler.gear() == {"rod_level": 1, "bait": "worm", "baits": {"worm": 20}, "tackle": [], "free_bait": False,
                              "rods": [{"level": 1, "durability": 40, "repair_price": 0, "free_repair": False}]}
 
 

@@ -21,7 +21,7 @@ const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().rep
  * @param {number} placedId món nội thất vừa mở
  */
 export function openStoragePanel(gameData, placedId) {
-  const { stack_size: stack, load: rules } = gameData.carry;
+  const { load: rules } = gameData.carry;
   const order = Object.keys(gameData.items);
   let containers = [];
   let bag = []; // [{item_code, quantity}]
@@ -35,6 +35,7 @@ export function openStoragePanel(gameData, placedId) {
   const qtyIn = (list, code) => list.find((i) => i.item_code === code)?.quantity ?? 0;
   /** Bên nhận còn chứa được bao nhiêu món này (chỉ để khỏi gửi số quá tay, server vẫn kiểm tra lại). */
   const roomFor = (load, list, code) => {
+    const { stack } = gameData.items[code]; // cá to xếp được ít con hơn mỗi ô
     const spare = (stack - (qtyIn(list, code) % stack)) % stack;
     const bySlot = spare + Math.max(0, load.max_slots - load.slots) * stack;
     return Math.max(0, Math.min(bySlot, Math.floor((load.max_weight - load.weight) / gameData.items[code].weight + 1e-6)));

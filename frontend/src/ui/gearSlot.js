@@ -1,7 +1,7 @@
 // Ô đồ câu cạnh nút hành động: cần, độ bền, mồi đang dùng. Chạm vào để đổi nhanh.
-import { itemIcon, rodIcon } from '../systems/icons.js';
+import { itemIcon, rodIcon, tackleIcon } from '../systems/icons.js';
 import { h } from './dom.js';
-import { durabilityBar, durabilityOf } from './gearViews.js';
+import { bestTackle, durabilityBar, durabilityOf, waterText } from './gearViews.js';
 import { openPanel } from './panel.js';
 
 /** @param {{gameData: object, onOpen: () => void}} opts */
@@ -33,8 +33,8 @@ export function createGearSlot({ gameData, onOpen }) {
 }
 
 /**
- * Bảng đổi nhanh cần và mồi.
- * @param {{character: () => object, equip: (gear: object) => Promise<any>}} ctx
+ * Bảng đổi nhanh cần và mồi, kèm phụ kiện đang dùng.
+ * @param {{character: () => object, equip: (gear: object) => Promise<any>, openContest: () => void}} ctx
  */
 export function openGearPanel(gameData, ctx) {
   const { rods, baits } = gameData.fish;
@@ -54,12 +54,14 @@ export function openGearPanel(gameData, ctx) {
   function render() {
     const { gear, skills } = ctx.character();
     const owned = baits.filter((b) => gear.baits[b.id] > 0);
+    const tackle = Object.values(bestTackle(gameData, gear.tackle));
+    const contest = h('button', { type: 'button', class: 'btn', onclick: () => ctx.openContest() }, '🏆 Giải câu cá tuần');
     panel.setContent(h('div', { class: 'gear-panel' },
       h('div', { class: 'section-title' }, 'Cần câu'),
       h('div', { class: 'gear-list' }, gear.rods.map((o) => pick({
         icon: rodIcon(o.level),
         name: rods[o.level - 1].name,
-        detail: [durabilityBar(gameData, o), h('span', { class: 'shop-desc' }, o.durability > 0 ? `Độ bền ${o.durability}/${rods[o.level - 1].durability}` : 'Gãy rồi, cần sửa ở Tiệm Cá')],
+        detail: [durabilityBar(gameData, o), h('span', { class: 'shop-desc' }, o.durability > 0 ? `${waterText(rods[o.level - 1].water)} · sâu ${rods[o.level - 1].max_depth} m · kéo ${rods[o.level - 1].pull_kg} kg · bền ${o.durability}/${rods[o.level - 1].durability}` : 'Gãy rồi, cần sửa ở tiệm đồ câu')],
         using: o.level === gear.rod_level,
         gear: { rod_level: o.level },
       }))),
@@ -76,7 +78,12 @@ export function openGearPanel(gameData, ctx) {
             gear: { bait: b.id },
           });
         }))
-        : h('p', { class: 'empty' }, 'Hết mồi rồi! Ghé Tiệm Cá ở Sảnh chính mua thêm nhé.')));
+        : h('p', { class: 'empty' }, 'Hết mồi rồi! Ghé Tiệm Cá, Chợ Nổi hoặc Cảng mua thêm nhé.'),
+      h('div', { class: 'section-title' }, 'Phụ kiện (tự dùng món tốt nhất)'),
+      tackle.length
+        ? h('div', { class: 'gear-tackle' }, tackle.map((t) => h('span', { title: t.desc }, h('img', { src: tackleIcon(t), alt: '' }), t.name)))
+        : h('p', { class: 'shop-desc' }, 'Chưa có. Dây, phao, lưới và thùng đá bán ở Chợ Nổi và Cảng Hải Đăng.'),
+      contest));
   }
   render();
 }

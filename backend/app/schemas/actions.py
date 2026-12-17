@@ -52,6 +52,10 @@ class RodAction(PositionedAction):
     level: int = Field(ge=1, le=100)
 
 
+class TackleAction(PositionedAction):
+    tackle: str = Field(min_length=1, max_length=24)
+
+
 class EquipRequest(BaseModel):
     rod_level: int | None = Field(default=None, ge=1, le=100)
     bait: str | None = Field(default=None, min_length=1, max_length=32)

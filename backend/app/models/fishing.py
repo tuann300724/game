@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, BigInteger, CheckConstraint, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -37,6 +38,8 @@ class FishingSession(Base):
     # Giai đoạn 8A: điểm câu có đàn cá lúc quăng, và hệ số thu nhỏ vùng xanh do sương mù / sóng
     fishing_spot: Mapped[str | None] = mapped_column(String(24), nullable=True)
     zone_mult: Mapped[float] = mapped_column(Float, nullable=False, default=1, server_default="1")
+    # Giai đoạn 8B: {fish, length, kg} hoặc {treasure}, và params = thông số ván chơi. Chọn lúc quăng, không gửi cho client
+    plan: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
 
 class CharacterRod(Base):
@@ -59,5 +62,6 @@ class CollectionEntry(Base):
     fish_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     best_size: Mapped[float] = mapped_column(Float, nullable=False, default=0)
+    best_kg: Mapped[float] = mapped_column(Float, nullable=False, default=0, server_default="0")
     first_caught_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     last_caught_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)

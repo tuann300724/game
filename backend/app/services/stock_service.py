@@ -16,12 +16,24 @@ from app.services.game_data import CatalogEntry, SeasonDiscount, ShopDef, get_ga
 
 def item_name(code: str) -> str:
     data = get_game_data()
-    thing = data.items.get(code) or data.wear.get(code)
+    thing = data.items.get(code) or data.wear.get(code) or data.gear_of(code)
     return thing.name if thing else code
 
 
 def base_price(entry: CatalogEntry) -> int:
-    return entry.price if entry.price is not None else get_game_data().items[entry.code].buy_price
+    if entry.price is not None:
+        return entry.price
+    data = get_game_data()
+    gear = data.gear_of(entry.code)
+    return gear.price if gear else data.items[entry.code].buy_price
+
+
+def day_factor(shop: ShopDef, key: str, now: datetime) -> float:
+    """Giá lên xuống theo ngày (1 ± price_swing), mỗi món một nhịp; mọi người chơi thấy như nhau."""
+    if not shop.price_swing:
+        return 1.0
+    digest = hashlib.sha256(f"gia:{shop.id}:{_today(now)}:{key}".encode()).digest()
+    return 1 + shop.price_swing * (int.from_bytes(digest[:4], "big") / 2**31 - 1)
 
 
 def unit_price(shop: ShopDef, entry: CatalogEntry, now: datetime) -> tuple[int, SeasonDiscount | None]:
@@ -29,7 +41,7 @@ def unit_price(shop: ShopDef, entry: CatalogEntry, now: datetime) -> tuple[int, 
     season = season_at(now, get_game_data().environment).id
     active = [d for d in shop.discounts if d.season == season and (entry.code in d.codes or entry.category in d.categories)]
     best = max(active, key=lambda d: d.percent, default=None)
-    price = base_price(entry)
+    price = max(1, round(base_price(entry) * day_factor(shop, entry.code, now)))
     return (max(1, round(price * (100 - best.percent) / 100)), best) if best else (price, None)
 
 
@@ -44,11 +56,38 @@ def on_shelf(shop: ShopDef, now: datetime) -> list[CatalogEntry]:
     if shop.seasonal:
         season = season_at(now, data.environment).id
         entries = [e for e in entries if e.code not in data.wear or not data.wear[e.code].seasons or season in data.wear[e.code].seasons]
-    if shop.daily_items is None or len(entries) <= shop.daily_items:
+    if any(e.rotating for e in entries):
+        fixed, pool = [e for e in entries if not e.rotating], [e for e in entries if e.rotating]
+    else:
+        fixed, pool = [], entries
+    if shop.daily_items is None or len(pool) <= shop.daily_items:
         return entries
     day = _today(now)
-    turn = sorted(entries, key=lambda e: hashlib.sha256(f"{shop.id}:{day}:{e.code}".encode()).digest())[:shop.daily_items]
-    return [e for e in entries if e in turn]
+    turn = sorted(pool, key=lambda e: hashlib.sha256(f"{shop.id}:{day}:{e.code}".encode()).digest())[:shop.daily_items]
+    return [e for e in entries if e in fixed or e in turn]
+
+
+# ---------- Thu mua ----------
+def wanted_today(shop: ShopDef, now: datetime) -> list[str]:
+    """Các loài nhà hàng cần hôm nay (trống nếu tiệm mua mọi loài)."""
+    if shop.wanted is None:
+        return []
+    pool = [f.id for f in get_game_data().fish.fish if f.rarity in ("common", "rare")]
+    day = _today(now)
+    return sorted(pool, key=lambda i: hashlib.sha256(f"can:{shop.id}:{day}:{i}".encode()).digest())[:shop.wanted.species]
+
+
+def buy_mult(shop: ShopDef, item_code: str, now: datetime) -> float:
+    """Tiệm trả bao nhiêu lần giá gốc cho món này hôm nay."""
+    data = get_game_data()
+    item = data.items[item_code]
+    if shop.wanted:
+        return shop.wanted.mult
+    mult = day_factor(shop, f"mua:{item.ref_id}", now) if shop.price_swing else 1.0
+    if item.category == "fish" and shop.buy_mult:
+        locations = data.fish.fish_by_id()[item.ref_id].locations
+        mult *= max(shop.buy_mult.get(data.fish.locations[loc].water, 1.0) for loc in locations)
+    return round(mult, 3)
 
 
 def sold_today(db: Session, shop: ShopDef, now: datetime) -> dict[str, int]:

@@ -12,13 +12,14 @@
     "furniture_bought": "Mua nội thất",
     "house_visited": "Ngắm đảo người khác",
     "chat_sent": "Trò chuyện",
-    "sea_trip": "Hoàn thành chuyến ra khơi"
+    "sea_trip": "Hoàn thành chuyến ra khơi",
+    "treasure_found": "Vớt được báu vật"
   },
   "quests": [
     {"id": "cau_3_ca",        "npc": "bac_can_cau", "title": "Câu 3 con cá",               "event": "fish_caught",    "count": 3,   "filter": {},                                "reward": {"coins": 120, "exp": 30}},
     {"id": "cau_ca_ho",       "npc": "bac_can_cau", "title": "Câu 2 con cá ở hồ",           "event": "fish_caught",    "count": 2,   "filter": {"location": ["lake"]},            "reward": {"coins": 100, "exp": 25}},
     {"id": "cau_ca_bien",     "npc": "bac_can_cau", "title": "Câu 2 con cá ngoài biển",     "event": "fish_caught",    "count": 2,   "filter": {"location": ["sea", "sea_shore", "sea_bay", "sea_deep", "sea_mist"]},             "reward": {"coins": 120, "exp": 30}},
-    {"id": "cau_ca_hiem",     "npc": "bac_can_cau", "title": "Câu 1 con cá hiếm trở lên",   "event": "fish_caught",    "count": 1,   "filter": {"rarity": ["rare", "legendary"]}, "reward": {"coins": 300, "exp": 60}},
+    {"id": "cau_ca_hiem",     "npc": "bac_can_cau", "title": "Câu 1 con cá hiếm trở lên",   "event": "fish_caught",    "count": 1,   "filter": {"rarity": ["rare", "epic", "legendary"]}, "reward": {"coins": 300, "exp": 60}},
     {"id": "gieo_4_hat",      "npc": "co_hoa_nang", "title": "Gieo 4 hạt giống",            "event": "crop_planted",   "count": 4,   "filter": {},                                "reward": {"coins": 80, "exp": 20, "items": {"seed_carrot": 3}}},
     {"id": "thu_hoach_5",     "npc": "co_hoa_nang", "title": "Thu hoạch 5 nông sản",        "event": "crop_harvested", "count": 5,   "filter": {},                                "reward": {"coins": 150, "exp": 35}},
     {"id": "thu_hoach_ca_rot","npc": "co_hoa_nang", "title": "Thu hoạch 3 củ cà rốt",       "event": "crop_harvested", "count": 3,   "filter": {"crop": ["carrot"]},              "reward": {"coins": 100, "exp": 25, "items": {"seed_tomato": 2}}},
@@ -29,7 +30,11 @@
     {"id": "tro_chuyen",      "npc": "truong_lang", "title": "Gửi 3 lời chào trong khu",    "event": "chat_sent",      "count": 3,   "filter": {},                                "reward": {"coins": 60, "exp": 15}},
     {"id": "dam_3_ca", "npc": "lao_ngu", "title": "Câu 3 con cá ở Đầm Sương Lam", "event": "fish_caught", "count": 3, "filter": {"location": ["marsh_lotus", "marsh_reed", "marsh_deep", "marsh_pier"]}, "reward": {"coins": 160, "exp": 40}},
     {"id": "dam_ao_sen", "npc": "lao_ngu", "title": "Câu 2 con cá ở ao sen", "event": "fish_caught", "count": 2, "filter": {"location": ["marsh_lotus"]}, "reward": {"coins": 130, "exp": 35}},
-    {"id": "dam_hiem", "npc": "lao_ngu", "title": "Câu 1 con cá hiếm ở đầm", "event": "fish_caught", "count": 1, "filter": {"location": ["marsh_lotus", "marsh_reed", "marsh_deep", "marsh_pier"], "rarity": ["rare", "legendary"]}, "reward": {"coins": 340, "exp": 70}},
-    {"id": "dam_ra_khoi", "npc": "lao_ngu", "title": "Ra khơi một chuyến rồi về bến", "event": "sea_trip", "count": 1, "filter": {}, "reward": {"coins": 220, "exp": 50, "items": {"bait_dough": 5}}}
+    {"id": "dam_hiem", "npc": "lao_ngu", "title": "Câu 1 con cá hiếm ở đầm", "event": "fish_caught", "count": 1, "filter": {"location": ["marsh_lotus", "marsh_reed", "marsh_deep", "marsh_pier"], "rarity": ["rare", "epic", "legendary"]}, "reward": {"coins": 340, "exp": 70}},
+    {"id": "dam_ra_khoi", "npc": "lao_ngu", "title": "Ra khơi một chuyến rồi về bến", "event": "sea_trip", "count": 1, "filter": {}, "reward": {"coins": 220, "exp": 50, "items": {"bait_dough": 5}}},
+    {"id": "cau_gan_bo", "npc": "bac_can_cau", "title": "Câu 4 con cá ở vùng gần bờ hoặc Vịnh Ánh Trăng", "event": "fish_caught", "count": 4, "filter": {"location": ["sea_shore", "sea_bay"]}, "reward": {"coins": 320, "exp": 60, "items": {"bait_squid_strip": 4}}},
+    {"id": "cau_bien_xa", "npc": "bac_can_cau", "title": "Câu 3 con cá ở Biển Xa hoặc Quần Đảo Sương Đá", "event": "fish_caught", "count": 3, "filter": {"location": ["sea_deep", "sea_mist"]}, "reward": {"coins": 520, "exp": 90, "items": {"bait_minnow": 4}}},
+    {"id": "dam_ech", "npc": "lao_ngu", "title": "Bắt 2 con Ếch Ao Mập", "event": "fish_caught", "count": 2, "filter": {"fish": ["ech_ao"]}, "reward": {"coins": 200, "exp": 40, "items": {"bait_cricket": 5}}},
+    {"id": "dam_bau_vat", "npc": "lao_ngu", "title": "Vớt 1 báu vật từ dưới nước", "event": "treasure_found", "count": 1, "filter": {}, "reward": {"coins": 260, "exp": 50}}
   ]
 }

@@ -3,6 +3,8 @@
 Server gửi seed lúc quăng cần; client chơi và chỉ gửi lại danh sách nhịp (tick) bấm/thả.
 Server chạy lại đúng mô phỏng này để tự kết luận thắng/thua — client không thể khai "thắng" suông.
 - Bước thời gian cố định 1/60 giây (không phụ thuộc tốc độ máy).
+- Cá lớn so với lực kéo thì có thêm thanh căng dây: giữ cần là căng, nhả ra là chùng, đầy thanh là đứt dây ("snap").
+  Cá xen kẽ lúc mệt (calm) và lúc vùng (surge); nhịp này dùng bộ số ngẫu nhiên riêng nên không đổi đường bơi của cá.
 - Bộ sinh số ngẫu nhiên mulberry32 (chỉ dùng phép toán số nguyên 32-bit → giống hệt JS).
 """
 from __future__ import annotations
@@ -43,6 +45,16 @@ class MinigameParams:
     start_progress: float
     slack_seconds: float
     limit_ticks: int
+    # Căng dây; hold_surge = 0 là cá nhỏ, không có giai đoạn này
+    hold_calm: float = 0
+    hold_surge: float = 0
+    release_drop: float = 0
+    calm_min: float = 0
+    calm_max: float = 0
+    surge_min: float = 0
+    surge_max: float = 0
+    surge_gain_mult: float = 1
+    surge_loss_mult: float = 1
 
 
 class Sim:
@@ -60,6 +72,10 @@ class Sim:
         self.has_acted = False
         self.idle_ticks = 0
         self.slack = False
+        self.surge_rng = Mulberry32(seed ^ 0x5BD1E995)
+        self.tension = 0.0
+        self.surging = False
+        self.phase_left = p.calm_min + self.surge_rng.next() * (p.calm_max - p.calm_min)
         self.result: str | None = None
 
     def step(self, holding: bool) -> str | None:
@@ -89,13 +105,30 @@ class Sim:
         self.inside = self.zone_pos <= self.fish_pos <= self.zone_pos + p.zone_size
         self.idle_ticks = 0 if holding else self.idle_ticks + 1
         self.slack = self.idle_ticks > p.slack_seconds * TICK_HZ
+        gain, loss = p.progress_gain, p.progress_loss
+        if p.hold_surge > 0 and self.has_acted:
+            self.phase_left -= DT
+            if self.phase_left <= 0:
+                self.surging = not self.surging
+                lo = p.surge_min if self.surging else p.calm_min
+                hi = p.surge_max if self.surging else p.calm_max
+                self.phase_left = lo + self.surge_rng.next() * (hi - lo)
+            if holding:
+                self.tension += (p.hold_surge if self.surging else p.hold_calm) * DT
+            else:
+                self.tension = max(0.0, self.tension - p.release_drop * DT)
+            if self.surging:
+                gain *= p.surge_gain_mult
+                loss *= p.surge_loss_mult
         if not self.has_acted:
             # Chờ người chơi bấm lần đầu (chỉ giảm rất nhẹ để không thể ngồi im thắng)
             self.progress -= 0.03 * DT
         else:
-            self.progress += (p.progress_gain if self.inside and not self.slack else -p.progress_loss) * DT
+            self.progress += (gain if self.inside and not self.slack else -loss) * DT
         self.tick += 1
-        if self.progress >= 1:
+        if self.tension >= 1:
+            self.result = "snap"
+        elif self.progress >= 1:
             self.result = "win"
         elif self.progress <= 0 or self.tick >= p.limit_ticks:
             self.result = "lose"
@@ -103,7 +136,7 @@ class Sim:
 
 
 def simulate(seed: int, p: MinigameParams, toggles: list[int]) -> tuple[str, int]:
-    """Chạy lại ván chơi từ chuỗi nhịp đổi trạng thái giữ/thả. Trả về ("win"|"lose", số tick đã chạy).
+    """Chạy lại ván chơi từ chuỗi nhịp đổi trạng thái giữ/thả. Trả về ("win"|"lose"|"snap", số tick đã chạy).
 
     toggles: các tick (tăng dần) mà TẠI tick đó trạng thái "đang giữ" đảo ngược; ban đầu là không giữ.
     """

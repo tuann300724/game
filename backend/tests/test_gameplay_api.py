@@ -137,7 +137,8 @@ def test_fishing_flow(client: TestClient, clock: FakeClock, player: dict[str, st
     sold = client.post("/api/v1/shop/sell", headers=player,
                        json={**FISH_SHOP, "shop_id": "fish", "item_code": f"fish_{fish.id}", "quantity": 1})
     assert sold.status_code == 200, sold.text
-    assert sold.json()["character"]["coins"] == coins_before + fish.price
+    # Cá vừa câu còn tươi: giá theo cân nặng của đúng con này
+    assert sold.json()["character"]["coins"] == coins_before + data["fish"]["price"]
 
     # Mua cần Gỗ Thông cần kỹ năng câu cá cấp 3
     clock.advance(1)

@@ -68,6 +68,25 @@
     "co_buom": {"style": "slow", "length": 46, "pattern": "bands", "mark": "#4f68b0"},
     "den_bien_sau": {"style": "hover", "length": 26, "pattern": "dots", "mark": "#ffe88a"},
     "hai_long": {"style": "legend", "length": 56, "pattern": "scales", "mark": "#fff3b0"},
-    "rua_suong": {"style": "legend", "length": 44, "pattern": "patches", "mark": "#6f9f86"}
+    "rua_suong": {"style": "legend", "length": 44, "pattern": "patches", "mark": "#6f9f86"},
+    "koi_ngu_sac": {"style": "cruise", "length": 33, "pattern": "patches", "mark": "#5a6fb0"},
+    "tre_dam": {"style": "slow", "length": 32, "pattern": "dots", "mark": "#5f544c"},
+    "luon_dam": {"style": "eel", "length": 36, "pattern": "line", "mark": "#8a6a30"},
+    "chinh_dam": {"style": "eel", "length": 48, "pattern": "dots", "mark": "#4a5a50"},
+    "ech_ao": {"style": "bottom", "length": 15, "pattern": "dots", "mark": "#5f9f48"},
+    "rua_dam": {"style": "slow", "length": 24, "pattern": "patches", "mark": "#5f7a48"},
+    "tom_dat": {"style": "hover", "length": 15, "pattern": "dots", "mark": "#9a7558"},
+    "oc_dam": {"style": "bottom", "length": 12, "pattern": "dots", "mark": "#7a5c3c"},
+    "bong_sen": {"style": "school", "length": 19, "pattern": "dots", "mark": "#e58fa6"},
+    "rua_vang": {"style": "slow", "length": 40, "pattern": "patches", "mark": "#b8862e"},
+    "bac_ma": {"style": "school", "length": 23, "pattern": "line", "mark": "#6f97b0"},
+    "muc_ong": {"style": "hover", "length": 25, "pattern": "dots", "mark": "#d99aa6"},
+    "tom_hum": {"style": "bottom", "length": 24, "pattern": "bands", "mark": "#a83e30"},
+    "map_con": {"style": "cruise", "length": 50, "pattern": "line", "mark": "#e8f0f5"},
+    "muc_khong_lo": {"style": "hover", "length": 46, "pattern": "dots", "mark": "#f0c0cc"},
+    "sua_sang": {"style": "hover", "length": 26, "pattern": "dots", "mark": "#e8fbff"},
+    "ca_trang": {"style": "slow", "length": 38, "pattern": "dots", "mark": "#ffe0c8"},
+    "rua_bien": {"style": "slow", "length": 44, "pattern": "patches", "mark": "#4f8070"},
+    "thuy_quai": {"style": "legend", "length": 54, "pattern": "dots", "mark": "#ffe9a0"}
   }
 }

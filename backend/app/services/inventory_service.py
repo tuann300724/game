@@ -7,11 +7,12 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.models import Character, CurrencyTransaction, InventoryItem
+from app.services import catch_service
 from app.services.errors import GameError
 from app.services.game_data import get_game_data
 
 MAX_STACK = 9999
-_CATEGORY_ORDER = {"seed": 0, "crop": 1, "fish": 2, "bait": 3, "medicine": 4}
+_CATEGORY_ORDER = {"seed": 0, "crop": 1, "fish": 2, "treasure": 3, "bait": 4, "medicine": 5}
 
 
 @dataclass(frozen=True)
@@ -50,14 +51,26 @@ def bag_load(db: Session, character_id: int, contents: dict[str, int] | None = N
     carry = get_game_data().carry
     bag = carry.backpack(db.scalar(select(Character.bag_level).where(Character.id == character_id)) or 1)
     kg, slots = carry.measure(contents_of(db, character_id) if contents is None else contents)
-    return BagLoad(bag.level, bag.name, kg, bag.max_kg, slots, bag.slots)
+    if contents is None or any(c.startswith(catch_service.FISH) for c in contents):
+        kg = max(0.0, kg + catch_service.extra_kg(db, character_id))  # cá to nhỏ khác nhau
+    return BagLoad(bag.level, bag.name, round(kg, 3), bag.max_kg, slots, bag.slots)
 
 
 def bag_room(db: Session, character_id: int, item_code: str) -> int:
     """Túi còn nhận thêm được bao nhiêu món này."""
     contents = contents_of(db, character_id)
     load = bag_load(db, character_id, contents)
-    return get_game_data().carry.room_for(contents, item_code, load.max_weight, load.max_slots)
+    carry = get_game_data().carry
+    extra = load.weight - carry.measure(contents)[0]
+    return carry.room_for(contents, item_code, load.max_weight - extra, load.max_slots)
+
+
+def can_hold_fish(db: Session, character_id: int, item_code: str, kg: float) -> bool:
+    """Túi còn chỗ cho đúng con cá nặng chừng này không."""
+    contents = contents_of(db, character_id)
+    load, carry = bag_load(db, character_id, contents), get_game_data().carry
+    slots = carry.measure(contents | {item_code: contents.get(item_code, 0) + 1})[1]
+    return load.weight + kg <= load.max_weight + 1e-6 and slots <= load.max_slots
 
 
 def sort_key(item_code: str) -> tuple[int, str]:
@@ -111,6 +124,7 @@ def remove_item(db: Session, character_id: int, item_code: str, qty: int) -> int
         name = get_game_data().items.get(item_code)
         raise GameError("NOT_ENOUGH_ITEMS", f"Bạn không đủ {name.name if name else 'vật phẩm'}.", 409)
     row.quantity -= qty
+    catch_service.take(db, character_id, item_code, qty)  # cá: bỏ luôn dòng riêng của các con vừa lấy
     remaining = row.quantity
     if remaining == 0:
         db.delete(row)
@@ -121,6 +135,7 @@ def remove_item(db: Session, character_id: int, item_code: str, qty: int) -> int
 def list_items(db: Session, character_id: int) -> list[dict[str, object]]:
     items = get_game_data().items
     rows = db.scalars(select(InventoryItem).where(InventoryItem.character_id == character_id))
+    fish = catch_service.units(db, character_id)
     out = []
     for r in rows:
         item = items.get(r.item_code)
@@ -129,7 +144,8 @@ def list_items(db: Session, character_id: int) -> list[dict[str, object]]:
                         "sell_price": 0, "color": "#cccccc"})
             continue
         out.append({"item_code": r.item_code, "name": item.name, "category": item.category, "quantity": r.quantity,
-                    "sell_price": item.sell_price, "color": item.color})
+                    "sell_price": item.sell_price, "color": item.color,
+                    **({"units": fish[r.item_code]} if r.item_code in fish else {})})
     out.sort(key=lambda e: sort_key(str(e["item_code"])))
     return out
 

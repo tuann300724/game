@@ -19,9 +19,10 @@ from app.schemas.actions import (
     RodAction,
     SellOrder,
     ShopOrder,
+    TackleAction,
     TileAction,
 )
-from app.services import character_service, clock, farming_service, fishing_service, gear_service, shop_service, vitals_service, zone_service
+from app.services import character_service, clock, contest_service, farming_service, fishing_service, gear_service, shop_service, vitals_service, zone_service
 from app.services.environment import environment_payload
 from app.services.game_data import get_game_data
 from app.services.inventory_service import list_items
@@ -74,6 +75,29 @@ def fishing_collection(user: User = Depends(get_current_user), db: Session = Dep
 def rod_buy(body: RodAction, user: User = Depends(rate_limit_user("shop")),
             db: Session = Depends(get_db)) -> dict[str, Any]:
     return _with_character(db, user, gear_service.buy_rod(db, user, body.x, body.y, body.level))
+
+
+@router.post("/fishing/rods/craft")
+def rod_craft(body: RodAction, user: User = Depends(rate_limit_user("shop")),
+              db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _with_character(db, user, gear_service.craft_rod(db, user, body.x, body.y, body.level))
+
+
+@router.post("/fishing/tackle/buy")
+def tackle_buy(body: TackleAction, user: User = Depends(rate_limit_user("shop")),
+               db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _with_character(db, user, gear_service.buy_tackle(db, user, body.x, body.y, body.tackle))
+
+
+@router.get("/fishing/contest")
+def contest(user: User = Depends(rate_limit_user("contest")), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Giải câu cá tuần này: chủ đề, bảng cá nặng nhất, hạng của mình, kết quả tuần trước."""
+    return {"ok": True, **contest_service.view(db, user)}
+
+
+@router.post("/fishing/contest/join")
+def contest_join(user: User = Depends(rate_limit_user("contest")), db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _with_character(db, user, contest_service.join(db, user))
 
 
 @router.post("/fishing/rods/repair")

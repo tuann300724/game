@@ -1,7 +1,7 @@
-// Các cửa sổ lối sống: túi đồ, sổ sưu tầm cá, cửa hàng, chọn hạt giống.
+// Các cửa sổ lối sống: túi đồ, cửa hàng, chọn hạt giống. Sổ sưu tầm cá nằm ở fishBook.js.
 import { audio } from '../systems/audio.js';
 import { drawChibiPreview, lookOf } from '../systems/chibi.js';
-import { fishIcon, itemIcon } from '../systems/icons.js';
+import { itemIcon } from '../systems/icons.js';
 import { vitals } from '../systems/vitals.js';
 import { h } from './dom.js';
 import { trackCards } from './expTracks.js';
@@ -12,19 +12,24 @@ import { closePanel, openPanel } from './panel.js';
 
 const fmt = new Intl.NumberFormat('vi-VN');
 
-function hoursText(hours) {
-  if (hours.some(([a, b]) => a === 0 && b === 24)) return 'Cả ngày';
-  return hours.map(([a, b]) => `${a}h–${b}h`).join(', ');
+/** Độ tươi của một loại cá trong túi, gom theo mức: "Tươi roi rói ×2, Ươn ×1". */
+function freshText(units) {
+  const count = new Map();
+  for (const u of units) count.set(u.state, (count.get(u.state) ?? 0) + 1);
+  return count.size === 1 ? units[0].state : [...count].reverse().map(([state, n]) => `${state} ×${n}`).join(', ');
 }
 
 function itemCard(gameData, entry, extra) {
+  const { units } = entry;
+  const weight = units ? units.reduce((sum, u) => sum + u.kg, 0) : gameData.items[entry.item_code].weight * entry.quantity;
   return h(
     'div',
     { class: 'item-card', title: entry.name },
     h('img', { src: itemIcon(entry.item_code, gameData), alt: '' }),
     h('span', { class: 'item-qty' }, `×${entry.quantity}`),
     h('span', { class: 'item-name' }, entry.name),
-    h('span', { class: 'item-sub' }, kg(gameData.items[entry.item_code].weight * entry.quantity)),
+    h('span', { class: 'item-sub' }, kg(weight)),
+    units && h('span', { class: `item-fresh${units[0].freshness < 0.4 ? ' stale' : ''}` }, freshText(units)),
     extra,
   );
 }
@@ -37,6 +42,7 @@ const BAG_TABS = [
   { id: 'crop', icon: '🥕', label: 'Nông sản' },
   { id: 'fish', icon: '🐟', label: 'Cá' },
   { id: 'bait', icon: '🪱', label: 'Mồi câu' },
+  { id: 'treasure', icon: '💎', label: 'Báu vật' },
   { id: 'medicine', icon: '💊', label: 'Thuốc' },
 ];
 const PREVIEW_DIRS = ['down', 'left', 'up', 'right'];
@@ -148,46 +154,11 @@ export function openInventoryPanel(gameData, character, items, onUse, onWorn) {
   render();
 }
 
-/** Sổ sưu tầm cá. */
-export function openCollectionPanel(gameData, book) {
-  const rarities = gameData.fish.rarities;
-  const locNames = Object.fromEntries(Object.entries(gameData.fish.locations).map(([k, v]) => [k, v.name]));
-  const cards = book.fish.map((f) => {
-    const r = rarities[f.rarity];
-    const weather = f.weather.length ? f.weather.map((w) => ({ rain: '🌧️ mưa', snow: '🌨️ tuyết', cold_wind: '🌬️ gió lạnh' }[w] ?? '☀️ nắng')).join(', ') : 'mọi thời tiết';
-    return h(
-      'div',
-      { class: `fish-card${f.caught ? '' : ' fish-unknown'}` },
-      h('img', { src: fishIcon(f.id, f.color, !f.caught), alt: '' }),
-      h('div', { class: 'fish-name' }, f.name),
-      h('span', { class: 'rarity-tag', style: { background: r.color } }, r.name),
-      f.caught
-        ? h('div', { class: 'fish-meta' }, `Đã câu ${f.count} · kỷ lục ${f.best_size} cm`)
-        : h('div', { class: 'fish-meta' }, 'Chưa câu được'),
-      h(
-        'div',
-        { class: 'fish-hint' },
-        `📍 ${f.locations.map((l) => locNames[l]).join(', ')} · 🕒 ${hoursText(f.hours)} · ${weather}`,
-        f.min_rod_level > 1 ? ` · cần câu cấp ${f.min_rod_level}+` : '',
-      ),
-    );
-  });
-  const pct = Math.round((book.caught / book.total) * 100);
-  const content = h(
-    'div',
-    {},
-    h('div', { class: 'book-progress' }, h('div', { class: 'skill-fill', style: { width: `${pct}%` } })),
-    h('p', { class: 'book-count' }, `Đã sưu tầm ${book.caught}/${book.total} loài`),
-    h('div', { class: 'fish-grid' }, cards),
-  );
-  openPanel({ title: '📖 Sổ sưu tầm cá', content, wide: true });
-}
-
 /**
  * Cửa hàng. ctx cung cấp dữ liệu mới nhất và các hành động (đều trả Promise).
  * @param {object} gameData
  * @param {object} shop cấu hình tiệm từ data/shops.json
- * @param {{character: () => object, items: () => object[], sell: Function}} ctx và các hàm của gearViews nếu tiệm bán cần câu
+ * @param {{character: () => object, items: () => object[], shelf: () => object, sell: Function}} ctx shelf: giá thu mua và hàng bày hôm nay
  */
 export function openShopPanel(gameData, shop, ctx) {
   let tab = 'sell';
@@ -205,7 +176,11 @@ export function openShopPanel(gameData, shop, ctx) {
   const tabs = () => {
     const list = [];
     list.push(['sell', 'Bán']);
-    if (shop.sells_rods) list.push(['rod', 'Cần câu'], ['bait', 'Mồi câu'], ['repair', 'Sửa cần']);
+    if (shop.sells_rods) {
+      const shown = new Set(ctx.shelf().items.map((i) => i.category));
+      for (const c of shop.categories) if (shown.has(c.id)) list.push([c.id, c.name]);
+      list.push(['repair', 'Sửa cần']);
+    }
     return h(
       'div',
       { class: 'tabs tabs-wide', role: 'tablist' },
@@ -222,8 +197,25 @@ export function openShopPanel(gameData, shop, ctx) {
   };
 
   const sellView = () => {
-    const sellable = ctx.items().filter((i) => shop.buys_categories.includes(i.category));
+    const { buy_mult: mult, wanted, min_freshness: minFresh } = ctx.shelf();
+    const sellable = ctx.items().filter((i) => shop.buys_categories.includes(i.category) && i.item_code in mult);
+    const notice = wanted.length
+      ? h('p', { class: 'shop-desc sell-note' }, `Hôm nay bếp cần: ${wanted.map((w) => w.name).join(', ')}. Trả ×${String(shop.wanted.mult).replace('.', ',')} giá chợ, chỉ nhận cá còn tươi.`)
+      : null;
+    /** Tiền nhận được cho qty món: cá tính từng con, con kém tươi bán trước (như server). */
+    const worth = (e, qty) => {
+      const each = (e.units ?? []).slice(0, qty).map((u) => u.value);
+      while (each.length < qty) each.push(e.sell_price);
+      return each.reduce((sum, v) => sum + Math.floor(v * mult[e.item_code] + 0.5), 0);
+    };
+    const note = (e) => {
+      const m = mult[e.item_code];
+      const swing = !wanted.length && Math.abs(m - 1) >= 0.01 ? ` · ${m > 1 ? '▲' : '▼'} ${Math.round(Math.abs(m - 1) * 100)}%` : '';
+      if (!e.units) return `${fmt.format(worth(e, 1))} xu / 1${swing}`;
+      return `${kg(e.units.reduce((sum, u) => sum + u.kg, 0))} · ${freshText(e.units)}${swing}`;
+    };
     if (!sellable.length) {
+      if (notice) return h('div', {}, notice, h('p', { class: 'empty' }, 'Bạn chưa có con nào bếp đang cần.'));
       return h('p', { class: 'empty' },
         shop.buys_categories.includes('fish') ? 'Bạn chưa có con cá nào để bán.' : 'Bạn chưa có nông sản nào để bán.');
     }
@@ -241,7 +233,7 @@ export function openShopPanel(gameData, shop, ctx) {
 
     const syncToolbar = () => {
       const picked = rowStates.filter((r) => r.checked);
-      const totalCoins = picked.reduce((sum, r) => sum + r.item.sell_price * r.qty, 0);
+      const totalCoins = picked.reduce((sum, r) => sum + worth(r.item, r.qty), 0);
       const totalCount = picked.reduce((sum, r) => sum + r.qty, 0);
       selectAllInput.checked = picked.length === rowStates.length && rowStates.length > 0;
       selectAllInput.indeterminate = picked.length > 0 && picked.length < rowStates.length;
@@ -268,7 +260,7 @@ export function openShopPanel(gameData, shop, ctx) {
         qtyEl.textContent = String(st.qty);
         minus.disabled = st.qty <= 1;
         plus.disabled = st.qty >= st.maxQty;
-        sellBtn.textContent = `Bán · ${fmt.format(e.sell_price * st.qty)} xu`;
+        sellBtn.textContent = `Bán · ${fmt.format(worth(e, st.qty))} xu`;
         check.checked = st.checked;
         syncToolbar();
       };
@@ -302,7 +294,7 @@ export function openShopPanel(gameData, shop, ctx) {
             'div',
             { class: 'shop-info' },
             h('div', { class: 'shop-name' }, `${e.name} ×${e.quantity}`),
-            h('div', { class: 'shop-desc' }, `${fmt.format(e.sell_price)} xu / 1`),
+            h('div', { class: 'shop-desc' }, note(e), e.units && minFresh > e.units[0].freshness ? h('b', { class: 'warn' }, ' · có con ươn, bếp không nhận') : null),
           ),
           h('div', { class: 'qty-box' }, minus, qtyEl, plus),
           sellBtn,
@@ -331,7 +323,7 @@ export function openShopPanel(gameData, shop, ctx) {
       sellSelectedBtn,
     );
 
-    return h('div', { class: 'sell-wrap' }, toolbar, h('div', { class: 'shop-list' }, rowEls.map((r) => r.el)));
+    return h('div', { class: 'sell-wrap' }, notice, toolbar, h('div', { class: 'shop-list' }, rowEls.map((r) => r.el)));
   };
 
   const gear = gearViews(gameData, ctx, run);

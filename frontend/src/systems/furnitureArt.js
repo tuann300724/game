@@ -13,6 +13,7 @@ const EXTRA_H = {
   plant_sakura: 44, tv: 18, teddy: 8, balloons: 44,
   lamp_table: 6, duck: 0, vase: 8, books: 0, teapot: 0, cake: 2,
   fridge: 30, counter: 10, stove: 14, sink: 14, toilet: 10, basin: 12, shower: 36, bathtub: 8, flower_box: 10, stairs: 0, stairs_down: 0,
+  urn: 12, anchor: 12, shell_lamp: 10, aquarium: 24,
   g_tree: 22, g_flowers: 0, g_bench: 0, g_gnome: 8, g_lantern: 18, g_birdbath: 6, g_mushroom: 6,
 };
 
@@ -511,6 +512,67 @@ export function drawFurniture(ctx, def) {
       ctx.fill();
       circle(ctx, W / 2 + 7, H - 20, 1.3, '#3b2f40');
       break;
+    case 'urn': {
+      rr(ctx, W / 2 - 6, 5, 12, 5, 2, shade(c, 0.2), line, 1.5);
+      rr(ctx, W / 2 - 4, 9, 8, 6, 0, c, line, 1.5);
+      ellipse(ctx, W / 2, H - 15, 11, 12, line);
+      ellipse(ctx, W / 2, H - 15, 9.5, 10.5, c);
+      ellipse(ctx, W / 2 - 4, H - 19, 2.5, 4, shade(c, 0.45));
+      rr(ctx, W / 2 - 9, H - 18, 18, 2, 0, a);
+      rr(ctx, W / 2 - 9, H - 11, 18, 2, 0, a);
+      for (const dx of [-6, -1, 4]) rr(ctx, W / 2 + dx, H - 15, 3, 3, 0, a);
+      rr(ctx, W / 2 - 5, H - 5, 10, 3, 0, shade(c, -0.2), line, 1);
+      break;
+    }
+    case 'anchor': {
+      rr(ctx, 4, H - 8, W - 8, 6, 2, a, aline, 1.5); // đế gỗ
+      ctx.strokeStyle = line;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(W / 2, H - 19, 10, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+      ctx.strokeStyle = c;
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+      rr(ctx, W / 2 - 2.5, 11, 5, H - 20, 1, c, line, 1.5);
+      rr(ctx, W / 2 - 8, 15, 16, 4, 1, c, line, 1.5);
+      circle(ctx, W / 2, 8, 5, line);
+      circle(ctx, W / 2, 8, 3.5, c);
+      circle(ctx, W / 2, 8, 1.8, '#fffaf0');
+      rr(ctx, W / 2 + 4, 20, 3, 8, 1, '#8fc79a');
+      break;
+    }
+    case 'shell_lamp': {
+      rr(ctx, W / 2 - 6, H - 8, 12, 5, 1, '#c98f62', '#8a5a3c', 1.5);
+      for (let i = 0; i < 5; i++) {
+        const k = i / 4;
+        ellipse(ctx, W / 2 - 2 + k * 5, H - 14 - k * 17, 10 - k * 7.5, 6.5 - k * 3.5, line);
+        ellipse(ctx, W / 2 - 2 + k * 5, H - 14 - k * 17, 8.8 - k * 7, 5.3 - k * 3.2, i % 2 ? shade(c, 0.35) : c);
+      }
+      ellipse(ctx, W / 2 - 4, H - 13, 4.5, 3.5, '#fff3b0');
+      ellipse(ctx, W / 2 - 4, H - 13, 2.5, 2, '#ffffff');
+      break;
+    }
+    case 'aquarium': {
+      rr(ctx, 3, H - 16, W - 6, 13, 2, '#c98f62', '#8a5a3c', 2); // kệ gỗ
+      rr(ctx, 4, 4, W - 8, H - 20, 3, shade(c, 0.15), line, 2);
+      rr(ctx, 6, 6, W - 12, 4, 1, '#eefaff');
+      rr(ctx, 6, H - 22, W - 12, 4, 0, '#f4dcae');
+      for (const [x, n] of [[12, 12], [17, 8], [W - 14, 14]]) rr(ctx, x, H - 21 - n, 3, n, 1, '#6fbf8f');
+      for (const [x, y, col] of [[W * 0.34, 17, a], [W * 0.6, 23, '#ffd35c'], [W * 0.72, 14, '#ff8fb8']]) {
+        ellipse(ctx, x, y, 5, 3, col);
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(x - 4, y);
+        ctx.lineTo(x - 8, y - 3);
+        ctx.lineTo(x - 8, y + 3);
+        ctx.fill();
+        rr(ctx, x + 2, y - 1, 1.5, 1.5, 0, '#33202e');
+      }
+      for (const [x, y] of [[W * 0.45, 13], [W * 0.48, 9.5]]) circle(ctx, x, y, 1.4, '#ffffff');
+      rr(ctx, 2, 2, W - 4, 4, 2, '#8a7a96', '#5b4a68', 1);
+      break;
+    }
     case 'vase':
       ctx.fillStyle = c;
       ctx.strokeStyle = line;

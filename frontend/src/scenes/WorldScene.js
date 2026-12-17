@@ -45,7 +45,8 @@ import { music } from '../systems/music.js';
 import { serverNow } from '../systems/serverTime.js';
 import { openStorePanel } from '../ui/storePanel.js';
 import { expGains, showLevelUp } from '../ui/expTracks.js';
-import { bagView, openCollectionPanel, openInventoryPanel, openSeedPicker, openShopPanel } from '../ui/gamePanels.js';
+import { openFishBook } from '../ui/fishBook.js';
+import { bagView, openInventoryPanel, openSeedPicker, openShopPanel } from '../ui/gamePanels.js';
 import { createChat } from '../ui/chat.js';
 import { openNewsPanel } from '../ui/newsPanel.js';
 import { createHud } from '../ui/hud.js';
@@ -1027,6 +1028,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.busy || isPanelOpen() || (this.fishing.active && this.fishing.state !== 'waiting')) return;
     openGearPanel(this.gameData, {
       character: () => this.character,
+      openContest: () => (this.fishing.active ? toast('Thu cần rồi hãy xem bảng giải nhé.', 'info', 2000) : this.openBook('contest')),
       equip: async (gear) => {
         try {
           this.applyResult(await api.equipGear(gear), this.posPayload());
@@ -1048,8 +1050,8 @@ export class WorldScene extends Phaser.Scene {
       toast(message, 'error', 2800);
       return true;
     };
-    if (durability <= 0) return refuse(`${rod.name} gãy mất rồi. Mang tới Tiệm Cá sửa, hoặc đổi cần khác nhé.`);
-    if (!bait) return refuse('Hết mồi rồi! Ghé Tiệm Cá ở Sảnh chính mua thêm nhé.');
+    if (durability <= 0) return refuse(`${rod.name} gãy mất rồi. Mang tới Tiệm Cá, Chợ Nổi hoặc Cảng sửa, hoặc đổi cần khác nhé.`);
+    if (!bait) return refuse('Hết mồi rồi! Ghé Tiệm Cá, Chợ Nổi hoặc Cảng mua thêm nhé.');
     const facing = this.finder.castFacing(this.pos, this.facing, rod.range_tiles * this.world.tile_size);
     if (!facing) return refuse('Mặt nước ở chéo quá, bước thêm cho thẳng hướng nước nhé.');
     if (this.emote) this.stopEmote();
@@ -1070,7 +1072,7 @@ export class WorldScene extends Phaser.Scene {
     if (res.notice) toast(res.notice, 'info', 3500);
     const { rod, durability } = this.fishingGear;
     const low = rod.durability * this.gameData.fish.casting.low_durability;
-    if (durability > 0 && durability < low && before.durability >= low) toast(`${rod.name} sắp gãy (${durability}/${rod.durability}). Nhớ ghé Tiệm Cá sửa nhé!`, 'error', 3500);
+    if (durability > 0 && durability < low && before.durability >= low) toast(`${rod.name} sắp gãy (${durability}/${rod.durability}). Nhớ ghé tiệm đồ câu sửa nhé!`, 'error', 3500);
   }
 
   async doAction() {
@@ -1251,10 +1253,11 @@ export class WorldScene extends Phaser.Scene {
         else if (!shop) this.openBuilding(building);
         else if (shop.sells_furniture) this.openFurniture();
         else if (shop.sells_medicine) this.openPharmacy(shop);
-        else if (shop.catalog?.length) this.openStore(shop);
+        else if (shop.services) this.openBuilding(building);
+        else if (shop.catalog?.length && !shop.sells_rods) this.openStore(shop);
         else this.openShop(shop);
       },
-      sell: shop?.catalog?.length && shop.buys_categories?.length ? () => this.openShop(shop) : undefined,
+      sell: shop?.buys_categories?.length && (shop.services || (shop.catalog?.length && !shop.sells_rods)) ? () => this.openShop(shop) : undefined,
     });
   }
 
@@ -1525,10 +1528,10 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  async openBook() {
+  async openBook(tab) {
     if (this.fishing.active) return;
     try {
-      openCollectionPanel(this.gameData, await api.fishingCollection());
+      openFishBook(this.gameData, await api.fishingCollection(), { character: () => this.character, setCharacter: (ch) => this.setCharacter(ch) }, tab);
     } catch (err) {
       this.handleActionError(err);
     }
@@ -1562,8 +1565,9 @@ export class WorldScene extends Phaser.Scene {
   }
 
   async openShop(shop) {
+    let shelf;
     try {
-      await this.loadInventory();
+      [shelf] = await Promise.all([api.shelf(shop.id), this.loadInventory()]);
     } catch (err) {
       this.handleActionError(err);
       return;
@@ -1574,6 +1578,8 @@ export class WorldScene extends Phaser.Scene {
         this.applyResult(res, this.posPayload());
         audio.coin();
         toast(res.message, 'success', 2000);
+        // Cá đổi độ tươi, kệ đổi hàng còn lại: lấy lại cả hai cho khỏi lệch giá
+        [shelf] = await Promise.all([api.shelf(shop.id), this.loadInventory()]);
       } catch (err) {
         this.handleActionError(err);
       }
@@ -1581,9 +1587,12 @@ export class WorldScene extends Phaser.Scene {
     openShopPanel(this.gameData, shop, {
       character: () => this.character,
       items: () => this.items,
+      shelf: () => shelf,
       buy: wrap((code, qty) => api.shopBuy(this.posPayload(), shop.id, code, qty)),
       sell: wrap((items) => api.shopSell(this.posPayload(), shop.id, items)),
       buyRod: wrap((level) => api.buyRod(this.posPayload(), level)),
+      craftRod: wrap((level) => api.craftRod(this.posPayload(), level)),
+      buyTackle: wrap((id) => api.buyTackle(this.posPayload(), id)),
       repairRod: wrap((level) => api.repairRod(this.posPayload(), level)),
       freeBait: wrap(() => api.freeBait(this.posPayload())),
       equip: wrap((gear) => api.equipGear(gear)),
@@ -1803,10 +1812,10 @@ export class WorldScene extends Phaser.Scene {
     if (res.caught) {
       audio.fanfare();
       sparkle(this, this.pos.x, this.pos.y - 20);
-      floatText(this, this.pos.x, this.pos.y - 46, res.released ? 'Túi đầy, thả về nước' : `+1 ${res.fish.name}`);
+      floatText(this, this.pos.x, this.pos.y - 46, res.released ? 'Túi đầy, thả về nước' : `+1 ${(res.fish ?? res.treasure).name}`);
       if (res.hold) this.sea?.setHold(res.hold);
       if (res.school) this.spots?.take(res.school);
-      showCatchPopup(res, (code) => this.releaseFish(code));
+      showCatchPopup(res, this.gameData, res.fish && ((code) => this.releaseFish(code)));
     } else {
       audio.fail();
       toast(res.message, 'error', 2600);

@@ -1,6 +1,6 @@
 # Đảo Kẹo Bông 🍬🏝️
 
-Game mô phỏng đời sống chạy trên trình duyệt: thế giới đảo dễ thương, (sắp tới) câu cá, chặt cây, đào mỏ, làm nông, xây nhà, kiếm tiền.
+Game mô phỏng đời sống chạy trên trình duyệt: thế giới đảo dễ thương, câu cá, làm nông, xây nhà, kiếm tiền.
 
 - **Backend:** Python 3.11+, FastAPI, SQLAlchemy 2.0, Alembic, Pydantic, JWT + bcrypt. SQLite khi dev, PostgreSQL qua biến môi trường.
 - **Frontend:** Phaser 3.80.1 (từ cdnjs), JavaScript module, được FastAPI phục vụ như file tĩnh — **một lệnh chạy cả game lẫn server**.
@@ -92,7 +92,9 @@ data/                số liệu cân bằng (JSON)
   stamina_costs.json thể lực tốn cho từng hành động
   illnesses.json     khả năng mắc bệnh, ủ bệnh, giai đoạn, biến chứng, đồ ấm giúp đỡ bệnh
   medicines.json     7 món ở Nhà Thuốc: trị bệnh nào, giãn cách liều, số liều mỗi ngày
-  fish.json          cá (độ hiếm, địa điểm, khung giờ, thời tiết, giá), cần câu, minigame
+  fish.json          cá (độ hiếm, điểm câu, độ sâu, giờ, mùa, thời tiết, mồi, cân nặng, giá), mồi, báu vật, độ tươi, minigame
+  rods.json          6 bậc cần câu và phụ kiện (dây, phao, lưới, thùng đá)
+  contests.json      giải câu cá hằng tuần
   crops.json         cây trồng (giá hạt, giá bán, thời gian lớn, giai đoạn), luật tưới/héo
   shops.json         cửa hàng NPC gắn với tòa nhà trong làng (kể cả Xưởng Mộc bán nội thất)
   house_templates.json 4 mẫu nhà: tầng, phòng, cửa, cầu thang, thiết bị cố định, giới hạn đồ, giá, cấp
@@ -138,7 +140,7 @@ Mọi hành động gửi kèm `x, y` hiện tại; server kiểm tra vị trí 
 | GET | `/api/v1/world/environment` | Giờ trong game, ngày/đêm, thời tiết, dự báo (giống nhau cho mọi người) |
 | GET | `/api/v1/inventory` | Túi đồ + thông tin nhân vật |
 | POST | `/api/v1/fishing/cast` | Quăng cần `{x, y, facing, power, bait, request_id}` → server tính điểm phao rơi. Xuống nước: trừ 1 mồi, 1 độ bền, trả `session_id`, thời gian chờ cá cắn, thông số minigame kèm `seed`. Rơi trên đất: `landed: false`, không mất gì. Gửi lại cùng `request_id` thì nhận lại lượt cũ, không trừ lần nữa |
-| POST | `/api/v1/fishing/reel` | `{session_id, toggles: [tick...]}` → server **chạy lại minigame** từ seed để tự biết thắng/thua, rồi mới chọn loài cá |
+| POST | `/api/v1/fishing/reel` | `{session_id, toggles: [tick...]}` → server **chạy lại minigame** từ seed để tự biết thắng/thua, rồi mới báo loài cá, cân nặng |
 | GET | `/api/v1/fishing/collection` | Sổ sưu tầm cá |
 | POST | `/api/v1/fishing/rods/buy` · `/rods/repair` | `{x, y, level}` — mua, sửa cần (đứng trước Tiệm Cá) |
 | POST | `/api/v1/fishing/bait/free` | Nhận mồi miễn phí khi hết mồi và không đủ xu, mỗi ngày một lần |
@@ -150,8 +152,8 @@ Mọi hành động gửi kèm `x, y` hiện tại; server kiểm tra vị trí 
 
 ### Quy tắc chính
 
-- **Câu cá:** server hẹn giờ cá cắn (ngẫu nhiên theo cần câu) và cấp một `seed`. Minigame là mô phỏng **tất định**: bước cố định 60Hz, bộ sinh số mulberry32, viết giống hệt nhau ở `services/fishing_sim.py` và `systems/fishingSim.js`. Client chỉ gửi các tick bấm/thả. Server chạy lại đúng ván đó để quyết thắng/thua, và từ chối nếu kết quả cần nhiều thời gian chơi hơn thời gian thực đã trôi qua. Luật "dây chùng": không giữ liên tục quá `slack_seconds` (và trước lần giật cần đầu tiên) thì không tính tiến độ, nên ngồi im không thắng được. Server cũng từ chối nếu kéo trước lúc cá cắn, sớm hơn `min_reel_seconds` hoặc trễ hơn `max_reel_seconds`. Loài cá được quay theo trọng số: độ hiếm × thưởng cần câu × thưởng thời tiết ưa thích, lọc theo địa điểm, giờ trong game và cấp cần câu.
-- **Cần và mồi:** mỗi cần có tầm quăng, độ bền; mỗi mồi làm cá cắn nhanh hơn, tăng tỉ lệ cá hiếm. Mồi là vật phẩm trong túi (`bait_<id>`), cần đã mua nằm ở bảng `character_rods`, `characters.rod_level` là cần đang cầm. Giữ nút để lấy lực: quăng quá 70% tầm thì dễ gặp cá hiếm hơn, đúng 90–100% thì cá cắn nhanh hơn 15%. Mọi con số ở `data/fish.json` (`rods`, `baits`, `casting`, `free_help`).
+- **Câu cá:** server hẹn giờ cá cắn (ngẫu nhiên theo cần câu) và cấp một `seed`. Minigame là mô phỏng **tất định**: bước cố định 60Hz, bộ sinh số mulberry32, viết giống hệt nhau ở `services/fishing_sim.py` và `systems/fishingSim.js`. Client chỉ gửi các tick bấm/thả. Server chạy lại đúng ván đó để quyết thắng/thua, và từ chối nếu kết quả cần nhiều thời gian chơi hơn thời gian thực đã trôi qua. Luật "dây chùng": không giữ liên tục quá `slack_seconds` (và trước lần giật cần đầu tiên) thì không tính tiến độ, nên ngồi im không thắng được. Server cũng từ chối nếu kéo trước lúc cá cắn, sớm hơn `min_reel_seconds` hoặc trễ hơn `max_reel_seconds`. Loài cá, kích thước, cân nặng do server quay **ngay lúc quăng cần** và giữ trong `fishing_sessions.plan`, không gửi cho client (xem Giai đoạn 8B).
+- **Cần và mồi:** mỗi cần có tầm quăng, độ bền; mỗi mồi làm cá cắn nhanh hơn, tăng tỉ lệ cá hiếm. Mồi là vật phẩm trong túi (`bait_<id>`), cần đã mua nằm ở bảng `character_rods`, `characters.rod_level` là cần đang cầm. Giữ nút để lấy lực: quăng quá 70% tầm thì dễ gặp cá hiếm hơn, đúng 90–100% thì cá cắn nhanh hơn 15%. Mọi con số ở `data/fish.json` (`baits`, `casting`, `free_help`) và `data/rods.json`.
 - **Làm nông:** cây lớn theo thời gian thực (kể cả khi offline). Đất ẩm trong `wet_duration_minutes` sau khi tưới. Mưa tự tưới, và đất còn ẩm thêm chừng ấy sau khi tạnh. Đất khô thì cây lớn chậm (`dry_growth_rate`); khô liên tục quá `wither_after_minutes` thì cây héo. Cây đã chín thì không héo.
 - **Vũng nước:** đọng dần khi mưa, khô dần sau khi tạnh (`environment.json → puddles`, phút thật). Server trả đợt mưa gần nhất ở `rain` của `/world/environment` nên ai vào sau cũng thấy giống nhau; `systems/puddles.js` chỉ vẽ, không ảnh hưởng luật chơi.
 - **Ngày/đêm & thời tiết:** tính từ đồng hồ server. `day_length_minutes = 1440` nghĩa là trùng giờ thực Việt Nam; đặt nhỏ hơn (ví dụ 48) để ngày trôi nhanh khi thử nghiệm.
@@ -343,6 +345,29 @@ Chống gian lận và tối ưu:
 | POST | `/api/v1/sea/hold/claim` | Nhận cá chuyến vừa về: `sell`, `bag` hoặc `home` |
 
 WebSocket: gói `snapshot` có thêm `b` (loại thuyền, chỉ ở biển); `trip_ended` báo chuyến đi bị khép lại.
+
+## Giai đoạn 8B: Loài cá, đồ câu, độ tươi và giải đấu
+
+- **Loài cá** (`data/fish.json → fish`): 64 loài, có `depth` (độ sâu), `seasons`, `baits` (mồi ưa thích), `difficulty`, `kg`, `needs_fog`. Trọng số = độ hiếm × cần × mồi × đúng mồi × mùa × thời tiết × đàn cá × bảo hiểm xui (`config.pity`, tối đa ×2), lọc theo điểm câu, giờ và độ sâu cần với tới. Không có loài nào với tới thì báo `NO_FISH_HERE`, không trừ mồi.
+- **Khu trong sổ** là `areas`. Đủ bộ một khu thì ghi thống kê `set_<khu>` để mở thành tựu.
+- **Báu vật** (`treasures`): rương xu, chai thư, san hô, ngọc trai, đồ cổ. Túi đầy thì vào hộp quà, không mất.
+- **Cần** (`data/rods.json → rods`): `water`, `pull_kg`, `sensitivity`, `max_depth`, `reel_speed`. Cần cấp 6 chỉ chế tạo (`craft`). **Phụ kiện** (`tackle`): dây, phao, lưới, thùng đá; món tốt nhất mỗi loại tự được dùng.
+- **Căng dây** (`fish.json → tension`): cá nặng hơn 45% sức cần thì có pha vùng. Giữ lúc cá vùng là dây căng, đầy thì đứt (`snapped`). Không đứt dây nếu đồ đủ khỏe.
+- **Độ tươi** (`freshness`): cá trong túi ươn sau 120 phút, thùng đá chậm hơn nhiều. Giá = giá gốc × cỡ (0,8–1,4) × độ tươi (0,8–1,2) × hệ số tiệm. Mỗi con là một dòng `fish_catches`; bán thì lấy con kém tươi trước. Cá cất tủ ở nhà được giữ ở mức "Còn tươi".
+- **Cân nặng thật** tính vào túi; cá từ 3 kg xếp 10 con một ô, từ 7 kg xếp 4 (`items.json → big_fish_stacks`).
+- **Tiệm** (`data/shops.json`): `sells_rods` mở bảng đồ câu; `buy_mult` giá thu mua theo nước ngọt/mặn; `price_swing` giá lên xuống theo ngày; `daily_items` + `rotating` hàng đổi mỗi ngày; `wanted` món nhà hàng cần hôm nay.
+- **Giải tuần** (`data/contests.json`): ghi danh 50 xu, tính con nặng nhất câu được sau khi ghi danh. Tuần mới thì tự chốt, quà vào hộp quà.
+- Migration `0027`: `fish_catches`, `character_tackle`, `fishing_records`, `weekly_contests`, `contest_entries`. Mồi vẫn là `bait_*` trong `inventory_items`, độ bền cần vẫn ở `character_rods`.
+
+| Phương thức | Đường dẫn | Mô tả |
+|---|---|---|
+| GET | `/api/v1/shops/{id}/shelf` | Hàng bày, giá, số còn lại hôm nay; hệ số thu mua từng loại đang có; món nhà hàng cần |
+| POST | `/api/v1/fishing/rods/craft` | `{x, y, level}` chế cần huyền thoại |
+| POST | `/api/v1/fishing/tackle/buy` | `{x, y, tackle}` mua dây, phao, lưới, thùng đá |
+| GET | `/api/v1/fishing/contest` | Giải tuần: bảng xếp hạng, giải thưởng, kết quả tuần trước |
+| POST | `/api/v1/fishing/contest/join` | Ghi danh |
+
+Thêm một loài cá: thêm một dòng vào `fish.json → fish`. Chưa có hình riêng trong `itemArt.js` thì game dùng dáng cá thường với màu của loài. `tests/test_angling.py` có bài giữ thu nhập câu cá không vọt quá làm ruộng; đổi giá thì chạy lại file này.
 
 ## Dịch chuyển nhanh
 

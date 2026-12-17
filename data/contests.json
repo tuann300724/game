@@ -1,0 +1,17 @@
+{
+  "entry_fee": 50,
+  "min_fishing_level": 2,
+  "top_size": 20,
+  "themes": [
+    {"id": "fresh", "name": "Cúp Nước Ngọt", "desc": "Con cá nặng nhất ở Hồ Ánh Trăng hoặc Đầm Sương Lam.", "icon": "🪷", "areas": ["marsh"], "locations": ["lake"]},
+    {"id": "coast", "name": "Cúp Gió Bờ", "desc": "Con cá nặng nhất câu ven bờ, trong vịnh hoặc ở bờ biển đảo.", "icon": "🌊", "areas": ["coast"], "locations": ["sea"]},
+    {"id": "open", "name": "Cúp Tự Do", "desc": "Con cá nặng nhất ở bất cứ đâu.", "icon": "🏆", "areas": ["village", "marsh", "coast", "deep"], "locations": []}
+  ],
+  "prizes": [
+    {"rank": 1, "coins": 3000, "items": {"treasure_pearl": 2, "bait_moonlight": 10}},
+    {"rank": 2, "coins": 1800, "items": {"treasure_pearl": 1, "bait_moonlight": 5}},
+    {"rank": 3, "coins": 1000, "items": {"treasure_coral": 2, "bait_moonlight": 3}},
+    {"rank": 10, "coins": 400, "items": {"bait_sparkle": 5}},
+    {"rank": 1000000, "coins": 120, "items": {"bait_shrimp": 5}}
+  ]
+}

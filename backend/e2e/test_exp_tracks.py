@@ -73,7 +73,7 @@ def test_exp_tracks(open_house, folder, size) -> None:
     page.screenshot(path=SHOTS / f"exp-cards-{tag}.png")
     cards = page.locator(".track-card").all_inner_texts()
     assert len(cards) == 3
-    assert "bớt 12% thể lực · cá cắn nhanh 8%" in cards[1] and "mở Cần Bạc Lấp Lánh" in cards[1]
+    assert "bớt 12% thể lực · cá cắn nhanh 8%" in cards[1] and "mở Cần Carbon" in cards[1]
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.keyboard.press("Escape")
 

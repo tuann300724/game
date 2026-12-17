@@ -81,7 +81,16 @@
         {"name": "Xả đồ hè", "season": "winter", "percent": 30, "codes": ["outfit:sailor", "bottom:shorts_khaki"]}
       ]
     },
-    {"id": "fish", "name": "Tiệm Cá", "building": "Tiệm Cá", "buys_categories": ["fish"], "sells_rods": true, "sells_furniture": false},
+    {"id": "fish", "name": "Tiệm Cá", "building": "Tiệm Cá", "buys_categories": ["fish", "treasure"], "sells_rods": true, "repairs_rods": true, "categories": [{"id": "rod", "name": "Cần câu"}, {"id": "bait", "name": "Mồi câu"}, {"id": "tackle", "name": "Dây & phao"}], "catalog": [
+      {"code": "rod:2", "category": "rod"},
+      {"code": "rod:3", "category": "rod"},
+      {"code": "bait_worm", "category": "bait"},
+      {"code": "bait_dough", "category": "bait"},
+      {"code": "bait_shrimp", "category": "bait"},
+      {"code": "bait_sparkle", "category": "bait"},
+      {"code": "tackle:line_1", "category": "tackle"},
+      {"code": "tackle:float_1", "category": "tackle"}
+    ]},
     {"id": "furniture", "name": "Xưởng Mộc", "building": "Xưởng Mộc", "buys_categories": [], "sells_rods": false, "sells_furniture": true},
     {"id": "pharmacy", "name": "Nhà Thuốc", "building": "Nhà Thuốc", "buys_categories": [], "sells_rods": false, "sells_furniture": false, "sells_medicine": true},
     {
@@ -256,8 +265,42 @@
       "building": "Nhà Thuốc Mây Xanh",
       "sells_medicine": true
     },
-    {"id": "marsh_market", "name": "Chợ Nổi Sen Hồng", "building": "Chợ Nổi Sen Hồng", "buys_categories": ["fish", "crop"], "categories": [{"id": "bait", "name": "Mồi câu"}, {"id": "rain", "name": "Đồ đi đầm"}], "catalog": [{"code": "bait_worm", "category": "bait"}, {"code": "bait_dough", "category": "bait"}, {"code": "bait_shrimp", "category": "bait"}, {"code": "med_ginger_tea", "category": "rain"}, {"code": "outfit:raincoat", "category": "rain", "price": 130, "daily_stock": 10}], "fitting_room": true},
-    {"id": "harbor_rods", "name": "Tiệm Cần Câu Hải Đăng", "building": "Tiệm Cần Câu Hải Đăng", "buys_categories": ["fish"], "sells_rods": true},
-    {"id": "pharmacy_harbor", "name": "Nhà Thuốc Cảng", "building": "Nhà Thuốc Cảng", "buys_categories": [], "sells_medicine": true}
+    {"id": "marsh_market", "name": "Chợ Nổi Sen Hồng", "building": "Chợ Nổi Sen Hồng", "buys_categories": ["fish", "crop", "treasure"], "sells_rods": true, "repairs_rods": true, "buy_mult": {"fresh": 1.15, "salt": 0.9}, "price_swing": 0.1, "daily_items": 2, "categories": [{"id": "rod", "name": "Cần câu"}, {"id": "bait", "name": "Mồi câu"}, {"id": "tackle", "name": "Dây & phao"}, {"id": "other", "name": "Đồ đi đầm"}], "catalog": [
+      {"code": "rod:2", "category": "rod"},
+      {"code": "rod:3", "category": "rod", "daily_stock": 5},
+      {"code": "bait_worm", "category": "bait"},
+      {"code": "bait_dough", "category": "bait"},
+      {"code": "bait_cricket", "category": "bait", "daily_stock": 200},
+      {"code": "bait_lotus_seed", "category": "bait", "daily_stock": 150},
+      {"code": "bait_shrimp", "category": "bait", "rotating": true},
+      {"code": "bait_sparkle", "category": "bait", "rotating": true, "daily_stock": 40},
+      {"code": "bait_minnow", "category": "bait", "rotating": true, "daily_stock": 60},
+      {"code": "tackle:net_1", "category": "tackle"},
+      {"code": "tackle:float_1", "category": "tackle"},
+      {"code": "med_ginger_tea", "category": "other"},
+      {"code": "outfit:raincoat", "category": "other", "price": 130, "daily_stock": 10}
+    ]},
+    {"id": "harbor_rods", "name": "Tiệm Cần Câu Hải Đăng", "building": "Tiệm Cần Câu Hải Đăng", "buys_categories": ["fish", "treasure"], "sells_rods": true, "repairs_rods": true, "buy_mult": {"fresh": 0.9, "salt": 1.1}, "price_swing": 0.1, "daily_items": 2, "categories": [{"id": "rod", "name": "Cần câu"}, {"id": "bait", "name": "Mồi câu"}, {"id": "tackle", "name": "Dây & phao"}, {"id": "other", "name": "Đồ đi biển"}], "catalog": [
+      {"code": "rod:3", "category": "rod"},
+      {"code": "rod:4", "category": "rod", "daily_stock": 5},
+      {"code": "rod:5", "category": "rod", "daily_stock": 2},
+      {"code": "bait_shrimp", "category": "bait"},
+      {"code": "bait_squid_strip", "category": "bait", "daily_stock": 200},
+      {"code": "bait_minnow", "category": "bait", "daily_stock": 150},
+      {"code": "bait_lure", "category": "bait", "rotating": true, "daily_stock": 80},
+      {"code": "bait_sparkle", "category": "bait", "rotating": true, "daily_stock": 60},
+      {"code": "bait_moonlight", "category": "bait", "rotating": true, "daily_stock": 20},
+      {"code": "tackle:line_1", "category": "tackle"},
+      {"code": "tackle:line_2", "category": "tackle"},
+      {"code": "tackle:line_3", "category": "tackle", "daily_stock": 3},
+      {"code": "tackle:float_2", "category": "tackle"},
+      {"code": "tackle:cooler_1", "category": "tackle"},
+      {"code": "tackle:cooler_2", "category": "tackle", "daily_stock": 4},
+      {"code": "med_seasick_pill", "category": "other"},
+      {"code": "med_ginger_tea", "category": "other"},
+      {"code": "outfit:life_vest", "category": "other", "price": 240, "daily_stock": 10}
+    ]},
+    {"id": "pharmacy_harbor", "name": "Nhà Thuốc Cảng", "building": "Nhà Thuốc Cảng", "buys_categories": [], "sells_medicine": true},
+    {"id": "sea_restaurant", "name": "Nhà Hàng Biển", "building": "Nhà Hàng Biển", "buys_categories": ["fish"], "services": true, "wanted": {"species": 4, "mult": 1.35, "min_freshness": 0.4}}
   ]
 }

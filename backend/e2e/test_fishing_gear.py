@@ -53,8 +53,8 @@ def at_shop(angler):
 def test_shop_tabs(at_shop) -> None:
     page = at_shop(coins=1000, skill=3, rods={1: 10}, width=390, height=844, touch=True)
     page.get_by_role("tab", name="Cần câu").click()
-    page.get_by_role("button", name="Mua Cần Gỗ Thông").click()
-    page.get_by_text("Đã mua Cần Gỗ Thông!").wait_for()
+    page.get_by_role("button", name="Mua Cần Sợi Thủy Tinh").click()
+    page.get_by_text("Đã mua Cần Sợi Thủy Tinh!").wait_for()
     page.get_by_role("button", name="Dùng Cần Tre").click()
     page.get_by_text("Đang dùng Cần Tre.").wait_for()
     page.wait_for_timeout(500)  # tiệm nghỉ 0,3 giây giữa hai lần giao dịch
@@ -236,7 +236,7 @@ def test_gear_slot_quick_switch(angler) -> None:
     slot.wait_for()
     assert "warn" in slot.get_attribute("class") and "×7" in slot.inner_text()
     slot.click()
-    page.get_by_role("button", name="Cần Gỗ Thông").click()
+    page.get_by_role("button", name="Cần Sợi Thủy Tinh").click()
     page.wait_for_function(f"{WORLD}.character.gear.rod_level === 2")
     page.get_by_role("button", name="Tép tươi").click()
     page.wait_for_function(f"{WORLD}.character.gear.bait === 'shrimp'")
@@ -262,6 +262,6 @@ def test_rod_breaks_after_the_turn(angler) -> None:
     page.get_by_text("Cần Tre gãy mất rồi!").wait_for()
     wait_state(page, "idle")
     page.keyboard.press("e")
-    page.get_by_text("Cần Tre gãy mất rồi. Mang tới Tiệm Cá sửa").wait_for()
+    page.get_by_text("Cần Tre gãy mất rồi. Mang tới Tiệm Cá").wait_for()
     assert page.evaluate(f"{FISHING}.state") == "idle"
     assert page.errors == []

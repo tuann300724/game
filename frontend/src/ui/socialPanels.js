@@ -33,6 +33,10 @@ const QUEST_HINTS = {
   dam_ao_sen: 'Ao sen ở phía tây nam đầm. Ra cầu gỗ giữa ao hoặc lội xuống chỗ nước nông rồi quăng cần.',
   dam_hiem: 'Tìm chỗ có đàn cá (vòng sóng trên mặt nước), câu buổi tối hoặc lúc có sương.',
   dam_ra_khoi: 'Tới Cảng Hải Đăng, vào Bến Thuê Thuyền, chọn vùng biển rồi nhổ neo. Về bến là xong.',
+  cau_gan_bo: 'Thuê thuyền ở Cảng Hải Đăng, ra vùng Gần Bờ hoặc Vịnh Ánh Trăng, thả neo rồi quăng cần.',
+  cau_bien_xa: 'Cần cần câu chịu sâu và lực kéo khỏe, mua ở Tiệm Cần Câu Hải Đăng. Cá vùng thì nhớ nhả dây.',
+  dam_ech: 'Ếch mê Dế Đầm, bán ở Chợ Nổi Sen Hồng. Câu ở ao sen hoặc bờ lau.',
+  dam_bau_vat: 'Câu ở đâu cũng có lúc vớt được rương cũ, chai thư, ngọc trai hay đồ cổ. Cứ kiên nhẫn nhé.',
   tro_chuyen: 'Mở khung chat góc dưới trái và gửi 3 lời chào tới mọi người trong khu.',
 };
 
