@@ -87,6 +87,21 @@ def test_change_clothes_and_hair(open_house, folder, size) -> None:
         w.enterShop({ building: w.world.buildings.find((b) => b.name === shop.building), shop });
         w.openStore(shop);
     }""")
+    # Kiểu tóc chia nam, nữ; nhuộm chung; chọn màu mới thì thay màu cũ
+    names = lambda: page.locator(".shop-list .shop-name").all_inner_texts()  # noqa: E731
+    page.get_by_role("tab", name="Tóc nam").click()
+    assert "Undercut" in names() and "Tóc bob" not in names()
+    page.get_by_role("tab", name="Tóc nữ").click()
+    assert "Tóc bob" in names() and "Undercut" not in names()
+    page.screenshot(path=SHOTS / f"salon-female-{tag}.png")
+    page.get_by_role("tab", name="Nhuộm tóc").click()
+    for color in ("đen tuyền", "nâu đỏ"):
+        page.get_by_role("button", name=f"Chọn: Nhuộm màu {color}", exact=True).click()
+        page.locator(".store-basket li").filter(has_text=color).wait_for()
+    assert page.locator(".store-basket li").count() == 1
+    page.wait_for_timeout(300)
+    page.screenshot(path=SHOTS / f"salon-dye-{tag}.png")
+    page.get_by_role("button", name="Bỏ chọn hết").click()
     page.get_by_role("tab", name="Tóc của tôi").click()
     card("hair_style:wavy").click()
     page.wait_for_function("__game.registry.get('character').hair_style === 'wavy'")

@@ -24,7 +24,7 @@
     {"id": "ban_nong_san",    "npc": "co_hoa_nang", "title": "Bán 5 nông sản",              "event": "item_sold",      "count": 5,   "filter": {"category": ["crop"]},            "reward": {"coins": 100, "exp": 20}},
     {"id": "kiem_300_xu",     "npc": "truong_lang", "title": "Kiếm 300 xu từ buôn bán",     "event": "coins_earned",   "count": 300, "filter": {},                                "reward": {"coins": 150, "exp": 30}},
     {"id": "mua_noi_that",    "npc": "truong_lang", "title": "Mua 1 món nội thất",          "event": "furniture_bought","count": 1,  "filter": {},                                "reward": {"coins": 120, "exp": 25}},
-    {"id": "tham_nha",        "npc": "truong_lang", "title": "Ngắm đảo của một cư dân khác","event": "house_visited",  "count": 1,   "filter": {},                                "reward": {"coins": 100, "exp": 25}},
+    {"id": "tham_nha",        "npc": "truong_lang", "title": "Thăm nhà hoặc ngắm đảo cư dân khác","event": "house_visited",  "count": 1,   "filter": {},                                "reward": {"coins": 100, "exp": 25}},
     {"id": "tro_chuyen",      "npc": "truong_lang", "title": "Gửi 3 lời chào trong khu",    "event": "chat_sent",      "count": 3,   "filter": {},                                "reward": {"coins": 60, "exp": 15}}
   ]
 }

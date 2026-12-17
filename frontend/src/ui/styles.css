@@ -1122,6 +1122,11 @@ body {
   min-width: 140px;
 }
 
+/* Tên kiểu tóc ngắn: thu lại để nút "Chọn" nằm cùng hàng trên điện thoại */
+.hair-row .shop-info {
+  min-width: 84px;
+}
+
 .shop-name {
   font-weight: 800;
   font-size: 14px;
@@ -1595,6 +1600,17 @@ input[type='search']:focus {
 .friend-row span {
   flex: 1;
   font-weight: 700;
+}
+
+.friend-row .friend-state {
+  flex: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+@media (max-width: 500px) {
+  .friend-row:has(.friend-state) { flex-wrap: wrap; }
+  .friend-row:has(.friend-state) > :first-child { flex: 1 1 100%; }
 }
 
 .layout-info {

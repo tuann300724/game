@@ -89,7 +89,7 @@ export function createChat({ maxLength, onSend, isTouch }) {
   });
 
   const onGlobalKey = (e) => {
-    if (e.key !== 'Enter' || document.activeElement === input) return;
+    if (e.key !== 'Enter' || el.hidden || document.activeElement === input) return;
     if (/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement?.tagName ?? '')) return;
     e.preventDefault();
     if (collapsed) setCollapsed(false, true);

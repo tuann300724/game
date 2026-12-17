@@ -377,7 +377,7 @@ Chống gian lận và tối ưu:
   (lỗi `WRONG_MAP`). Realtime: người ở đảo riêng nằm trong "không gian" riêng, không ai thấy; chat chỉ có ở Sảnh.
 - **Nâng cấp dữ liệu cũ (migration 0008):** mọi người chơi chuyển về trước cửa nhà trên đảo riêng; luống ruộng cũ được dời nguyên vẹn
   sang vườn rau của đảo (cùng hình khối, lệch −16, −15 ô); nhà cũ giữ nội thất và được nâng miễn phí lên mẫu tặng nếu nhỏ hơn.
-  Không còn mua lô đất (`POST /houses/buy` trả `HOUSE_INCLUDED`, `/houses/lots` trả rỗng); nhà luôn riêng tư.
+  Không còn mua lô đất (`POST /houses/buy` trả `HOUSE_INCLUDED`, `/houses/lots` trả rỗng); chủ nhà chọn ai được vào (`PUT /houses/me/access`: `private`, `friends` mặc định, `public`).
 
 ## Quản trị (`/admin`)
 

@@ -21,6 +21,7 @@ import { isTouchDevice } from '../systems/joystick.js';
 import { attachTeleport } from '../systems/teleport.js';
 import { uiIcon } from '../systems/uiIcons.js';
 import { createActionButton } from '../ui/actionButton.js';
+import { createChat } from '../ui/chat.js';
 import { createDecorDock, createLayoutSheet, createStorageSheet, createStyleSheet, iconButton } from '../ui/decorUI.js';
 import { h, mountForScene } from '../ui/dom.js';
 import { openCookPanel, openGuestbook } from '../ui/housePanels.js';
@@ -77,6 +78,8 @@ export class HouseScene extends Phaser.Scene {
     this.climbed = false;
     this.mapBtn = null;
     this.mapCell = null;
+    this.remotes = null;
+    this.hadGuests = false;
     this.planKeys = {};
   }
 
@@ -107,6 +110,7 @@ export class HouseScene extends Phaser.Scene {
     if (!res.house) throw new Error('Bạn chưa có nhà.');
     this.loading.destroy();
     this.applyServer(res);
+    for (const n of res.notifications ?? []) toast(n.message, 'success', 3500);
     this.buildStatic();
     this.buildPlayer();
     this.buildUI();
@@ -471,6 +475,17 @@ export class HouseScene extends Phaser.Scene {
     this.moveInput = new MoveInput(this, this.ui);
     this.actionButton = createActionButton({ onPress: () => this.doAction(), keyHint: !isTouchDevice() });
     this.ui.append(this.actionButton.el);
+    this.chat = createChat({
+      maxLength: this.gameData.realtime.chat.max_length,
+      isTouch: isTouchDevice(),
+      onSend: (text) => {
+        if (!realtime.send({ type: 'chat', text })) this.chat.system('Chưa kết nối được máy chủ chat, thử lại sau nhé.');
+      },
+    });
+    this.chat.setRoom('Trong nhà');
+    this.chat.el.hidden = this.own; // nhà mình: chỉ hiện khi có khách
+    this.ui.append(this.chat.el);
+    this.events.once('shutdown', () => this.chat.destroy());
 
     const typing = () => isPanelOpen() || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? '');
     const key = (name, fn) => this.input.keyboard.on(`keydown-${name}`, (e) => !typing() && fn(e));
@@ -556,9 +571,9 @@ export class HouseScene extends Phaser.Scene {
     this.cameras.main.fadeOut(160, 58, 33, 72);
     [196, 247, 294].forEach((hz, i) => audio.tone(f > this.floor ? hz : 490 - hz, 0.08, { type: 'triangle', volume: 0.12, delay: i * 0.07 }));
     try {
-      const [res] = await Promise.all([this.own ? api.changeFloor(f) : null, new Promise((done) => { setTimeout(done, 170); })]);
+      const [res] = await Promise.all([api.changeFloor(f), new Promise((done) => { setTimeout(done, 170); })]);
       if (!this.scene.isActive()) return;
-      if (res) this.pos = { x: res.x, y: res.y };
+      this.pos = { x: res.x, y: res.y };
       this.facing = 'down';
       this.player.setFrame(idleFrame('down')).setPosition(this.pos.x, this.pos.y);
       this.lastSent = null;
@@ -688,7 +703,7 @@ export class HouseScene extends Phaser.Scene {
       this.lightAt = time + 1000;
       this.updateLighting();
     }
-    this.remotes?.update();
+    this.updateGuests();
     this.drawRain(time);
     this.updateDoors();
     if (time > (this.sendAt ?? 0)) {
@@ -909,8 +924,68 @@ export class HouseScene extends Phaser.Scene {
     on('snapshot', (m) => this.remotes.onSnapshot(m));
     on('warp', (m) => this.remotes.warpOut(m.id));
     on('gone', (m) => m.ids.forEach((id) => this.remotes.remove(id)));
-    on('welcome', () => this.enterRoom());
+    on('welcome', () => {
+      this.remotes.clear();
+      this.enterRoom();
+    });
+    on('chat', (m) => {
+      this.hadGuests = true; // khách ở tầng khác vẫn nói chuyện được
+      this.chat.add(m.name, m.text);
+      this.remotes.bubble(m.from, m.text, m.from === this.registry.get('character').id ? this.player : undefined);
+    });
+    on('chat_error', (m) => this.chat.system(m.message));
+    on('visitor', (m) => toast(`🏠 ${m.name} đang ghé thăm nhà bạn!`, 'info', 4000));
+    on('house_closed', (m) => {
+      if (this.own) return;
+      toast(m.message, 'info', 3500);
+      this.exit();
+    });
+    on('house_changed', (m) => !this.own && m.house_id === this.house.id && this.reloadHouse());
     this.enterRoom();
+  }
+
+  /** Khách đang xem mà chủ nhà vừa đổi đồ: vẽ lại. Đổi hẳn mẫu nhà thì vào lại từ cửa. */
+  async reloadHouse() {
+    let res;
+    try {
+      res = await api.viewHouse(this.house.id);
+    } catch {
+      return; // vừa bị đóng cửa thì gói house_closed lo phần đưa ra ngoài
+    }
+    if (!this.scene.isActive()) return;
+    if (res.house.template_id !== this.house.template_id) {
+      this.scene.restart({ houseId: this.house.id, own: false });
+      return;
+    }
+    const moved = JSON.stringify(res.house.placed) !== JSON.stringify(this.house.placed);
+    if (moved && this.pose) this.standUp();
+    this.applyServer(res);
+    this.renderAll();
+    if (moved && !this.canStand(this.pos.x, this.pos.y, this.blockedCells())) this.leaveBlockedSpot();
+  }
+
+  /** Món đồ vừa đặt đè lên chỗ đang đứng: dời sang ô trống gần nhất. */
+  leaveBlockedSpot() {
+    const blocked = this.blockedCells();
+    const free = [...this.plan.floor.keys()].map((c) => {
+      const [x, y] = c.split(',').map((n) => (Number(n) + 0.5) * T);
+      return { x, y, d: Math.hypot(x - this.pos.x, y - this.pos.y) };
+    }).filter((c) => this.canStand(c.x, c.y, blocked)).sort((a, b) => a.d - b.d)[0];
+    if (free) this.pos = { x: free.x, y: free.y };
+  }
+
+  /** Người khác trong nhà; lúc trang trí tầng khác thì ẩn họ đi vì họ không đứng ở tầng đó. */
+  updateGuests() {
+    if (!this.remotes) return;
+    this.remotes.update();
+    const here = !this.decorMode || this.floor === this.playerFloor;
+    for (const rp of this.remotes.players.values()) {
+      rp.sprite.setVisible(here);
+      if (!here) rp.tag.setVisible(false);
+      rp.bubble?.setVisible(here);
+    }
+    if (this.remotes.count) this.hadGuests = true;
+    this.chat.el.hidden = this.decorMode || (this.own && !this.hadGuests);
   }
 
   /** Báo server mình đang ở trong căn nhà này (khách cùng nhà thấy nhau, chat chung phòng). */

@@ -194,6 +194,7 @@ export class WorldScene extends Phaser.Scene {
       myId: character.id,
       canViewIsland: (other) => this.isHub && this.distanceTo(other) <= this.viewReach,
       viewIsland: (player) => this.viewIsland(player),
+      visitHouse: (houseId) => this.visitHouse(houseId),
     }, id, back);
     this.input.on('pointerup', (p) => this.onPlayerTap(p));
 
@@ -215,7 +216,7 @@ export class WorldScene extends Phaser.Scene {
       onLevels: () => this.openBag('levels'),
       onBook: () => this.openBook(),
       onEmote: (id) => this.playEmote(id),
-      onFriends: () => openFriendsPanel(this.showProfile),
+      onFriends: () => this.openFriends(),
       onQuests: () => this.openQuests(),
       onLeaderboard: () => openLeaderboard(gameData, this.showProfile),
       onNews: () => this.openNews(),
@@ -394,6 +395,7 @@ export class WorldScene extends Phaser.Scene {
     });
     on('chat_error', (m) => this.chat.system(m.message));
     on('notify', (m) => this.showNotices(m.notifications));
+    on('visitor', (m) => toast(`🏠 ${m.name} đang ghé thăm nhà bạn!`, 'info', 4000));
     on('correct', (m) => {
       if (this.traveling) return; // sắp dựng lại cảnh ở chỗ mới
       // Server không chấp nhận bước đi: kéo về vị trí hợp lệ
@@ -794,7 +796,7 @@ export class WorldScene extends Phaser.Scene {
       openBook: () => this.openBook(),
       openLeaderboard: () => openLeaderboard(this.gameData, this.showProfile),
       openTutorial: () => showTutorial(this.character.id, true),
-      openFriends: () => openFriendsPanel(this.showProfile),
+      openFriends: () => this.openFriends(),
       openOnline: () => openOnlinePanel(this.showProfile),
       useService: async (buildingName, actionId) => {
         try {
@@ -1622,7 +1624,7 @@ export class WorldScene extends Phaser.Scene {
           return false;
         }
       },
-      friends: () => openFriendsPanel(this.showProfile),
+      friends: () => this.openFriends(),
     });
   }
 
@@ -1676,6 +1678,21 @@ export class WorldScene extends Phaser.Scene {
         }
       },
     });
+  }
+
+  openFriends() {
+    openFriendsPanel(this.showProfile, (houseId) => this.visitHouse(houseId));
+  }
+
+  /** Sang nhà người khác từ danh sách bạn hoặc trang cá nhân; lúc về đứng lại đúng chỗ này. */
+  visitHouse(houseId) {
+    const why = this.teleportOpts().blocked();
+    if (why) {
+      toast(why, 'info', 2400);
+      return;
+    }
+    closePanel();
+    this.enterHouse(houseId, false);
   }
 
   /** Vào nhà: ghi lại vị trí trước cửa để lúc ra đứng đúng chỗ, rồi chuyển sang cảnh trong nhà. */

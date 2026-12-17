@@ -116,6 +116,7 @@ Thứ tự ưu tiên của nút hành động (`WorldScene.findAction`): cửa t
 | Thay quần áo | Ở nhà |
 | Chat | Sảnh và thành phố |
 | Ngắm đảo người khác (chỉ xem) | Sảnh, khi đứng gần họ |
+| Thăm nhà người khác | Nút "Thăm nhà" ở danh sách bạn bè và trang cá nhân |
 
 ---
 
@@ -365,7 +366,7 @@ Vì được tặng nhà hai tầng, lựa chọn nâng cấp thực tế duy nh
 - Hoàn tác/làm lại, 3 ô lưu bố cục, bán lại 50% giá, xem trước khi nâng cấp.
 - Điểm độ đẹp dùng cho thành tựu và bảng xếp hạng.
 - Thiết bị cố định có 7 loại; tương tác được gồm bếp, vòi sen, bồn tắm và cầu thang.
-- **Chỉ chủ nhà vào được** (`house_service.can_view`).
+- **Ai vào được nhà** do chủ nhà chọn: riêng tư, chỉ bạn bè (mặc định) hoặc công khai (`house_service.can_view`). Khách thấy nhau theo tầng, chat, thả tim, viết lưu bút; không mở kho, không dời đồ. Đổi quyền hoặc hủy kết bạn thì khách được đưa ra ngoài ngay (`hub.evict`).
 
 ### 5.9 Nhiệm vụ và thành tựu
 
@@ -533,8 +534,6 @@ gamesimulator online/
 |---|---|
 | Chặt cây, đào mỏ | Chỉ có số liệu thể lực (5 và 6), chưa có gameplay |
 | Mua lô đất | Mã cũ: giao diện `openLotPanel` còn, server luôn trả `HOUSE_INCLUDED` và không có lô |
-| Thăm nhà, quyền riêng tư | API và giao diện còn, nhưng `can_view` chỉ cho chủ nhà vào |
-| Sổ lưu bút, thích nhà | Bảng và API còn, nhưng không ai khác vào được nhà nên gần như vô dụng |
 | Lò Rèn, Thú Cưng, Bưu Điện, Thư Viện | Có tòa nhà, chức năng rất nhỏ (mục 5.6) |
 | Biểu cảm sức khỏe | Lẫn trong thanh biểu cảm người chơi |
 | README | Có chỗ lỗi thời: ghi câu cá "sắp tới", màu tóc cơ bản miễn phí, nội suy 120 ms, cấu trúc thư mục giai đoạn 1 |
@@ -559,7 +558,7 @@ gamesimulator online/
 
 ### Ưu tiên 1: Dọn nền tảng
 
-1. **Quyết định số phận tính năng thăm nhà.** Hoặc mở `can_view` theo quyền riêng tư để dùng lại lưu bút và lượt thích, hoặc gỡ mã cũ.
+1. ~~Quyết định số phận tính năng thăm nhà.~~ Đã mở theo quyền chủ nhà chọn (17/12/2026).
 2. Gỡ luồng mua lô đất.
 3. Cập nhật `README.md` cho khớp code.
 4. Đưa Phaser vào dự án để không phụ thuộc CDN.

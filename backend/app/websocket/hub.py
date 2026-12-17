@@ -5,8 +5,9 @@ Thiết kế:
   Sai thì gửi "correct" kéo client về vị trí hợp lệ; vi phạm dồn dập thì ngắt kết nối.
 - Không phát từng gói: vòng tick (tick_hz) gom thay đổi và chỉ gửi người chơi trong bán kính quan tâm
   (interest_radius_px) và cùng cảnh (ngoài đảo hoặc cùng một căn nhà).
-- Hai loại bản đồ: Sảnh chính (hub, mọi người thấy nhau) và đảo riêng (home, mỗi người một "không gian" riêng,
-  không ai khác thấy). Chat chỉ có ở Sảnh: theo khu vực (village, lake...). Có lọc từ cấm + token bucket.
+- Sảnh và thành phố: mọi người thấy nhau. Đảo riêng: mỗi người một "không gian" riêng, không ai khác thấy.
+  Trong nhà: chủ và khách cùng tầng thấy nhau, cả nhà chung một phòng chat (không lưu lịch sử).
+  Chat ở Sảnh chia theo khu vực (village, lake...). Có lọc từ cấm + token bucket.
 - Vị trí được ghi xuống DB định kỳ (db_flush_seconds) và khi ngắt kết nối.
 
 Lưu ý: trạng thái nằm trong bộ nhớ một tiến trình — chạy nhiều worker cần chuyển sang Redis pub/sub.
@@ -136,15 +137,17 @@ class Peer:
 
     @property
     def space(self) -> str:
-        """Không gian nhìn thấy nhau: cả Sảnh là một, cả thành phố là một; mỗi đảo riêng / mỗi căn nhà là một không gian riêng."""
+        """Không gian nhìn thấy nhau: cả Sảnh là một, cả thành phố là một; mỗi đảo riêng / mỗi tầng nhà là một không gian riêng."""
         if self.scene != "island":
-            return self.scene
+            return f"{self.scene}:{self.house_floor}"
         if self.map_id == CITY_MAP:
             return CITY_ROOM
         return HUB_MAP if self.map_id == HUB_MAP else f"home:{self.character_id}"
 
     @property
     def chat_room(self) -> str:
+        if self.scene != "island":
+            return self.scene
         return f"zone:{self.zone}" if self.in_hub else self.space
 
     @property
@@ -319,6 +322,32 @@ class Hub:
         loop = self._loop
         if loop is not None:
             asyncio.run_coroutine_threadsafe(self._send_room(peer), loop)
+
+    def guests_in(self, house_id: int) -> list[int]:
+        """Id những người đang ở trong căn nhà này (gồm cả chủ nhà)."""
+        return [p.character_id for p in list(self.peers.values()) if p.scene == f"house:{house_id}"]
+
+    def evict(self, character_ids: list[int], house_id: int) -> None:
+        """Mời khách ra ngoài, về đúng chỗ đứng trước khi vào nhà (gọi từ thread REST)."""
+        for cid in character_ids:
+            peer = self.peers.get(cid)
+            if peer is None or peer.scene != f"house:{house_id}" or peer.island_pos is None:
+                continue
+            peer.warp += 1  # gói vị trí trong nhà còn đang trên đường tới sẽ bị bỏ qua
+            self._step_outside(peer)
+            if self._loop is not None:
+                asyncio.run_coroutine_threadsafe(self._tell_evicted(peer), self._loop)
+
+    async def _tell_evicted(self, peer: Peer) -> None:
+        await self._send_room(peer)
+        await self.send(peer, {"type": "house_closed", "message": "Chủ nhà vừa đóng cửa, bạn được đưa về chỗ cũ."})
+
+    @staticmethod
+    def _step_outside(peer: Peer) -> None:
+        peer.scene = "island"
+        peer.x, peer.y = peer.island_pos
+        peer.last_move = time.monotonic()
+        peer.dirty = True
 
     async def _send_room(self, peer: Peer) -> None:
         await self.send(peer, {"type": "room", "room": peer.chat_room, "room_name": peer.room_name, "warp": peer.warp,
@@ -500,6 +529,7 @@ class Hub:
                 return
             template_id = await asyncio.to_thread(self._house_template, peer.character_id, house_id)
             if template_id is None:
+                await self.send(peer, {"type": "house_closed", "message": "Chủ nhà đang đóng cửa, chưa đón khách."})
                 return
             if peer.scene == "island":
                 peer.island_pos = (peer.x, peer.y)
@@ -510,9 +540,7 @@ class Hub:
         elif scene == "island":
             if peer.island_pos is None:
                 return
-            peer.scene = "island"
-            peer.x, peer.y = peer.island_pos
-            peer.last_move = time.monotonic()
+            self._step_outside(peer)
         else:
             return
         peer.dirty = True
@@ -533,8 +561,8 @@ class Hub:
         text = clean_text(str(msg.get("text", "")), chat.max_length)
         if not text:
             return
-        if not peer.in_town:
-            await self.send(peer, {"type": "chat_error", "message": "Đảo nhà chỉ có mình bạn — ra Sảnh chính để trò chuyện nhé!"})
+        if not peer.in_town and peer.scene == "island":
+            await self.send(peer, {"type": "chat_error", "message": "Ngoài đảo chỉ có mình bạn. Ra Sảnh chính hoặc sang nhà bạn bè để trò chuyện nhé!"})
             return
         now = time.monotonic()
         peer.chat_tokens = min(chat.rate_capacity, peer.chat_tokens + (now - peer.chat_updated) * chat.rate_refill_per_second)
@@ -547,8 +575,8 @@ class Hub:
         room = peer.chat_room
         entry = {"type": "chat", "from": peer.character_id, "name": peer.name, "text": text, "room": room,
                  "t": clock.utcnow().isoformat() + "Z"}
-        hist = self.history.setdefault(room, deque(maxlen=chat.history_size))
-        hist.append(entry)
+        if peer.in_town:  # chuyện trong nhà không lưu lại: khách tới sau không đọc được
+            self.history.setdefault(room, deque(maxlen=chat.history_size)).append(entry)
         for other in list(self.peers.values()):
             if other.chat_room == room:
                 await self.send(other, entry)
