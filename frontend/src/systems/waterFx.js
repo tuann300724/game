@@ -164,9 +164,9 @@ class WaterFx {
 
   /**
    * Ảnh cá bay vòng cung từ `from` tới `to`, vừa bay vừa quẫy và vung giọt nước.
-   * `to` có thể là hàm trả về điểm (bám theo nhân vật). dive: lao xuống nước, ít quẫy hơn.
+   * `to` có thể là hàm trả về điểm (bám theo nhân vật). dive: lao xuống nước, ít quẫy hơn. onMove(x, y): gọi mỗi khung hình.
    */
-  async leap(textureKey, from, to, { height = 60, seconds = 0.7, scale = 0.5, endScale = scale, dive = false } = {}) {
+  async leap(textureKey, from, to, { height = 60, seconds = 0.7, scale = 0.5, endScale = scale, dive = false, onMove } = {}) {
     const start = { x: from.x, y: from.y };
     const target = () => (typeof to === 'function' ? to() : to);
     const dir = target().x >= start.x ? 1 : -1;
@@ -180,6 +180,7 @@ class WaterFx {
       const beat = Math.sin(t * seconds * 34);
       const s = scale + (endScale - scale) * t;
       img.setPosition(x, y).setRotation((slope * 0.8 + beat * (dive ? 0.12 : 0.38)) * dir).setScale(s * (1 + beat * 0.06), s);
+      onMove?.(x, y);
       if (t > dripAt && t < 0.85) {
         dripAt = t + 0.05;
         this.drop(x + rand(-5, 5), y + rand(-3, 3), rand(-45, 45), rand(-40, 10), Math.max(start.y, p.y) + rand(0, 10), { scale: rand(0.5, 1) });

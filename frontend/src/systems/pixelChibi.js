@@ -587,6 +587,33 @@ function drawArm(px, x, look, state, dy, outward) {
   paint(px, shape((s) => s.box(x, 36 + dy, 4, long ? 8 : 5)), sleeve);
 }
 
+/**
+ * Chỗ hai tay nắm cán cần câu, theo hướng nhìn (nhìn phải là ảnh lật của nhìn trái).
+ * back: lấy đà / ghì cá, throw: vung tới, hold: cầm chờ.
+ */
+export const FISH_GRIPS = {
+  left: { back: [13, 38], throw: [8, 39], hold: [10, 42] },
+  down: { back: [31, 38], throw: [29, 42], hold: [28, 43] },
+  up: { back: [36, 37], throw: [35, 39], hold: [35, 41] },
+};
+
+/** Hai tay cùng vươn tới điểm nắm [gx, gy]. */
+function drawGripArms(px, dir, look, w, [gx, gy], by) {
+  const long = LONG_SLEEVES.has(look.outfit);
+  const sleeve = sleeveColors(look);
+  const shoulders = dir === 'left' ? [CX + 2] : [CX - w / 2, CX + w / 2];
+  const sy = 39 + by;
+  for (const sx of shoulders) {
+    const [dx, dy] = [gx - sx, gy - sy];
+    const len = Math.hypot(dx, dy) || 1;
+    const [nx, ny] = [(-dy / len) * 2.2, (dx / len) * 2.2];
+    const limb = (k) => shape((s) => s.poly([[sx + nx, sy + ny], [sx + dx * k + nx, sy + dy * k + ny], [sx + dx * k - nx, sy + dy * k - ny], [sx - nx, sy - ny]]));
+    paint(px, limb(1), SKIN);
+    paint(px, limb(long ? 0.85 : 0.55), sleeve);
+  }
+  paint(px, shape((s) => s.ell(gx, gy, 2.6, 2.6)), SKIN);
+}
+
 function drawTorso(px, dir, look, by) {
   const base = BODY_W[look.bodyType];
   const side = dir === 'left';
@@ -947,7 +974,7 @@ export const BED_CUT = 39;
  * @param {object} rawLook diện mạo (xem normalizeLook)
  * @param {'down'|'left'|'right'|'up'} dir
  * @param {{frame?: 0|1|2, arms?: [string, string], face?: string, hop?: number, wiggle?: number, dip?: number,
- *   shift?: number, fx?: string[], lean?: boolean, sit?: boolean, bed?: boolean}} [pose] sit: ngồi, bed: nằm trong chăn, lean: chúi người về trước khi nhìn nghiêng (mang nặng), dip: khom người xuống, shift: lệch ngang (run), fx: hiệu ứng trong FX
+ *   shift?: number, fx?: string[], lean?: boolean, sit?: boolean, bed?: boolean, fish?: 'back'|'throw'|'hold'}} [pose] fish: hai tay cầm cần câu, sit: ngồi, bed: nằm trong chăn, lean: chúi người về trước khi nhìn nghiêng (mang nặng), dip: khom người xuống, shift: lệch ngang (run), fx: hiệu ứng trong FX
  * @returns {Uint8ClampedArray} RGBA PW×PH
  */
 export function renderPixels(rawLook, dir, pose = {}) {
@@ -966,6 +993,7 @@ export function renderPixels(rawLook, dir, pose = {}) {
   const hair = ramp(look.hair);
   const w = BODY_W[look.bodyType];
   const [armL, armR] = pose.arms || ['down', 'down'];
+  const grip = pose.fish && FISH_GRIPS[d][pose.fish];
   const swing = frame === 1 ? 1 : frame === 2 ? -1 : 0;
   const extra = def.extra ? hairExtra(d, def.extra, by) : null;
   // Nhìn từ sau thì tay phải nằm bên kia màn hình
@@ -981,14 +1009,15 @@ export function renderPixels(rawLook, dir, pose = {}) {
   if (!pose.sit) drawLegs(px, d, look, frame);
   if (!pose.sit && look.outfit !== 'jumpsuit' && look.outfit !== 'overalls' && !DRESSES.has(look.outfit)) drawLayer(px, 'bottom', look.bottom, d, frame, 0, w);
   if (!pose.sit) drawLayer(px, 'shoes', look.shoes, d, frame, 0, w);
-  if (d !== 'left') {
+  if (grip && d === 'up') drawGripArms(px, d, look, w, grip, by);
+  if (d !== 'left' && !grip) {
     if (armL === 'down') drawArm(px, CX - w / 2 - 3, look, armL, by + swing, -1);
     if (armR === 'down') drawArm(px, CX + w / 2 - 1, look, armR, by - swing, 1);
   }
   drawTorso(px, d, look, by);
   if (outfitArt?.accent) drawAccent(px, d, look, by, outfitArt.accent);
   if (pose.sit) drawSitLegs(px, d, look);
-  if (d === 'left') drawArm(px, CX - 1 + swing * 2, look, 'down', by, 0);
+  if (d === 'left' && !grip) drawArm(px, CX - 1 + swing * 2, look, 'down', by, 0);
   drawLayer(px, 'outfit', wornOutfit, d, frame, by, w);
   const onFace = CLOTHING.get(`accessory:${look.accessory}`)?.art.over === 'head';
   if (!onFace) drawLayer(px, 'accessory', look.accessory, d, frame, by, w);
@@ -1038,6 +1067,7 @@ export function renderPixels(rawLook, dir, pose = {}) {
   drawLayer(px, 'headwear', look.headwear, d, frame, by, w);
   drawAccessoryFront(px, d, look.accessory, by);
   if (onFace) drawLayer(px, 'accessory', look.accessory, d, frame, by, BODY_W.normal);
+  if (grip && d !== 'up') drawGripArms(px, d, look, w, grip, by);
   if (d !== 'left') {
     const wig = pose.wiggle || 0;
     if (armL === 'up') drawArm(px, CX - w / 2 - 3 - wig, look, 'up', by, -1);
